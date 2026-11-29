@@ -2,6 +2,8 @@ package io.digiservices.ecreditservice.repository;
 
 import io.digiservices.ecreditservice.dto.PhotoEcartDtos.CompteClientRecue;
 import io.digiservices.ecreditservice.dto.PhotoEcartDtos.CoupleDeuxPhotos;
+import io.digiservices.ecreditservice.dto.PhotoEcartDtos.DetailCouple;
+import io.digiservices.ecreditservice.dto.PhotoEcartDtos.MouvementSansEcritureRecue;
 import io.digiservices.ecreditservice.dto.PhotoEcartDtos.DivergenceRecue;
 import io.digiservices.ecreditservice.dto.PhotoEcartDtos.EcritureSansMouvementRecue;
 import io.digiservices.ecreditservice.dto.PhotoEcartDtos.JourCoupleDto;
@@ -193,9 +195,10 @@ public class PhotoEcartRepository {
                     jdbcClient.sql("""
                                     INSERT INTO rapprochement_photo_ecriture_sans_mouvement (
                                         photo_ligne_id, rang, numero_ecriture, ligne, date_ecriture, systeme, type_ecriture,
-                                        libelle_type, libelle, sens, montant, usager, classe)
+                                        libelle_type, libelle, sens, montant, usager, classe, contribution)
                                     VALUES (:ligneId, :rang, :numero, :ligne, :date, :systeme, :type,
-                                            :libelleType, :libelle, :sens, COALESCE(:montant, 0), :usager, :classe)
+                                            :libelleType, :libelle, :sens, COALESCE(:montant, 0), :usager, :classe,
+                                            :contribution)
                                     """)
                             .param("ligneId", ligneId.get())
                             .param("rang", ++rang)
@@ -210,6 +213,39 @@ public class PhotoEcartRepository {
                             .param("montant", ec.montant())
                             .param("usager", tronque(ec.usager(), 40))
                             .param("classe", tronque(ec.classe(), 60))
+                            .param("contribution", ec.contribution())
+                            .update();
+                }
+            }
+            // Les mouvements de compte client sans ecriture comptable (V226) : l'autre sens.
+            if (ligneId.isPresent() && e != null && e.mouvementsSansEcriture() != null) {
+                int rang = 0;
+                for (MouvementSansEcritureRecue mv : e.mouvementsSansEcriture()) {
+                    if (mv == null) {
+                        continue;
+                    }
+                    jdbcClient.sql("""
+                                    INSERT INTO rapprochement_photo_mouvement_sans_ecriture (
+                                        photo_ligne_id, rang, numero_mouvement, date_mouvement, type_operation,
+                                        libelle_type, compte_client, produit, sens, montant, contribution, libelle,
+                                        usager, classe)
+                                    VALUES (:ligneId, :rang, :numero, :date, :type, :libelleType, :compte, :produit,
+                                            :sens, COALESCE(:montant, 0), :contribution, :libelle, :usager, :classe)
+                                    """)
+                            .param("ligneId", ligneId.get())
+                            .param("rang", ++rang)
+                            .param("numero", mv.numeroMouvement())
+                            .param("date", mv.date())
+                            .param("type", tronque(mv.type(), 20))
+                            .param("libelleType", tronque(mv.libelleType(), 120))
+                            .param("compte", tronque(mv.compteClient(), 30))
+                            .param("produit", tronque(mv.produit(), 20))
+                            .param("sens", tronque(mv.sens(), 1))
+                            .param("montant", mv.montant())
+                            .param("contribution", mv.contribution())
+                            .param("libelle", tronque(mv.libelle(), 200))
+                            .param("usager", tronque(mv.usager(), 40))
+                            .param("classe", tronque(mv.classe(), 60))
                             .update();
                 }
             }
@@ -512,7 +548,7 @@ public class PhotoEcartRepository {
                 rs.getString("operation_dominante"), entier(rs, "nb_comptes_clients"),
                 rs.getBigDecimal("montant_net_flux"), null,
                 entier(rs, "nb_divergences"), rs.getBigDecimal("montant_divergences"), null,
-                rs.getBigDecimal("reste_soldes"), rs.getBigDecimal("non_explique"), rs.getString("verdict"), null);
+                rs.getBigDecimal("reste_soldes"), rs.getBigDecimal("non_explique"), rs.getString("verdict"), null, null);
     }
 
     private static String tronque(String s, int n) {
@@ -526,7 +562,7 @@ public class PhotoEcartRepository {
                                       AND (CAST(:jour AS DATE) IS NULL OR jour = CAST(:jour AS DATE))
                                     ORDER BY jour DESC LIMIT 1)
                         SELECT e.numero_ecriture, e.ligne, e.date_ecriture, e.systeme, e.type_ecriture, e.libelle_type,
-                               e.libelle, e.sens, e.montant, e.usager, e.classe
+                               e.libelle, e.sens, e.montant, e.usager, e.classe, e.contribution
                           FROM rapprochement_photo_ecriture_sans_mouvement e
                           JOIN rapprochement_photo_ligne l ON l.id = e.photo_ligne_id
                           JOIN p ON p.id = l.photo_id
@@ -537,12 +573,179 @@ public class PhotoEcartRepository {
                 .param("jour", jour)
                 .param("cod", codAgencia)
                 .param("compte", compte)
-                .query((rs, n) -> new EcritureSansMouvementRecue(
-                        rs.getObject("numero_ecriture") == null ? null : rs.getLong("numero_ecriture"),
-                        entier(rs, "ligne"), rs.getObject("date_ecriture", LocalDateTime.class), rs.getString("systeme"),
-                        rs.getString("type_ecriture"), rs.getString("libelle_type"), rs.getString("libelle"),
-                        rs.getString("sens"), rs.getBigDecimal("montant"), rs.getString("usager"), rs.getString("classe")))
+                .query((rs, n) -> versEcriture(rs))
                 .list();
+    }
+
+    private static EcritureSansMouvementRecue versEcriture(ResultSet rs) throws SQLException {
+        return new EcritureSansMouvementRecue(
+                rs.getObject("numero_ecriture") == null ? null : rs.getLong("numero_ecriture"),
+                entier(rs, "ligne"), rs.getObject("date_ecriture", LocalDateTime.class), rs.getString("systeme"),
+                rs.getString("type_ecriture"), rs.getString("libelle_type"), rs.getString("libelle"),
+                rs.getString("sens"), rs.getBigDecimal("montant"), rs.getString("usager"), rs.getString("classe"),
+                rs.getBigDecimal("contribution"));
+    }
+
+    // ======================= Le detail d'une photo, pour l'export (V226) =======================
+    //
+    // Une requete par liste et par photo, bornee au perimetre : l'export lit tout le detail d'un
+    // jour d'un coup plutot que couple par couple (71 couples = 284 requetes sinon). Le filtrage
+    // sur les couples effectivement en variation se fait dans l'export.
+
+    /** Les ecritures sans mouvement de toutes les lignes d'une photo. */
+    public List<DetailCouple<EcritureSansMouvementRecue>> ecrituresDeLaPhoto(String module, LocalDate jour,
+                                                                            List<String> perimetre) {
+        return jdbcClient.sql("""
+                        SELECT l.cod_agencia, l.compte_comptable,
+                               e.numero_ecriture, e.ligne, e.date_ecriture, e.systeme, e.type_ecriture, e.libelle_type,
+                               e.libelle, e.sens, e.montant, e.usager, e.classe, e.contribution
+                          FROM rapprochement_photo_ecriture_sans_mouvement e
+                          JOIN rapprochement_photo_ligne l ON l.id = e.photo_ligne_id
+                          JOIN rapprochement_photo p ON p.id = l.photo_id
+                         WHERE p.module = :module AND p.jour = :jour
+                           AND (:tousLesPoints OR l.cod_agencia IN (:perimetre))
+                         ORDER BY l.cod_agencia, l.compte_comptable, e.rang
+                        """)
+                .param("module", module).param("jour", jour)
+                .param("tousLesPoints", perimetre == null || perimetre.isEmpty())
+                .param("perimetre", perimetre == null || perimetre.isEmpty() ? List.of("") : perimetre)
+                .query((rs, n) -> new DetailCouple<>(rs.getString("cod_agencia"), rs.getString("compte_comptable"),
+                        versEcriture(rs)))
+                .list();
+    }
+
+    /** Les mouvements sans ecriture de toutes les lignes d'une photo (V226). */
+    public List<DetailCouple<MouvementSansEcritureRecue>> mouvementsDeLaPhoto(String module, LocalDate jour,
+                                                                             List<String> perimetre) {
+        return jdbcClient.sql("""
+                        SELECT l.cod_agencia, l.compte_comptable,
+                               m.numero_mouvement, m.date_mouvement, m.type_operation, m.libelle_type, m.compte_client,
+                               m.produit, m.sens, m.montant, m.contribution, m.libelle, m.usager, m.classe
+                          FROM rapprochement_photo_mouvement_sans_ecriture m
+                          JOIN rapprochement_photo_ligne l ON l.id = m.photo_ligne_id
+                          JOIN rapprochement_photo p ON p.id = l.photo_id
+                         WHERE p.module = :module AND p.jour = :jour
+                           AND (:tousLesPoints OR l.cod_agencia IN (:perimetre))
+                         ORDER BY l.cod_agencia, l.compte_comptable, m.rang
+                        """)
+                .param("module", module).param("jour", jour)
+                .param("tousLesPoints", perimetre == null || perimetre.isEmpty())
+                .param("perimetre", perimetre == null || perimetre.isEmpty() ? List.of("") : perimetre)
+                .query((rs, n) -> new DetailCouple<>(rs.getString("cod_agencia"), rs.getString("compte_comptable"),
+                        new MouvementSansEcritureRecue(
+                                rs.getObject("numero_mouvement") == null ? null : rs.getLong("numero_mouvement"),
+                                rs.getObject("date_mouvement", LocalDateTime.class), rs.getString("type_operation"),
+                                rs.getString("libelle_type"), rs.getString("compte_client"), rs.getString("produit"),
+                                rs.getString("sens"), rs.getBigDecimal("montant"), rs.getBigDecimal("contribution"),
+                                rs.getString("libelle"), rs.getString("usager"), rs.getString("classe"))))
+                .list();
+    }
+
+    /** Les comptes clients touches de toutes les lignes d'une photo (V222). */
+    public List<DetailCouple<CompteClientRecue>> comptesClientsDeLaPhoto(String module, LocalDate jour,
+                                                                        List<String> perimetre) {
+        return jdbcClient.sql("""
+                        SELECT l.cod_agencia, l.compte_comptable,
+                               c.compte_client, c.produit, c.nb_mouvements, c.montant_net, c.nb_anomalies, c.montant_anomalies
+                          FROM rapprochement_photo_compte_client c
+                          JOIN rapprochement_photo_ligne l ON l.id = c.photo_ligne_id
+                          JOIN rapprochement_photo p ON p.id = l.photo_id
+                         WHERE p.module = :module AND p.jour = :jour
+                           AND (:tousLesPoints OR l.cod_agencia IN (:perimetre))
+                         ORDER BY l.cod_agencia, l.compte_comptable, c.rang
+                        """)
+                .param("module", module).param("jour", jour)
+                .param("tousLesPoints", perimetre == null || perimetre.isEmpty())
+                .param("perimetre", perimetre == null || perimetre.isEmpty() ? List.of("") : perimetre)
+                .query((rs, n) -> new DetailCouple<>(rs.getString("cod_agencia"), rs.getString("compte_comptable"),
+                        new CompteClientRecue(rs.getString("compte_client"), rs.getString("produit"),
+                                entier(rs, "nb_mouvements"), rs.getBigDecimal("montant_net"),
+                                entier(rs, "nb_anomalies"), rs.getBigDecimal("montant_anomalies"))))
+                .list();
+    }
+
+    /** Les soldes divergents de toutes les lignes d'une photo (V223). */
+    public List<DetailCouple<DivergenceRecue>> divergencesDeLaPhoto(String module, LocalDate jour,
+                                                                   List<String> perimetre) {
+        return jdbcClient.sql("""
+                        SELECT l.cod_agencia, l.compte_comptable,
+                               d.compte_client, d.produit, d.solde_avant, d.solde_apres, d.delta_solde,
+                               d.mouvements_net, d.reste, d.note
+                          FROM rapprochement_photo_divergence_solde d
+                          JOIN rapprochement_photo_ligne l ON l.id = d.photo_ligne_id
+                          JOIN rapprochement_photo p ON p.id = l.photo_id
+                         WHERE p.module = :module AND p.jour = :jour
+                           AND (:tousLesPoints OR l.cod_agencia IN (:perimetre))
+                         ORDER BY l.cod_agencia, l.compte_comptable, d.rang
+                        """)
+                .param("module", module).param("jour", jour)
+                .param("tousLesPoints", perimetre == null || perimetre.isEmpty())
+                .param("perimetre", perimetre == null || perimetre.isEmpty() ? List.of("") : perimetre)
+                .query((rs, n) -> new DetailCouple<>(rs.getString("cod_agencia"), rs.getString("compte_comptable"),
+                        new DivergenceRecue(rs.getString("compte_client"), rs.getString("produit"),
+                                rs.getBigDecimal("solde_avant"), rs.getBigDecimal("solde_apres"),
+                                rs.getBigDecimal("delta_solde"), rs.getBigDecimal("mouvements_net"),
+                                rs.getBigDecimal("reste"), rs.getString("note"))))
+                .list();
+    }
+
+    /** Les photos du reseau entre deux jours, bornes comprises, du plus ancien au plus recent. */
+    public List<PointJour> photosEntre(String module, LocalDate du, LocalDate au) {
+        return jdbcClient.sql("""
+                        SELECT jour, module, ecart_total, solde_client, solde_comptable,
+                               nb_lignes, nb_concordantes, nb_ecarts, points_lus,
+                               points_attendus, horodatage, date_donnees
+                        FROM rapprochement_photo
+                        WHERE module = :module AND jour BETWEEN :du AND :au
+                        ORDER BY jour
+                        """)
+                .param("module", module).param("du", du).param("au", au)
+                .query(PhotoEcartRepository::versPoint)
+                .list();
+    }
+
+    /** La photo la plus recente prise au plus tard tel jour : la reference d'une semaine (lundi sans photo). */
+    public PointJour photoAuPlusTard(String module, LocalDate jour) {
+        return jdbcClient.sql("""
+                        SELECT jour, module, ecart_total, solde_client, solde_comptable,
+                               nb_lignes, nb_concordantes, nb_ecarts, points_lus,
+                               points_attendus, horodatage, date_donnees
+                        FROM rapprochement_photo
+                        WHERE module = :module AND jour <= :jour
+                        ORDER BY jour DESC
+                        LIMIT 1
+                        """)
+                .param("module", module).param("jour", jour)
+                .query(PhotoEcartRepository::versPoint)
+                .optional()
+                .orElse(null);
+    }
+
+    /**
+     * Combien de fois chaque couple a bouge d'au moins {@code seuil} d'une photo a la suivante,
+     * entre deux jours (bornes comprises). Cle = « codAgencia|compte ». Sert a separer l'evenement
+     * isole (un jour) de la derive continue (tous les jours), dans l'etat de la semaine.
+     */
+    public java.util.Map<String, Integer> joursDeMouvement(String module, LocalDate du, LocalDate au, BigDecimal seuil) {
+        java.util.Map<String, Integer> jours = new java.util.HashMap<>();
+        jdbcClient.sql("""
+                        SELECT cod_agencia, compte_comptable, COUNT(*) AS nb
+                          FROM (SELECT l.cod_agencia, l.compte_comptable,
+                                       l.ecart - LAG(l.ecart) OVER (PARTITION BY l.cod_agencia, l.compte_comptable
+                                                                    ORDER BY p.jour) AS d
+                                  FROM rapprochement_photo_ligne l
+                                  JOIN rapprochement_photo p ON p.id = l.photo_id
+                                 WHERE p.module = :module AND p.jour BETWEEN :du AND :au
+                                   AND l.compte_comptable <> '') t
+                         WHERE d IS NOT NULL AND ABS(d) >= :seuil
+                         GROUP BY cod_agencia, compte_comptable
+                        """)
+                .param("module", module).param("du", du).param("au", au)
+                .param("seuil", seuil == null ? BigDecimal.ZERO : seuil.abs())
+                .query((rs, n) -> jours.put(rs.getString("cod_agencia") + "|" + rs.getString("compte_comptable"),
+                        rs.getInt("nb")))
+                .list();
+        return jours;
     }
 
     /** Les comptes clients dont le solde ne suit pas ses mouvements, pour un couple et un jour (V223). */

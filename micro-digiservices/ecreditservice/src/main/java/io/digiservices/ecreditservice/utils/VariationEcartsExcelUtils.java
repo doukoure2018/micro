@@ -1,6 +1,13 @@
 package io.digiservices.ecreditservice.utils;
 
+import io.digiservices.ecreditservice.dto.PhotoEcartDtos.CompteClientRecue;
+import io.digiservices.ecreditservice.dto.PhotoEcartDtos.DetailCouple;
+import io.digiservices.ecreditservice.dto.PhotoEcartDtos.DetailsVariations;
+import io.digiservices.ecreditservice.dto.PhotoEcartDtos.DivergenceRecue;
+import io.digiservices.ecreditservice.dto.PhotoEcartDtos.EcritureSansMouvementRecue;
 import io.digiservices.ecreditservice.dto.PhotoEcartDtos.ExplicationRecue;
+import io.digiservices.ecreditservice.dto.PhotoEcartDtos.MouvementSansEcritureRecue;
+import io.digiservices.ecreditservice.dto.PhotoEcartDtos.PointJour;
 import io.digiservices.ecreditservice.dto.PhotoEcartDtos.PointExcluDto;
 import io.digiservices.ecreditservice.dto.PhotoEcartDtos.VariationCompteDto;
 import io.digiservices.ecreditservice.dto.PhotoEcartDtos.VariationCoupleDto;
@@ -22,12 +29,24 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 
 /**
  * Le classeur de l'onglet « Variations » : ce qui a bouge entre deux photos, par compte comptable
  * puis par couple (point de service, compte), les points de service exclus, et le resume des
  * operations quand l'outil l'a lu. Feuille de travail de la comptabilite et de la DSIG.
+ *
+ * <p>Depuis V226, le classeur descend jusqu'aux transactions : ecritures sans mouvement,
+ * mouvements sans ecriture, comptes clients touches et soldes divergents, une ligne par
+ * transaction, chacune portant sa delegation, son agence, son point de service et son compte
+ * comptable — un filtre Excel isole un couple. Dans chaque feuille, un couple se lit de sa plus
+ * forte contribution a la plus faible, et la colonne « Variation du couple » permet de verifier
+ * que les contributions l'expliquent.</p>
  *
  * <p>Pas d'{@code autoSizeColumn} : aucune police dans les images de production, l'appel fait
  * tomber tout l'export ({@link ExcelLargeurs}).</p>
@@ -39,6 +58,7 @@ public final class VariationEcartsExcelUtils {
 
     private static final DateTimeFormatter FMT = DateTimeFormatter.ofPattern("dd/MM/yyyy");
     private static final DateTimeFormatter FMT_HEURE = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
+    private static final DateTimeFormatter FMT_SECONDE = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm:ss");
     private static final Map<String, String> MODULES = Map.of(
             "COMPTES", "Comptes clients", "CREDITS", "Crédits", "DAT", "Dépôts à terme");
     private static final Map<String, String> ETATS_SUIVI = Map.of(
@@ -57,10 +77,39 @@ public final class VariationEcartsExcelUtils {
             "Sans écriture", "Montant sans écriture (GNF)", "Écritures sans mouvement",
             "Montant sans mouvement (GNF)", "Opération dominante", "Comptes clients touchés",
             "Mouvements nets du flux (GNF)", "Δ client − mouvements nets (GNF)", "Soldes divergents", "Somme des restes (GNF)",
-            "Non expliqué (GNF)", "Cause (verdict)"
+            "Non expliqué (GNF)", "Cause (verdict)", "Détail des transactions"
+    };
+    /** Les colonnes qui situent une ligne de detail : communes aux quatre feuilles de transactions. */
+    private static final String[] ENTETES_SITUATION = {
+            "Délégation", "Agence", "Point de service", "Code PS", "Compte comptable", "Variation du couple (GNF)"
+    };
+    private static final String[] ENTETES_ECRITURES = {
+            "N° d'écriture", "Ligne", "Date et heure", "Système", "Type", "Libellé du type", "Sens", "Montant (GNF)",
+            "Contribution à l'écart (GNF)", "Usager", "Libellé", "Classe"
+    };
+    private static final String[] ENTETES_MOUVEMENTS = {
+            "N° de mouvement", "Date et heure", "Type", "Libellé du type", "Compte client", "Produit", "Sens",
+            "Montant (GNF)", "Contribution à l'écart (GNF)", "Usager", "Libellé", "Classe"
+    };
+    private static final String[] ENTETES_CLIENTS = {
+            "Compte client", "Produit", "Mouvements", "Mouvements nets (GNF)", "Anomalies", "Poids des anomalies (GNF)"
+    };
+    private static final String[] ENTETES_DIVERGENCES = {
+            "Compte client", "Produit", "Solde référence (GNF)", "Solde du jour (GNF)", "Δ solde (GNF)",
+            "Mouvements nets (GNF)", "Reste : Δ solde − mouvements (GNF)", "Note"
     };
 
+    /** Le classeur sans detail des transactions (photo sans explication, ou appel ancien). */
     public static byte[] classeur(String module, VariationsDto v) throws IOException {
+        return classeur(module, v, DetailsVariations.vides());
+    }
+
+    public static byte[] classeur(String module, VariationsDto v, DetailsVariations details) throws IOException {
+        DetailsVariations d = details == null ? DetailsVariations.vides() : details;
+        Map<String, VariationCoupleDto> couples = new HashMap<>();
+        for (VariationCoupleDto c : v.couples()) {
+            couples.put(cle(c.codAgencia(), c.compteComptable()), c);
+        }
         try (Workbook wb = new XSSFWorkbook(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
             CellStyle titre = styleTitre(wb), entete = styleEntete(wb), texte = styleTexte(wb),
                     nombre = styleNombre(wb), signe = styleSigne(wb), entier = styleEntier(wb);
@@ -152,11 +201,100 @@ public final class VariationEcartsExcelUtils {
                     num(r, 29, o.montantDivergences(), signe);
                     num(r, 30, o.nonExplique(), signe);
                     cel(r, 31, nvl(o.verdict()), texte);
+                    cel(r, 32, completude(o, c, d), texte);
                 }
             }
             ExcelLargeurs.ajuster(g, ENTETES_COUPLE.length);
 
-            // ---- Feuille 3 : points de service exclus
+            // ---- Feuilles 3 a 6 : les transactions, couple par couple
+            feuilleDetail(wb, "Écritures sans mouvement", ENTETES_ECRITURES, d.ecritures(), couples,
+                    EcritureSansMouvementRecue::contribution, (r, col, e) -> {
+                        cel(r, col, nvl(e.numeroEcriture()), texte);
+                        num(r, col + 1, e.ligne(), entier);
+                        cel(r, col + 2, e.date() == null ? "" : e.date().format(FMT_SECONDE), texte);
+                        cel(r, col + 3, nvl(e.systeme()), texte);
+                        cel(r, col + 4, nvl(e.type()), texte);
+                        cel(r, col + 5, nvl(e.libelleType()), texte);
+                        cel(r, col + 6, nvl(e.sens()), texte);
+                        num(r, col + 7, e.montant(), nombre);
+                        num(r, col + 8, e.contribution(), signe);
+                        cel(r, col + 9, nvl(e.usager()), texte);
+                        cel(r, col + 10, nvl(e.libelle()), texte);
+                        cel(r, col + 11, nvl(e.classe()), texte);
+                    }, texte, entete, signe,
+                    "Écritures comptables de la fenêtre sans mouvement de compte client en face : régularisations, "
+                            + "corrections, écritures manuelles. Les plus lourdes d'abord, 50 au plus par couple.");
+            feuilleDetail(wb, "Mouvements sans écriture", ENTETES_MOUVEMENTS, d.mouvements(), couples,
+                    MouvementSansEcritureRecue::contribution, (r, col, mv) -> {
+                        cel(r, col, nvl(mv.numeroMouvement()), texte);
+                        cel(r, col + 1, mv.date() == null ? "" : mv.date().format(FMT_SECONDE), texte);
+                        cel(r, col + 2, nvl(mv.type()), texte);
+                        cel(r, col + 3, nvl(mv.libelleType()), texte);
+                        cel(r, col + 4, nvl(mv.compteClient()), texte);
+                        cel(r, col + 5, nvl(mv.produit()), texte);
+                        cel(r, col + 6, nvl(mv.sens()), texte);
+                        num(r, col + 7, mv.montant(), nombre);
+                        num(r, col + 8, mv.contribution(), signe);
+                        cel(r, col + 9, nvl(mv.usager()), texte);
+                        cel(r, col + 10, nvl(mv.libelle()), texte);
+                        cel(r, col + 11, nvl(mv.classe()), texte);
+                    }, texte, entete, signe,
+                    "Mouvements de comptes clients de la fenêtre sans écriture comptable, ou dont l'écriture est passée "
+                            + "sur un autre compte. Les plus lourds d'abord, 50 au plus par couple.");
+            feuilleDetail(wb, "Comptes clients touchés", ENTETES_CLIENTS, d.comptesClients(), couples,
+                    c -> c.montantAnomalies() != null && c.montantAnomalies().signum() != 0 ? c.montantAnomalies() : c.montantNet(),
+                    (r, col, c) -> {
+                        cel(r, col, nvl(c.compteClient()), texte);
+                        cel(r, col + 1, nvl(c.produit()), texte);
+                        num(r, col + 2, c.nbMouvements(), entier);
+                        num(r, col + 3, c.montantNet(), signe);
+                        num(r, col + 4, c.nbAnomalies(), entier);
+                        num(r, col + 5, c.montantAnomalies(), signe);
+                    }, texte, entete, signe,
+                    "Comptes clients qui ont bougé dans la fenêtre, ceux en anomalie d'abord.");
+            feuilleDetail(wb, "Soldes divergents", ENTETES_DIVERGENCES, d.divergences(), couples,
+                    DivergenceRecue::reste, (r, col, x) -> {
+                        cel(r, col, nvl(x.compteClient()), texte);
+                        cel(r, col + 1, nvl(x.produit()), texte);
+                        num(r, col + 2, x.soldeAvant(), signe);
+                        num(r, col + 3, x.soldeApres(), signe);
+                        num(r, col + 4, x.deltaSolde(), signe);
+                        num(r, col + 5, x.mouvementsNet(), signe);
+                        num(r, col + 6, x.reste(), signe);
+                        cel(r, col + 7, nvl(x.note()), texte);
+                    }, texte, entete, signe,
+                    "Comptes clients dont le solde n'a pas bougé comme leurs mouvements : l'anomalie est côté client, "
+                            + "pas côté comptabilité.");
+
+            // ---- Jour par jour, quand la comparaison couvre plusieurs photos (etat de la semaine)
+            if (d.jours() != null && d.jours().size() > 2) {
+                Sheet jp = wb.createSheet("Jour par jour");
+                int n = 0;
+                cellule(jp, n++, 0, "L'écart total du réseau à chaque photo de la période — la courbe de l'écran, en chiffres", texte);
+                String[] entetes = {"Jour", "Données SAF du", "Écart total (GNF)", "Variation (GNF)", "Lignes en écart",
+                        "Points lus", "Points attendus", "Photo complète"};
+                Row e = ligne(jp, n++);
+                for (int i = 0; i < entetes.length; i++) {
+                    cel(e, i, entetes[i], entete);
+                }
+                PointJour precedent = null;
+                for (PointJour p : d.jours()) {
+                    Row r = ligne(jp, n++);
+                    cel(r, 0, p.jour().format(FMT), texte);
+                    cel(r, 1, p.dateDonnees() == null ? "" : p.dateDonnees().format(FMT_HEURE), texte);
+                    num(r, 2, p.ecartTotal(), signe);
+                    num(r, 3, precedent == null || precedent.ecartTotal() == null || p.ecartTotal() == null ? null
+                            : p.ecartTotal().subtract(precedent.ecartTotal()), signe);
+                    num(r, 4, p.nbEcarts(), entier);
+                    num(r, 5, p.pointsLus(), entier);
+                    num(r, 6, p.pointsAttendus(), entier);
+                    cel(r, 7, p.complete() ? "oui" : "non : ne pas lire une baisse comme une amélioration", texte);
+                    precedent = p;
+                }
+                ExcelLargeurs.ajuster(jp, entetes.length);
+            }
+
+            // ---- Points de service exclus, en dernier
             if (v.pointsExclus() != null && !v.pointsExclus().isEmpty()) {
                 Sheet h = wb.createSheet("Points exclus");
                 int n = 0;
@@ -179,6 +317,98 @@ public final class VariationEcartsExcelUtils {
             wb.write(out);
             return out.toByteArray();
         }
+    }
+
+    /** Ecrit une ligne de detail a partir de la colonne {@code col}. */
+    @FunctionalInterface
+    private interface Ecrivain<T> {
+        void ecrire(Row r, int col, T ligne);
+    }
+
+    /**
+     * Une feuille de transactions : seules les lignes des couples en variation, triees par point
+     * de service, compte, puis contribution absolue decroissante. Absente quand rien ne s'y range,
+     * pour ne pas laisser croire a une feuille vide par absence d'anomalie.
+     */
+    private static <T> void feuilleDetail(Workbook wb, String nom, String[] entetes, List<DetailCouple<T>> lignes,
+                                          Map<String, VariationCoupleDto> couples, Function<T, BigDecimal> poids,
+                                          Ecrivain<T> ecrivain, CellStyle texte, CellStyle entete, CellStyle signe,
+                                          String legende) {
+        List<DetailCouple<T>> retenues = new ArrayList<>();
+        for (DetailCouple<T> l : lignes == null ? List.<DetailCouple<T>>of() : lignes) {
+            if (couples.containsKey(cle(l.codAgencia(), l.compteComptable()))) {
+                retenues.add(l);
+            }
+        }
+        if (retenues.isEmpty()) {
+            return;
+        }
+        retenues.sort(Comparator.comparing((DetailCouple<T> l) -> nvl(l.codAgencia()))
+                .thenComparing(l -> nvl(l.compteComptable()))
+                .thenComparing(l -> abs(poids.apply(l.ligne())), Comparator.reverseOrder()));
+        Sheet f = wb.createSheet(nom);
+        int n = 0;
+        cellule(f, n++, 0, legende + " Fenêtre : celle de la photo lue, depuis la photo qui la précède "
+                + "(sur une comparaison d'une semaine, le dernier jour seulement).", texte);
+        Row e = ligne(f, n++);
+        int k = 0;
+        for (String t : ENTETES_SITUATION) {
+            cel(e, k++, t, entete);
+        }
+        for (String t : entetes) {
+            cel(e, k++, t, entete);
+        }
+        for (DetailCouple<T> l : retenues) {
+            VariationCoupleDto c = couples.get(cle(l.codAgencia(), l.compteComptable()));
+            Row r = ligne(f, n++);
+            cel(r, 0, nvl(c.libelleDelegation()), texte);
+            cel(r, 1, nvl(c.libelleAgence()), texte);
+            cel(r, 2, nvl(c.libellePoint()), texte);
+            cel(r, 3, nvl(c.codAgencia()), texte);
+            cel(r, 4, nvl(c.compteComptable()), texte);
+            num(r, 5, c.variation(), signe);
+            ecrivain.ecrire(r, ENTETES_SITUATION.length, l.ligne());
+        }
+        f.createFreezePane(0, 2);
+        ExcelLargeurs.ajuster(f, ENTETES_SITUATION.length + entetes.length);
+    }
+
+    /**
+     * « complet », ou ce qui manque : une liste plafonnee par l'outil, ou une photo prise avant
+     * que l'outil n'emporte ce detail. Un manque est ecrit, jamais laisse en feuille vide muette.
+     */
+    static String completude(ExplicationRecue o, VariationCoupleDto c, DetailsVariations d) {
+        String cle = cle(c.codAgencia(), c.compteComptable());
+        List<String> manques = new ArrayList<>();
+        manque(manques, "écritures", o.nbSansMouvement(), compter(d.ecritures(), cle));
+        manque(manques, "mouvements", o.nbSansEcriture(), compter(d.mouvements(), cle));
+        manque(manques, "comptes clients", o.nbComptesClients(), compter(d.comptesClients(), cle));
+        manque(manques, "soldes divergents", o.nbDivergences(), compter(d.divergences(), cle));
+        return manques.isEmpty() ? "complet" : "détail incomplet : " + String.join(", ", manques);
+    }
+
+    private static void manque(List<String> manques, String quoi, Integer attendu, int lu) {
+        if (attendu != null && attendu > lu) {
+            manques.add(lu + " " + quoi + " sur " + attendu);
+        }
+    }
+
+    private static <T> int compter(List<DetailCouple<T>> lignes, String cle) {
+        int n = 0;
+        for (DetailCouple<T> l : lignes == null ? List.<DetailCouple<T>>of() : lignes) {
+            if (cle.equals(cle(l.codAgencia(), l.compteComptable()))) {
+                n++;
+            }
+        }
+        return n;
+    }
+
+    private static String cle(String codAgencia, String compte) {
+        return nvl(codAgencia) + "|" + nvl(compte);
+    }
+
+    private static BigDecimal abs(BigDecimal v) {
+        return v == null ? BigDecimal.ZERO : v.abs();
     }
 
     public static String nomFichier(String module, VariationsDto v) {

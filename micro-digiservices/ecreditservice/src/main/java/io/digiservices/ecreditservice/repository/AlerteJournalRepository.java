@@ -58,6 +58,25 @@ public class AlerteJournalRepository {
         }
     }
 
+    /**
+     * Vrai quand ce travail a deja abouti avec ce statut depuis tel instant : la tache du courriel
+     * des variations repasse toutes les quinze minutes et ne doit envoyer qu'une fois par jour.
+     */
+    public boolean dejaExecute(String job, String statut, java.time.OffsetDateTime depuis) {
+        try {
+            return Boolean.TRUE.equals(jdbcClient.sql("""
+                            SELECT EXISTS (SELECT 1 FROM alerte_execution
+                                            WHERE job = :job AND statut = :statut AND date_execution >= :depuis)
+                            """)
+                    .param("job", job).param("statut", statut).param("depuis", depuis)
+                    .query(Boolean.class).single());
+        } catch (Exception e) {
+            // Sans journal lisible, mieux vaut ne pas envoyer deux fois : on dit « deja fait ».
+            log.warn("[ALERTE JOURNAL] lecture impossible ({}) : {}", job, premiereLigne(e));
+            return true;
+        }
+    }
+
     private static String tronquer(String s, int max) {
         if (s == null) return null;
         return s.length() <= max ? s : s.substring(0, max - 1) + "…";

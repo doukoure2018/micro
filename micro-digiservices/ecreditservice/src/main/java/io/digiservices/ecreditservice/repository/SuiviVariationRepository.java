@@ -46,6 +46,34 @@ public class SuiviVariationRepository {
 
     // ======================= Lecture =======================
 
+    /** Ce que le suivi de correction a fait dans une semaine, sur un perimetre (courriel du lundi). */
+    public record BilanSemaine(int ouvertes, int corrigeesSaf, int confirmees, int enSouffrance) {
+    }
+
+    /**
+     * Les fiches ouvertes, passees « corrigee dans SAF » et confirmees par la photo entre deux
+     * instants, et les fiches vivantes que personne n'a touchees depuis sept jours.
+     */
+    public BilanSemaine bilanSemaine(String module, java.time.OffsetDateTime du, java.time.OffsetDateTime au,
+                                     List<String> perimetre) {
+        return jdbcClient.sql("""
+                        SELECT COUNT(*) FILTER (WHERE cree_le >= :du AND cree_le < :au)           AS ouvertes,
+                               COUNT(*) FILTER (WHERE corrigee_le >= :du AND corrigee_le < :au)   AS corrigees,
+                               COUNT(*) FILTER (WHERE confirmee_le >= :du AND confirmee_le < :au) AS confirmees,
+                               COUNT(*) FILTER (WHERE etat IN ('A_INSTRUIRE', 'EXPLIQUEE', 'CORRIGEE_SAF')
+                                                  AND modifie_le < CAST(:au AS TIMESTAMPTZ) - INTERVAL '7 days') AS souffrance
+                          FROM rapprochement_variation_suivi
+                         WHERE module = :module
+                           AND (:tousLesPoints OR cod_agencia IN (:perimetre))
+                        """)
+                .param("module", module).param("du", du).param("au", au)
+                .param("tousLesPoints", perimetre == null || perimetre.isEmpty())
+                .param("perimetre", perimetre == null || perimetre.isEmpty() ? List.of("") : perimetre)
+                .query((rs, n) -> new BilanSemaine(rs.getInt("ouvertes"), rs.getInt("corrigees"),
+                        rs.getInt("confirmees"), rs.getInt("souffrance")))
+                .single();
+    }
+
     public Optional<SuiviDto> parId(Long id) {
         return jdbcClient.sql("SELECT " + COLONNES + " WHERE s.id = :id")
                 .param("id", id)

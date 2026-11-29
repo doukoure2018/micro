@@ -105,15 +105,18 @@ public final class PhotoEcartDtos {
             BigDecimal nonExplique,
             /** V224 : la cause en une phrase. */
             String verdict,
-            /** V224 : les ecritures comptables sans mouvement client, 20 au plus ; absent dans les listes. */
-            List<EcritureSansMouvementRecue> ecrituresSansMouvement) {
+            /** V224 : les ecritures comptables sans mouvement client, 50 au plus (20 avant V226) ; absent dans les listes. */
+            List<EcritureSansMouvementRecue> ecrituresSansMouvement,
+            /** V226 : les mouvements de compte client sans ecriture comptable, 50 au plus ; absent dans les listes. */
+            List<MouvementSansEcritureRecue> mouvementsSansEcriture) {
 
         public ExplicationRecue sansLaListe() {
-            return comptesClients == null && divergences == null && ecrituresSansMouvement == null ? this
+            return comptesClients == null && divergences == null && ecrituresSansMouvement == null
+                    && mouvementsSansEcriture == null ? this
                     : new ExplicationRecue(fenetreDu, fenetreAu, nbOperations, nbAnomalies, montantAnomalies,
                     nbSansEcriture, montantSansEcriture, nbSansMouvement, montantSansMouvement, operationDominante,
                     nbComptesClients, montantNetFlux, null, nbDivergences, montantDivergences, null,
-                    resteSoldes, nonExplique, verdict, null);
+                    resteSoldes, nonExplique, verdict, null, null);
         }
     }
 
@@ -121,7 +124,37 @@ public final class PhotoEcartDtos {
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record EcritureSansMouvementRecue(Long numeroEcriture, Integer ligne, LocalDateTime date, String systeme,
                                              String type, String libelleType, String libelle, String sens,
-                                             BigDecimal montant, String usager, String classe) {
+                                             BigDecimal montant, String usager, String classe,
+                                             /** V226 : son poids signe dans l'ecart ; null avant l'outil v1.17.0. */
+                                             BigDecimal contribution) {
+    }
+
+    /** Un mouvement de compte client de la fenetre sans ecriture comptable en face (V226). */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record MouvementSansEcritureRecue(Long numeroMouvement, LocalDateTime date, String type, String libelleType,
+                                             String compteClient, String produit, String sens, BigDecimal montant,
+                                             BigDecimal contribution, String libelle, String usager, String classe) {
+    }
+
+    /**
+     * Une ligne de detail rattachee a son couple (point de service, compte comptable) : ce que
+     * l'export range dans ses feuilles de transactions (V226).
+     */
+    public record DetailCouple<T>(String codAgencia, String compteComptable, T ligne) {
+    }
+
+    /** Les quatre listes de detail d'une photo, bornees au perimetre : l'export les filtre sur ses couples. */
+    public record DetailsVariations(
+            List<DetailCouple<EcritureSansMouvementRecue>> ecritures,
+            List<DetailCouple<MouvementSansEcritureRecue>> mouvements,
+            List<DetailCouple<CompteClientRecue>> comptesClients,
+            List<DetailCouple<DivergenceRecue>> divergences,
+            /** Les photos du reseau entre la reference et le jour lu, bornes comprises : la feuille « Jour par jour ». */
+            List<PointJour> jours) {
+
+        public static DetailsVariations vides() {
+            return new DetailsVariations(List.of(), List.of(), List.of(), List.of(), List.of());
+        }
     }
 
     /** Un compte client dont le solde ne suit pas ses mouvements (V223). */
