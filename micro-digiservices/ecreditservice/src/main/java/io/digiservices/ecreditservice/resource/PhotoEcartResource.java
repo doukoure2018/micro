@@ -6,6 +6,7 @@ import io.digiservices.ecreditservice.dto.PhotoEcartDtos.SuiviChangement;
 import io.digiservices.ecreditservice.dto.PhotoEcartDtos.SuiviCreation;
 import io.digiservices.ecreditservice.service.PhotoEcartService;
 import io.digiservices.ecreditservice.service.SuiviVariationService;
+import io.digiservices.ecreditservice.service.VariationCourrielService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.constraints.NotNull;
 import lombok.RequiredArgsConstructor;
@@ -47,6 +48,7 @@ public class PhotoEcartResource {
 
     private final PhotoEcartService service;
     private final SuiviVariationService suivis;
+    private final VariationCourrielService courriel;
 
     /** La courbe du reseau : un module, les N derniers jours. */
     @GetMapping("/courbe")
@@ -198,6 +200,32 @@ public class PhotoEcartResource {
         var jours = service.joursConnus(authentication.getName(), module);
         return ResponseEntity.ok(getResponse(request, Map.of("jours", jours),
                 jours.size() + " jour(s) photographie(s)", OK));
+    }
+
+    // ======================= Courriel des variations (V226) =======================
+
+    /** Le courriel du jour (type JOUR) ou de la semaine (SEMAINE), envoye au seul demandeur. */
+    @PostMapping("/courriel/essai")
+    public ResponseEntity<Response> essaiCourriel(@NotNull Authentication authentication,
+                                                  @RequestParam(value = "type", defaultValue = "JOUR") String type,
+                                                  HttpServletRequest request) {
+        String message = courriel.essai(authentication.getName(), typeCourriel(type));
+        return ResponseEntity.ok(getResponse(request, Map.of(), message, OK));
+    }
+
+    /** Renvoie le courriel d'un jour a tous ses destinataires : l'envoi du matin a echoue ou la photo est arrivee tard. */
+    @PostMapping("/courriel/renvoyer")
+    public ResponseEntity<Response> renvoyerCourriel(@NotNull Authentication authentication,
+                                                     @RequestParam(value = "type", defaultValue = "JOUR") String type,
+                                                     @RequestParam(value = "jour", required = false)
+                                                     @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate jour,
+                                                     HttpServletRequest request) {
+        String message = courriel.renvoyer(authentication.getName(), typeCourriel(type), jour);
+        return ResponseEntity.ok(getResponse(request, Map.of(), message, OK));
+    }
+
+    private static VariationCourrielService.Type typeCourriel(String type) {
+        return "SEMAINE".equalsIgnoreCase(type) ? VariationCourrielService.Type.SEMAINE : VariationCourrielService.Type.JOUR;
     }
 
     // ======================= Suivi de correction (V220) =======================

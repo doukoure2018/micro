@@ -235,6 +235,28 @@ public class AlerteDestinatairesRepository {
                 .list();
     }
 
+    /**
+     * Responsables d'agence (RA) avec e-mail : chacun porte les codes SAF de son agence, comme le
+     * DA (decision du 11/09/2026 : DA = RA = agence). Premier usage : le courriel des variations.
+     */
+    public List<Destinataire> ras() {
+        return jdbcClient.sql("""
+                SELECT u.user_id, u.email, TRIM(COALESCE(u.first_name,'') || ' ' || COALESCE(u.last_name,'')) AS nom,
+                       STRING_AGG(DISTINCT p.code, ',') AS codes, MIN(a.delegation_id) AS delegation_id
+                FROM users u
+                JOIN user_roles ur ON ur.user_id = u.user_id
+                JOIN roles r ON r.role_id = ur.role_id
+                JOIN pointvente p ON p.agence_id = u.agence_id
+                LEFT JOIN agence a ON a.id = u.agence_id
+                WHERE r.name = 'RA' AND COALESCE(u.enabled, FALSE)
+                  AND u.email IS NOT NULL AND u.email <> '' AND p.code IS NOT NULL
+                GROUP BY u.user_id, u.email, u.first_name, u.last_name
+                """)
+                .query((rs, n) -> new Destinataire(rs.getString("email"), rs.getString("nom"),
+                        List.of(rs.getString("codes").split(",")), rs.getLong("user_id"), (Long) rs.getObject("delegation_id")))
+                .list();
+    }
+
     /** DR avec e-mail : chacun porte les codes SAF des points de service de sa delegation. */
     public List<Destinataire> drs() {
         return jdbcClient.sql("""

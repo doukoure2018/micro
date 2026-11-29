@@ -1,5 +1,6 @@
 package io.digiservices.ecreditservice.service;
 
+import io.digiservices.ecreditservice.dto.PhotoEcartDtos.DetailsVariations;
 import io.digiservices.ecreditservice.dto.PhotoEcartDtos.LignePhotoDto;
 import io.digiservices.ecreditservice.dto.PhotoEcartDtos.PhotoRecue;
 import io.digiservices.ecreditservice.dto.PhotoEcartDtos.PointJour;
@@ -207,6 +208,16 @@ public class PhotoEcartService {
     public VariationsDto variations(String uuid, String module, LocalDate jour, LocalDate reference,
                                     BigDecimal seuil) {
         Perimetre perimetre = habiliter(uuid);
+        return variationsPour(verifierModule(module), jour, reference, seuil,
+                perimetre.toutReseau() ? null : List.copyOf(perimetre.codes()));
+    }
+
+    /**
+     * Le meme calcul, sans compte connecte : pour le courriel du matin, qui calcule le reseau une
+     * fois puis le decoupe par destinataire. {@code codes} nul = tout le reseau.
+     */
+    public VariationsDto variationsPour(String module, LocalDate jour, LocalDate reference, BigDecimal seuil,
+                                        List<String> codes) {
         String m = verifierModule(module);
         BigDecimal s = seuil == null || seuil.signum() < 0 ? VariationEcarts.SEUIL_DEFAUT : seuil;
         PointJour photo = repository.photo(m, jour);
@@ -221,7 +232,6 @@ public class PhotoEcartService {
             throw new ApiException("La photo de reference (" + ref.jour() + ") doit etre anterieure a la photo lue ("
                     + photo.jour() + ")");
         }
-        List<String> codes = perimetre.toutReseau() ? null : List.copyOf(perimetre.codes());
         Map<String, SuiviDto> fiches = suivi.vivantesParCouple(m);
         List<VariationCoupleDto> couples = VariationEcarts.classerTous(
                         repository.couplesDeuxPhotos(m, photo.jour(), ref.jour(), codes), s)
@@ -245,10 +255,29 @@ public class PhotoEcartService {
     /** Le meme tableau des variations en classeur Excel : nom de fichier et contenu. */
     public ClasseurVariations exporterVariations(String uuid, String module, LocalDate jour, LocalDate reference,
                                                  BigDecimal seuil) throws java.io.IOException {
+        Perimetre perimetre = habiliter(uuid);
         String m = verifierModule(module);
-        VariationsDto variations = variations(uuid, m, jour, reference, seuil);
+        List<String> codes = perimetre.toutReseau() ? null : List.copyOf(perimetre.codes());
+        VariationsDto variations = variationsPour(m, jour, reference, seuil, codes);
         return new ClasseurVariations(VariationEcartsExcelUtils.nomFichier(m, variations),
-                VariationEcartsExcelUtils.classeur(m, variations));
+                VariationEcartsExcelUtils.classeur(m, variations, details(m, variations, codes)));
+    }
+
+    /**
+     * Le detail des transactions de la photo lue (V226), borne au perimetre ; et les photos de la
+     * periode, pour la feuille « Jour par jour » quand la comparaison couvre une semaine.
+     */
+    DetailsVariations details(String module, VariationsDto variations, List<String> codes) {
+        if (variations.photo() == null || variations.reference() == null || variations.couples().isEmpty()) {
+            return DetailsVariations.vides();
+        }
+        LocalDate jour = variations.photo().jour();
+        return new DetailsVariations(
+                repository.ecrituresDeLaPhoto(module, jour, codes),
+                repository.mouvementsDeLaPhoto(module, jour, codes),
+                repository.comptesClientsDeLaPhoto(module, jour, codes),
+                repository.divergencesDeLaPhoto(module, jour, codes),
+                repository.photosEntre(module, variations.reference().jour(), jour));
     }
 
     public record ClasseurVariations(String nomFichier, byte[] contenu) {
