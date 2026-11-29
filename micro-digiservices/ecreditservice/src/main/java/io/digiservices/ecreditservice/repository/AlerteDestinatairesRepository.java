@@ -227,7 +227,8 @@ public class AlerteDestinatairesRepository {
                 JOIN roles r ON r.role_id = ur.role_id
                 JOIN pointvente p ON p.agence_id = u.agence_id
                 LEFT JOIN agence a ON a.id = u.agence_id
-                WHERE r.name = 'DA' AND u.email IS NOT NULL AND u.email <> '' AND p.code IS NOT NULL
+                WHERE r.name = 'DA' AND COALESCE(u.enabled, FALSE)
+                  AND u.email IS NOT NULL AND u.email <> '' AND p.code IS NOT NULL
                 GROUP BY u.user_id, u.email, u.first_name, u.last_name
                 """)
                 .query((rs, n) -> new Destinataire(rs.getString("email"), rs.getString("nom"),
@@ -266,7 +267,8 @@ public class AlerteDestinatairesRepository {
                 JOIN user_roles ur ON ur.user_id = u.user_id
                 JOIN roles r ON r.role_id = ur.role_id
                 JOIN pointvente p ON p.delegation_id = u.delegation_id
-                WHERE r.name = 'DR' AND u.email IS NOT NULL AND u.email <> '' AND p.code IS NOT NULL
+                WHERE r.name = 'DR' AND COALESCE(u.enabled, FALSE)
+                  AND u.email IS NOT NULL AND u.email <> '' AND p.code IS NOT NULL
                 GROUP BY u.user_id, u.email, u.first_name, u.last_name, u.delegation_id
                 """)
                 .query((rs, n) -> new Destinataire(rs.getString("email"), rs.getString("nom"),

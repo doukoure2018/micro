@@ -177,3 +177,8 @@ file:
     taille-max-octets: 30000000
     pages-max: 30
   base-url: https://digi-creditrural-io.com/ecredit/files
+
+# Courriel des variations d'ecarts (V226-V227) : ouvert au reseau le 29/11/2026 (DA, RA et DR sur leur perimetre).
+variations:
+  courriel:
+    reseau: true
