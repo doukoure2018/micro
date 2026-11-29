@@ -1744,6 +1744,14 @@ export class UserService {
         return this.http.get(`${this.server}/ecredit/rapprochement/ecarts/variations/export`, { params, responseType: 'blob', observe: 'response' });
     };
 
+    /** Le courriel des variations (V226) : essai au seul demandeur, JOUR ou SEMAINE. */
+    essaiCourrielVariations$ = (type: 'JOUR' | 'SEMAINE') =>
+        <Observable<IResponse>>this.http.post<IResponse>(`${this.server}/ecredit/rapprochement/ecarts/courriel/essai`, null, { params: { type } }).pipe(catchError(this.handleError));
+
+    /** Renvoie le courriel d'un jour à tous ses destinataires. */
+    renvoyerCourrielVariations$ = (type: 'JOUR' | 'SEMAINE', jour: string) =>
+        <Observable<IResponse>>this.http.post<IResponse>(`${this.server}/ecredit/rapprochement/ecarts/courriel/renvoyer`, null, { params: { type, jour } }).pipe(catchError(this.handleError));
+
     /** Les comptes clients touchés par un couple (PS, compte comptable) dans la photo d'un jour (V222). */
     getComptesClientsEcarts$ = (module: string, codAgencia: string, compte: string, jour?: string) =>
         <Observable<IResponse>>this.http.get<IResponse>(`${this.server}/ecredit/rapprochement/ecarts/points/${codAgencia}/comptes/${encodeURIComponent(compte)}/clients`, { params: jour ? { module, jour } : { module } }).pipe(catchError(this.handleError));

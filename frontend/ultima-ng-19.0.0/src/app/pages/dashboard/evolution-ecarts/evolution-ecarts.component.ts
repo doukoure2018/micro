@@ -5,6 +5,7 @@ import { CommonModule } from '@angular/common';
 import { HttpResponse } from '@angular/common/http';
 import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { ActivatedRoute } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { MessageService } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
@@ -277,6 +278,13 @@ interface Variations {
                 </div>
             </div>
 
+            @if (jourLu) {
+            <div class="mb-3 p-2 border-l-4 border-blue-400 bg-blue-50 rounded text-sm flex flex-wrap items-center justify-between gap-2">
+                <span><i class="pi pi-calendar mr-2"></i>Photo du {{ jourLong(jourLu) }} ouverte depuis un lien (courriel des variations).</span>
+                <button pButton label="Revenir à la photo la plus récente" class="p-button-text p-button-sm" (click)="revenirAuPlusRecent()"></button>
+            </div>
+            }
+
             @if (chargement()) {
             <div class="flex justify-center py-8"><p-progressSpinner styleClass="w-3rem h-3rem"></p-progressSpinner></div>
             } @else if (!photo()) {
@@ -404,7 +412,18 @@ interface Variations {
                     <button pButton icon="pi pi-refresh" class="p-button-outlined p-button-sm" [loading]="chargementVariations()" (click)="chargerVariations()"></button>
                     <button pButton icon="pi pi-file-excel" label="Exporter en Excel" class="p-button-success p-button-outlined p-button-sm"
                         [loading]="exportVariationsEnCours()" [disabled]="!variations()?.reference" (click)="exporterVariations()"
-                        pTooltip="Le classeur de cette comparaison : par compte, par point de service, points exclus, suivi et opérations" tooltipPosition="bottom"></button>
+                        pTooltip="Le classeur de cette comparaison, jusqu'aux transactions : écritures sans mouvement, mouvements sans écriture, comptes clients touchés, soldes divergents" tooltipPosition="bottom"></button>
+                    @if (peutEcrireSuivi) {
+                    <button pButton icon="pi pi-envelope" label="Courriel du jour (essai)" class="p-button-outlined p-button-sm"
+                        [loading]="courrielEnCours() === 'JOUR'" (click)="essaiCourriel('JOUR')"
+                        pTooltip="Le courriel des variations du matin, envoyé à vous seul, sur la photo la plus récente" tooltipPosition="bottom"></button>
+                    <button pButton icon="pi pi-calendar" label="Semaine (essai)" class="p-button-outlined p-button-sm"
+                        [loading]="courrielEnCours() === 'SEMAINE'" (click)="essaiCourriel('SEMAINE')"
+                        pTooltip="L'état de la semaine du lundi, envoyé à vous seul" tooltipPosition="bottom"></button>
+                    <button pButton icon="pi pi-send" class="p-button-text p-button-sm" [loading]="courrielEnCours() === 'RENVOI'"
+                        (click)="renvoyerCourriel()"
+                        pTooltip="Renvoyer le courriel du jour à tous ses destinataires (envoi du matin en échec, photo arrivée tard)" tooltipPosition="bottom"></button>
+                    }
                 </div>
             </div>
 
@@ -987,6 +1006,14 @@ export class EvolutionEcartsComponent {
     filtreSuivi = '';
     /** Le jour de la photo de référence ; null = la photo précédente. */
     reference: string | null = null;
+    /**
+     * Le jour lu, quand l'écran est ouvert par un lien du courriel des variations
+     * (?jour=…&reference=…) ; null = la photo la plus récente.
+     */
+    jourLu: string | null = null;
+    /** La référence du lien, appliquée une fois au premier chargement (charger() remet la référence à zéro). */
+    private referenceDuLien: string | null = null;
+    readonly courrielEnCours = signal<'JOUR' | 'SEMAINE' | 'RENVOI' | null>(null);
     /** Variation absolue en dessous de laquelle un couple ne s'affiche pas (seuil d'écart mineur de l'outil). */
     seuil = 1000;
     statutFiltre: string | null = null;
@@ -1146,15 +1173,67 @@ export class EvolutionEcartsComponent {
         }
     };
 
+    private readonly route = inject(ActivatedRoute);
+
     constructor() {
+        // Le courriel des variations ouvre l'écran sur la comparaison exacte qu'il décrit.
+        const q = this.route.snapshot.queryParamMap;
+        const module = (q.get('module') || '').toUpperCase();
+        if (this.modules.some((m) => m.value === module)) this.module = module;
+        if ((q.get('vue') || '').toUpperCase() === 'VARIATIONS') this.vue = 'VARIATIONS';
+        const iso = /^\d{4}-\d{2}-\d{2}$/;
+        if (iso.test(q.get('jour') || '')) this.jourLu = q.get('jour');
+        if (iso.test(q.get('reference') || '')) this.referenceDuLien = q.get('reference');
         this.charger();
+    }
+
+    revenirAuPlusRecent(): void {
+        this.jourLu = null;
+        this.referenceDuLien = null;
+        this.charger();
+    }
+
+    essaiCourriel(type: 'JOUR' | 'SEMAINE'): void {
+        this.courrielEnCours.set(type);
+        this.userService
+            .essaiCourrielVariations$(type)
+            .pipe(takeUntilDestroyed(this.destroyRef))
+            .subscribe({
+                next: (r: IResponse) => {
+                    this.courrielEnCours.set(null);
+                    this.messageService.add({ severity: 'success', summary: 'Courriel d’essai', detail: r.message, life: 6000 });
+                },
+                error: (err: any) => {
+                    this.courrielEnCours.set(null);
+                    this.messageService.add({ severity: 'error', summary: 'Courriel d’essai', detail: err || '', life: 8000 });
+                }
+            });
+    }
+
+    renvoyerCourriel(): void {
+        const jour = this.variations()?.photo?.jour || this.photo()?.jour;
+        if (!jour || !window.confirm(`Renvoyer le courriel des variations du ${this.jourLong(jour)} à tous ses destinataires ?`)) return;
+        this.courrielEnCours.set('RENVOI');
+        this.userService
+            .renvoyerCourrielVariations$('JOUR', jour)
+            .pipe(takeUntilDestroyed(this.destroyRef))
+            .subscribe({
+                next: (r: IResponse) => {
+                    this.courrielEnCours.set(null);
+                    this.messageService.add({ severity: 'success', summary: 'Courriel renvoyé', detail: r.message, life: 6000 });
+                },
+                error: (err: any) => {
+                    this.courrielEnCours.set(null);
+                    this.messageService.add({ severity: 'error', summary: 'Renvoi impossible', detail: err || '', life: 8000 });
+                }
+            });
     }
 
     private jourCourt(iso: string): string {
         return iso ? iso.slice(8, 10) + '/' + iso.slice(5, 7) : '';
     }
 
-    private jourLong(iso: string): string {
+    jourLong(iso: string): string {
         return iso ? iso.slice(8, 10) + '/' + iso.slice(5, 7) + '/' + iso.slice(0, 4) : '';
     }
 
@@ -1377,7 +1456,7 @@ export class EvolutionEcartsComponent {
     exporterVariations(): void {
         this.exportVariationsEnCours.set(true);
         this.userService
-            .exportVariationsEcarts$(this.module, undefined, this.reference || undefined, this.seuil ?? 1000)
+            .exportVariationsEcarts$(this.module, this.jourLu || undefined, this.reference || undefined, this.seuil ?? 1000)
             .pipe(takeUntilDestroyed(this.destroyRef))
             .subscribe({
                 next: (res: HttpResponse<Blob>) => {
@@ -1514,7 +1593,7 @@ export class EvolutionEcartsComponent {
         this.chargementVariations.set(true);
         this.comptesDeplies = {};
         this.userService
-            .getVariationsEcarts$(this.module, undefined, this.reference || undefined, this.seuil ?? 1000)
+            .getVariationsEcarts$(this.module, this.jourLu || undefined, this.reference || undefined, this.seuil ?? 1000)
             .pipe(takeUntilDestroyed(this.destroyRef))
             .subscribe({
                 next: (r: IResponse) => {
@@ -1542,7 +1621,7 @@ export class EvolutionEcartsComponent {
     charger(): void {
         this.chargement.set(true);
         this.userService
-            .getSituationEcarts$(this.module)
+            .getSituationEcarts$(this.module, this.jourLu || undefined)
             .pipe(takeUntilDestroyed(this.destroyRef))
             .subscribe({
                 next: (r: IResponse) => {
@@ -1552,7 +1631,8 @@ export class EvolutionEcartsComponent {
                     this.chargement.set(false);
                     this.chargerCourbe();
                     this.chargerJours();
-                    this.reference = null;
+                    this.reference = this.referenceDuLien;
+                    this.referenceDuLien = null;
                     this.variations.set(null);
                     if (this.vue === 'VARIATIONS') {
                         this.chargerVariations();
