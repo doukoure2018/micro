@@ -54,7 +54,8 @@ import static io.digiservices.ecreditservice.dto.PhotoEcartDtos.MODULES;
  * <p>Trois regles, arbitrees le 29/11 :</p>
  * <ul>
  *   <li><b>pas de courriel sans photo</b> : la tache repasse toutes les quinze minutes de 8 h 30 a
- *       9 h 30 GMT ; passe 9 h 30 sans photo, seule la DSIG est prevenue. Un courriel vide au
+ *       11 h 45 GMT ; passe 9 h 30 sans photo, seule la DSIG est prevenue, et le courriel part
+ *       encore de lui-meme si la photo arrive avant midi. Un courriel vide au
  *       Directeur general dirait « rien n'a bouge », ce qui serait faux ;</li>
  *   <li><b>un jour sans variation</b> fait quand meme un courriel court, pour que l'absence de
  *       courriel n'ait qu'un sens : la photo manque ;</li>
@@ -122,11 +123,13 @@ public class VariationCourrielService {
     // ==================== La tache ====================
 
     /**
-     * Toutes les quinze minutes de 8 h a 9 h 45 GMT. Avant {@code debut}, rien ; ensuite, le
+     * Toutes les quinze minutes de 8 h a 11 h 45 GMT. Avant {@code debut}, rien ; ensuite, le
      * courriel part des que les trois photos du jour sont la, ou a {@code limite} avec celles qui
-     * sont arrivees ; sans aucune photo a {@code limite}, la DSIG seule est prevenue.
+     * sont arrivees ; sans aucune photo a {@code limite}, la DSIG seule est prevenue, et le
+     * courriel part encore de lui-meme si la photo arrive avant midi (decision du 30/11/2026 :
+     * la copie SAF du matin et le reseau du poste DSIG ne sont pas toujours la a 9 h 30).
      */
-    @Scheduled(cron = "${variations.courriel.cron:0 0/15 8-9 * * *}", zone = "GMT")
+    @Scheduled(cron = "${variations.courriel.cron:0 0/15 8-11 * * *}", zone = "GMT")
     public void tache() {
         if (!actif) {
             return;
