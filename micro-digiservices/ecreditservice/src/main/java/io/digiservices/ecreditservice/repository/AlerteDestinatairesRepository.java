@@ -4,7 +4,9 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Destinataires des alertes du portefeuille credits SAF, resolus depuis le
@@ -215,6 +217,24 @@ public class AlerteDestinatairesRepository {
                 .query((rs, n) -> new Destinataire(rs.getString("email"), rs.getString("nom"),
                         List.of(), rs.getLong("user_id"), null))
                 .list();
+    }
+
+    /**
+     * Les comptes d'agent (AGENT_CREDIT, AGENT_ACCUEIL) sans fonction de direction : ils ne
+     * recoivent pas le courriel des variations, par quelque chemin qu'ils y arrivent (departement,
+     * reglage de la matrice). Decision DSIG du 30/11/2026 : RA, DA, DR, DE, DG et DSIG seulement.
+     */
+    public Set<Long> agentsSansFonctionDeDirection() {
+        return new HashSet<>(jdbcClient.sql("""
+                SELECT ur.user_id
+                  FROM user_roles ur
+                  JOIN roles r ON r.role_id = ur.role_id
+                 GROUP BY ur.user_id
+                HAVING BOOL_OR(r.name IN ('AGENT_CREDIT', 'AGENT_ACCUEIL'))
+                   AND NOT BOOL_OR(r.name IN ('DA', 'RA', 'DR', 'DG', 'MANAGER', 'SUPER_ADMIN'))
+                """)
+                .query(Long.class)
+                .list());
     }
 
     /** DA avec e-mail : chacun porte les codes SAF des points de service de son agence. */

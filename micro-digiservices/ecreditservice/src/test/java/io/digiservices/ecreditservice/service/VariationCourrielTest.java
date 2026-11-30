@@ -11,6 +11,9 @@ import io.digiservices.ecreditservice.service.VariationCourrielService.Section;
 import io.digiservices.ecreditservice.service.VariationCourrielService.Type;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import io.digiservices.ecreditservice.repository.AlerteDestinatairesRepository;
+import io.digiservices.ecreditservice.repository.AlerteDestinatairesRepository.Destinataire;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -18,8 +21,11 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 /**
  * Le courriel des variations : ce qu'un directeur lit, et ce qu'il ne doit pas lire.
@@ -141,5 +147,25 @@ class VariationCourrielTest {
         String s = VariationCourrielService.sujet(Type.JOUR,
                 jour(variations(List.of(couple("704", new BigDecimal("-1"), null)), photo(J, true, null))), "Réseau");
         assertEquals("Variations des écarts — 26/11/2026 — Réseau : 1 variation(s), 407,0 M creusés, 177,6 M résorbés", s);
+    }
+
+    @Test
+    @DisplayName("les agents de credit et d'accueil ne recoivent pas le courriel, meme portes par un departement")
+    void pasDAgents() {
+        AlerteDestinatairesRepository repo = mock(AlerteDestinatairesRepository.class);
+        Destinataire dsig = new Destinataire("dsig@crg.gn", "DSIG", List.of(), 1L, null);
+        Destinataire agent = new Destinataire("agent@crg.gn", "Agent", List.of(), 2L, null);
+        Destinataire da = new Destinataire("da@crg.gn", "DA", List.of("962"), 3L, 950L);
+        Destinataire agentRa = new Destinataire("agent2@crg.gn", "Agent RA", List.of("962"), 4L, 950L);
+        when(repo.porteursParRoleOuDepartement("COURRIEL_VARIATIONS")).thenReturn(List.of(dsig, agent));
+        when(repo.drs()).thenReturn(List.of());
+        when(repo.das()).thenReturn(List.of(da));
+        when(repo.ras()).thenReturn(List.of(agentRa));
+        when(repo.agentsSansFonctionDeDirection()).thenReturn(Set.of(2L, 4L));
+        VariationCourrielService service = new VariationCourrielService(null, null, null, repo, null, null,
+                null, null, null, null);
+        ReflectionTestUtils.setField(service, "versLeReseau", true);
+        assertEquals(List.of("dsig@crg.gn", "da@crg.gn"),
+                service.cibles().stream().map(c -> c.d().email()).toList());
     }
 }
