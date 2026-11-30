@@ -59,12 +59,14 @@ public class PhotoEcartRepository {
                         INSERT INTO rapprochement_photo (
                             jour, module, periode_annee, periode_mois, ecart_total, solde_client,
                             solde_comptable, nb_lignes, nb_concordantes, nb_ecarts,
-                            points_lus, points_attendus, horodatage, auteur, recue_le, date_donnees)
+                            points_lus, points_attendus, horodatage, auteur, recue_le, date_donnees, borne_mouvement)
                         VALUES (:jour, :module, :annee, :mois, :ecart, :soldeClient,
                                 :soldeComptable, :nbLignes, :nbConcordantes, :nbEcarts,
-                                :pointsLus, :pointsAttendus, COALESCE(:horodatage, NOW()), :auteur, NOW(), :dateDonnees)
+                                :pointsLus, :pointsAttendus, COALESCE(:horodatage, NOW()), :auteur, NOW(), :dateDonnees,
+                                :borneMouvement)
                         ON CONFLICT (jour, module) DO UPDATE SET
                             date_donnees = EXCLUDED.date_donnees,
+                            borne_mouvement = EXCLUDED.borne_mouvement,
                             periode_annee = EXCLUDED.periode_annee,
                             periode_mois = EXCLUDED.periode_mois,
                             ecart_total = EXCLUDED.ecart_total,
@@ -95,6 +97,7 @@ public class PhotoEcartRepository {
                 .param("horodatage", photo.horodatage())
                 .param("auteur", photo.auteur())
                 .param("dateDonnees", photo.dateDonnees())
+                .param("borneMouvement", photo.borneMouvement())
                 .query(Long.class)
                 .single();
 
@@ -114,14 +117,16 @@ public class PhotoEcartRepository {
                                 fenetre_du, fenetre_au, nb_operations, nb_anomalies, montant_anomalies,
                                 nb_sans_ecriture, montant_sans_ecriture, nb_sans_mouvement,
                                 montant_sans_mouvement, operation_dominante, nb_comptes_clients, montant_net_flux,
-                                nb_divergences, montant_divergences, reste_soldes, non_explique, verdict)
+                                nb_divergences, montant_divergences, reste_soldes, non_explique, verdict,
+                                nb_decalage, montant_decalage)
                             VALUES (:photoId, :codAgencia, :libellePoint, :codAgence, :libelleAgence,
                                     :codDelegation, :libelleDelegation, COALESCE(:compte, ''), :produits,
                                     :nbComptes, :ecart, :soldeClient, :soldeComptable, :etat,
                                     :fenetreDu, :fenetreAu, :nbOperations, :nbAnomalies, :montantAnomalies,
                                     :nbSansEcriture, :montantSansEcriture, :nbSansMouvement,
                                     :montantSansMouvement, :operationDominante, :nbComptesClients, :montantNetFlux,
-                                    :nbDivergences, :montantDivergences, :resteSoldes, :nonExplique, :verdict)
+                                    :nbDivergences, :montantDivergences, :resteSoldes, :nonExplique, :verdict,
+                                    :nbDecalage, :montantDecalage)
                             ON CONFLICT (photo_id, cod_agencia, compte_comptable) DO NOTHING
                             RETURNING id
                             """)
@@ -158,6 +163,8 @@ public class PhotoEcartRepository {
                     .param("nonExplique", e == null ? null : e.nonExplique())
                     .param("verdict", e == null || e.verdict() == null ? null
                             : e.verdict().length() > 400 ? e.verdict().substring(0, 400) : e.verdict())
+                    .param("nbDecalage", e == null ? null : e.nbDecalage())
+                    .param("montantDecalage", e == null ? null : e.montantDecalage())
                     .query(Long.class)
                     .optional();
             // Les comptes clients touches (V222) : enfants de la ligne, les anomalies d'abord.
@@ -291,7 +298,7 @@ public class PhotoEcartRepository {
                         SELECT * FROM (
                             SELECT jour, module, ecart_total, solde_client, solde_comptable,
                                    nb_lignes, nb_concordantes, nb_ecarts, points_lus,
-                                   points_attendus, horodatage, date_donnees
+                                   points_attendus, horodatage, date_donnees, borne_mouvement
                             FROM rapprochement_photo
                             WHERE module = :module
                             ORDER BY jour DESC
@@ -309,7 +316,7 @@ public class PhotoEcartRepository {
         return jdbcClient.sql("""
                         SELECT jour, module, ecart_total, solde_client, solde_comptable,
                                nb_lignes, nb_concordantes, nb_ecarts, points_lus,
-                               points_attendus, horodatage, date_donnees
+                               points_attendus, horodatage, date_donnees, borne_mouvement
                         FROM rapprochement_photo
                         WHERE module = :module
                           AND (CAST(:jour AS DATE) IS NULL OR jour = CAST(:jour AS DATE))
@@ -447,7 +454,7 @@ public class PhotoEcartRepository {
         return jdbcClient.sql("""
                         SELECT jour, module, ecart_total, solde_client, solde_comptable,
                                nb_lignes, nb_concordantes, nb_ecarts, points_lus,
-                               points_attendus, horodatage, date_donnees
+                               points_attendus, horodatage, date_donnees, borne_mouvement
                         FROM rapprochement_photo
                         WHERE module = :module AND jour < :jour
                         ORDER BY jour DESC
@@ -501,7 +508,7 @@ public class PhotoEcartRepository {
                                j.nb_sans_ecriture, j.montant_sans_ecriture, j.nb_sans_mouvement,
                                j.montant_sans_mouvement, j.operation_dominante, j.nb_comptes_clients,
                                j.montant_net_flux, j.nb_divergences, j.montant_divergences,
-                               j.reste_soldes, j.non_explique, j.verdict
+                               j.reste_soldes, j.non_explique, j.verdict, j.nb_decalage, j.montant_decalage
                         FROM j
                         FULL OUTER JOIN r ON r.cod_agencia = j.cod_agencia
                                          AND r.compte_comptable = j.compte_comptable
@@ -548,7 +555,8 @@ public class PhotoEcartRepository {
                 rs.getString("operation_dominante"), entier(rs, "nb_comptes_clients"),
                 rs.getBigDecimal("montant_net_flux"), null,
                 entier(rs, "nb_divergences"), rs.getBigDecimal("montant_divergences"), null,
-                rs.getBigDecimal("reste_soldes"), rs.getBigDecimal("non_explique"), rs.getString("verdict"), null, null);
+                rs.getBigDecimal("reste_soldes"), rs.getBigDecimal("non_explique"), rs.getString("verdict"), null, null,
+                entier(rs, "nb_decalage"), rs.getBigDecimal("montant_decalage"));
     }
 
     private static String tronque(String s, int n) {
@@ -694,7 +702,7 @@ public class PhotoEcartRepository {
         return jdbcClient.sql("""
                         SELECT jour, module, ecart_total, solde_client, solde_comptable,
                                nb_lignes, nb_concordantes, nb_ecarts, points_lus,
-                               points_attendus, horodatage, date_donnees
+                               points_attendus, horodatage, date_donnees, borne_mouvement
                         FROM rapprochement_photo
                         WHERE module = :module AND jour BETWEEN :du AND :au
                         ORDER BY jour
@@ -709,7 +717,7 @@ public class PhotoEcartRepository {
         return jdbcClient.sql("""
                         SELECT jour, module, ecart_total, solde_client, solde_comptable,
                                nb_lignes, nb_concordantes, nb_ecarts, points_lus,
-                               points_attendus, horodatage, date_donnees
+                               points_attendus, horodatage, date_donnees, borne_mouvement
                         FROM rapprochement_photo
                         WHERE module = :module AND jour <= :jour
                         ORDER BY jour DESC
@@ -856,7 +864,7 @@ public class PhotoEcartRepository {
                                    l.nb_sans_ecriture, l.montant_sans_ecriture, l.nb_sans_mouvement,
                                    l.montant_sans_mouvement, l.operation_dominante, l.nb_comptes_clients,
                                    l.montant_net_flux, l.nb_divergences, l.montant_divergences,
-                                   l.reste_soldes, l.non_explique, l.verdict
+                                   l.reste_soldes, l.non_explique, l.verdict, l.nb_decalage, l.montant_decalage
                             FROM rapprochement_photo_ligne l
                             JOIN rapprochement_photo p ON p.id = l.photo_id
                             WHERE p.module = :module AND l.cod_agencia = :cod AND l.compte_comptable = :compte
@@ -928,7 +936,8 @@ public class PhotoEcartRepository {
                 lus, attendus,
                 lus == null || attendus == null || lus.intValue() >= attendus.intValue(),
                 rs.getObject("horodatage", LocalDateTime.class),
-                rs.getObject("date_donnees", LocalDateTime.class));
+                rs.getObject("date_donnees", LocalDateTime.class),
+                rs.getObject("borne_mouvement") == null ? null : rs.getLong("borne_mouvement"));
     }
 
     private static LignePhotoDto versLigne(ResultSet rs, int n) throws SQLException {

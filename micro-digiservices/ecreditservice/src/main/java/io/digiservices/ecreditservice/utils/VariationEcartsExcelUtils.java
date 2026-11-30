@@ -77,7 +77,8 @@ public final class VariationEcartsExcelUtils {
             "Sans écriture", "Montant sans écriture (GNF)", "Écritures sans mouvement",
             "Montant sans mouvement (GNF)", "Opération dominante", "Comptes clients touchés",
             "Mouvements nets du flux (GNF)", "Δ client − mouvements nets (GNF)", "Soldes divergents", "Somme des restes (GNF)",
-            "Non expliqué (GNF)", "Cause (verdict)", "Détail des transactions"
+            "Non expliqué (GNF)", "Opérations à cheval sur deux fenêtres", "Montant à cheval (GNF)", "Cause (verdict)",
+            "Détail des transactions"
     };
     /** Les colonnes qui situent une ligne de detail : communes aux quatre feuilles de transactions. */
     private static final String[] ENTETES_SITUATION = {
@@ -122,6 +123,12 @@ public final class VariationEcartsExcelUtils {
                     : "du " + v.reference().jour().format(FMT) + " au " + v.photo().jour().format(FMT);
             cellule(f, l++, 0, periode + " · " + v.pointsCompares() + " point(s) de service comparés · variations sous "
                     + montant(v.seuil()) + " GNF masquées · " + v.nbCouples() + " couple(s) qui bougent", texte);
+            if (v.reference() != null && v.reference().borneMouvement() != null && v.photo() != null
+                    && v.photo().borneMouvement() != null) {
+                cellule(f, l++, 0, "Mouvements de comptes clients bornés par numéro : du n° "
+                        + (v.reference().borneMouvement() + 1) + " au n° " + v.photo().borneMouvement()
+                        + " (une paire à cheval sur deux fenêtres n'est pas une anomalie : elle se compense à la photo suivante)", texte);
+            }
             cellule(f, l++, 0, "Écarts qui se creusent : " + montant(v.sommeAggravations()) + " GNF · qui se résorbent : "
                     + montant(v.sommeResolutions()) + " GNF · part des 5 premiers comptes : "
                     + (v.partCinqPremiers() == null ? "—" : v.partCinqPremiers().movePointRight(2).setScale(0, java.math.RoundingMode.HALF_UP) + " %")
@@ -200,8 +207,10 @@ public final class VariationEcartsExcelUtils {
                     num(r, 28, o.nbDivergences(), entier);
                     num(r, 29, o.montantDivergences(), signe);
                     num(r, 30, o.nonExplique(), signe);
-                    cel(r, 31, nvl(o.verdict()), texte);
-                    cel(r, 32, completude(o, c, d), texte);
+                    num(r, 31, o.nbDecalage(), entier);
+                    num(r, 32, o.montantDecalage(), signe);
+                    cel(r, 33, nvl(o.verdict()), texte);
+                    cel(r, 34, completude(o, c, d), texte);
                 }
             }
             ExcelLargeurs.ajuster(g, ENTETES_COUPLE.length);

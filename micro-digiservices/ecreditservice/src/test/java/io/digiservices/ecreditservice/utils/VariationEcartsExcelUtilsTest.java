@@ -28,7 +28,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class VariationEcartsExcelUtilsTest {
 
     private static PointJour photo(LocalDate jour) {
-        return new PointJour(jour, "COMPTES", new BigDecimal("8826182619.88"), null, null, 2357, 1163, 1194, 185, 185, true, null, null);
+        return new PointJour(jour, "COMPTES", new BigDecimal("8826182619.88"), null, null, 2357, 1163, 1194, 185, 185, true, null, null, null);
     }
 
     @Test
@@ -42,7 +42,7 @@ class VariationEcartsExcelUtilsTest {
                         new BigDecimal("-9195000"), 3, new BigDecimal("-9195000"), 0, BigDecimal.ZERO,
                         "3 × FRAIS DE TENUE DE COMPTE (9 195 000,00)", 48, new BigDecimal("303318361.33"), null,
                         3, new BigDecimal("-183745000"), null, new BigDecimal("-183745000"), BigDecimal.ZERO,
-                        "Baisse de l'écart de 183 745 000,00 : soldes de comptes clients qui ne suivent pas leurs mouvements", null, null));
+                        "Baisse de l'écart de 183 745 000,00 : soldes de comptes clients qui ne suivent pas leurs mouvements", null, null, null, null));
         VariationCoupleDto sans = new VariationCoupleDto("208", "CAISSE DE SINTA", "TELIMELE", "BASSE GUINEE",
                 "24100000002", "CC011", new BigDecimal("11572395"), new BigDecimal("-12764105"), new BigDecimal("-24336500"),
                 new BigDecimal("-25111659.82"), new BigDecimal("775159.82"), "Écart", "Écart", "Écart aggravé",
@@ -59,7 +59,7 @@ class VariationEcartsExcelUtilsTest {
         try (Workbook wb = new XSSFWorkbook(new ByteArrayInputStream(octets))) {
             assertEquals(3, wb.getNumberOfSheets());
             Sheet comptes = wb.getSheet("Par compte");
-            assertEquals("24100000002", comptes.getRow(5).getCell(0).getStringCellValue());
+            assertEquals("24100000002", comptes.getRow(5).getCell(0).getStringCellValue(), "sans borne, pas de ligne de borne");
             assertEquals(-208081500d, comptes.getRow(5).getCell(3).getNumericCellValue(), 0.001);
             Sheet couples = wb.getSheet("Par point de service");
             assertEquals("CAISSE DE SINKO", couples.getRow(1).getCell(2).getStringCellValue());
@@ -67,7 +67,7 @@ class VariationEcartsExcelUtilsTest {
             assertEquals(3d, couples.getRow(1).getCell(18).getNumericCellValue(), 0.001);
             assertEquals("non lu", couples.getRow(2).getCell(17).getStringCellValue());
             assertEquals("951", wb.getSheet("Points exclus").getRow(2).getCell(0).getStringCellValue());
-            assertTrue(couples.getRow(1).getCell(31).getStringCellValue().startsWith("Baisse de l'écart"));
+            assertTrue(couples.getRow(1).getCell(33).getStringCellValue().startsWith("Baisse de l'écart"));
         }
     }
 
@@ -80,7 +80,7 @@ class VariationEcartsExcelUtilsTest {
                 "Les deux côtés", "l'écart se creuse", null, null,
                 new ExplicationRecue(LocalDate.of(2026, 11, 25), LocalDate.of(2026, 11, 26), 7, 0, BigDecimal.ZERO,
                         2, new BigDecimal("-700"), 3, new BigDecimal("-10000000"), null, 7, new BigDecimal("-22863000"), null,
-                        0, BigDecimal.ZERO, null, BigDecimal.ZERO, BigDecimal.ZERO, "Baisse de 10 M", null, null));
+                        0, BigDecimal.ZERO, null, BigDecimal.ZERO, BigDecimal.ZERO, "Baisse de 10 M", null, null, 1, new BigDecimal("-3355000")));
         VariationsDto v = new VariationsDto(photo(LocalDate.of(2026, 11, 26)), photo(LocalDate.of(2026, 11, 25)),
                 new BigDecimal("1000"), 185, List.of(), 1, BigDecimal.ZERO, BigDecimal.ZERO, null, List.of(), List.of(mali));
         var petite = new EcritureSansMouvementRecue(85000001L, 1, LocalDateTime.of(2026, 11, 25, 9, 0), "CG", "1",
@@ -114,7 +114,8 @@ class VariationEcartsExcelUtilsTest {
             assertNull(wb.getSheet("Jour par jour"), "deux photos seulement : pas de feuille jour par jour");
             Sheet couples = wb.getSheet("Par point de service");
             assertEquals("détail incomplet : 2 écritures sur 3, 1 mouvements sur 2, 0 comptes clients sur 7",
-                    couples.getRow(1).getCell(32).getStringCellValue());
+                    couples.getRow(1).getCell(34).getStringCellValue());
+            assertEquals(-3355000d, couples.getRow(1).getCell(32).getNumericCellValue(), 0.001, "le montant a cheval (V228)");
         }
     }
 
