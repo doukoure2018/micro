@@ -60,4 +60,14 @@ class RotationDestinataireTest {
         assertTrue(e.getMessage().contains("meme agence"), e.getMessage());
         assertTrue(e.getMessage().contains(AGENCE), "le message doit nommer l'agence");
     }
+
+    @Test
+    void reactivationSurPlaceSansTransfert() {
+        // Agent de Telimele (ps 77) reactive a Telimele : aucun transfert de charge.
+        ApiException e = assertThrows(ApiException.class,
+                () -> RotationTransfertService.verifierChangementDePointDeService(77L, 77L, "Telimele"));
+        assertTrue(e.getMessage().contains("aucun transfert"));
+        assertDoesNotThrow(() -> RotationTransfertService.verifierChangementDePointDeService(77L, 78L, "Telimele"));
+        assertDoesNotThrow(() -> RotationTransfertService.verifierChangementDePointDeService(77L, null, "Telimele"));
+    }
 }

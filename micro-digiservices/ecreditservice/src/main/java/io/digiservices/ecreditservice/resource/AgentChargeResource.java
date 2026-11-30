@@ -155,6 +155,11 @@ public class AgentChargeResource {
         charge.put("designations", designations);
         charge.put("dossiers", repository.listeDossiers(userId));
         charge.put("vide", nbCredit == 0 && nbAccueil == 0 && nbPortefeuille == 0 && designations.isEmpty());
+        // Le point de service ou la charge se trouve : une rotation qui y ramene l'agent (cas
+        // d'une reactivation sur place) ne demande aucun transfert (DSIG, 30/11/2026).
+        Object psCompte = agent.get("pointvente_id");
+        charge.put("pointVenteCharge", repository.ancreDeLaCharge(userId,
+                psCompte == null ? null : ((Number) psCompte).longValue()));
         return ResponseEntity.ok(getResponse(request, Map.of("charge", charge), "Charge de l'agent", OK));
     }
 }
