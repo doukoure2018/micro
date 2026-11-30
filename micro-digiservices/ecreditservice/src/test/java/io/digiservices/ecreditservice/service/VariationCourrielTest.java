@@ -37,12 +37,12 @@ class VariationCourrielTest {
 
     private static PointJour photo(LocalDate jour, boolean complete, LocalDateTime donnees) {
         return new PointJour(jour, "COMPTES", new BigDecimal("8826182619.88"), null, null, 2357, 1163, 1194,
-                complete ? 185 : 150, 185, complete, null, donnees);
+                complete ? 185 : 150, 185, complete, null, donnees, null);
     }
 
     private static VariationCoupleDto couple(String ps, BigDecimal variation, String verdict) {
         ExplicationRecue o = verdict == null ? null : new ExplicationRecue(R, J, 7, 0, BigDecimal.ZERO, 0, null, 1,
-                null, null, null, null, null, null, null, null, null, null, verdict, null, null);
+                null, null, null, null, null, null, null, null, null, null, verdict, null, null, null, null);
         return new VariationCoupleDto(ps, "CAISSE " + ps, "AG", "DEL", "24100000000", "CC002",
                 BigDecimal.ZERO, variation, variation, null, null, "Écart", "Écart", "Écart aggravé",
                 "Comptabilité seule", "l'écart se creuse", null, "A_INSTRUIRE", o);

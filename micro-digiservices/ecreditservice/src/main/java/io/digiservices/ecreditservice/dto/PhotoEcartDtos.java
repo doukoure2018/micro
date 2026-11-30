@@ -45,7 +45,9 @@ public final class PhotoEcartDtos {
             String auteur,
             List<LigneRecue> lignes,
             /** V222 : l'instant de la sauvegarde de production dont la copie lue est issue. */
-            LocalDateTime dateDonnees) {
+            LocalDateTime dateDonnees,
+            /** V228 : le plus grand numero de mouvement de compte client dans la copie lue ; borne la fenetre par numero. */
+            Long borneMouvement) {
     }
 
     /**
@@ -108,7 +110,10 @@ public final class PhotoEcartDtos {
             /** V224 : les ecritures comptables sans mouvement client, 50 au plus (20 avant V226) ; absent dans les listes. */
             List<EcritureSansMouvementRecue> ecrituresSansMouvement,
             /** V226 : les mouvements de compte client sans ecriture comptable, 50 au plus ; absent dans les listes. */
-            List<MouvementSansEcritureRecue> mouvementsSansEcriture) {
+            List<MouvementSansEcritureRecue> mouvementsSansEcriture,
+            /** V228 : paires a cheval sur deux fenetres (mouvement ici, ecriture dans la voisine) : nombre et poids signe. */
+            Integer nbDecalage,
+            BigDecimal montantDecalage) {
 
         public ExplicationRecue sansLaListe() {
             return comptesClients == null && divergences == null && ecrituresSansMouvement == null
@@ -116,7 +121,7 @@ public final class PhotoEcartDtos {
                     : new ExplicationRecue(fenetreDu, fenetreAu, nbOperations, nbAnomalies, montantAnomalies,
                     nbSansEcriture, montantSansEcriture, nbSansMouvement, montantSansMouvement, operationDominante,
                     nbComptesClients, montantNetFlux, null, nbDivergences, montantDivergences, null,
-                    resteSoldes, nonExplique, verdict, null, null);
+                    resteSoldes, nonExplique, verdict, null, null, nbDecalage, montantDecalage);
         }
     }
 
@@ -187,7 +192,9 @@ public final class PhotoEcartDtos {
             boolean complete,
             LocalDateTime horodatage,
             /** V222 : l'instant des donnees (sauvegarde de production) ; null avant l'outil v1.14.0. */
-            LocalDateTime dateDonnees) {
+            LocalDateTime dateDonnees,
+            /** V228 : la borne de numero de mouvement de la copie ; null avant l'outil v1.18.0. */
+            Long borneMouvement) {
     }
 
     /** Une ligne du tableau du jour : un point de service, avec sa variation. */
