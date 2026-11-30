@@ -39,6 +39,8 @@ interface PointJour {
     horodatage?: string;
     /** L'instant des données (sauvegarde de production), V222. */
     dateDonnees?: string | null;
+    /** V228 : la borne de numéro de mouvement de la copie lue ; absente avant l'outil v1.18.0. */
+    borneMouvement?: number | null;
 }
 
 /** Une ligne du tableau : un point de service, ou un compte comptable d'un point de service. */
@@ -107,6 +109,9 @@ interface VariationCouple {
         /** V224 : la décomposition de la variation et la cause en une phrase. */
         resteSoldes?: number | null;
         nonExplique?: number | null;
+        /** V228 : paires à cheval sur deux fenêtres (mouvement ici, écriture dans la voisine). */
+        nbDecalage?: number | null;
+        montantDecalage?: number | null;
         verdict?: string | null;
     } | null;
 }
@@ -394,6 +399,13 @@ interface Variations {
                         @if (variations()!.reference!.dateDonnees && variations()!.photo!.dateDonnees) {
                         <span pTooltip="Les opérations de la fenêtre sont lues entre ces deux instants de sauvegarde de la production, pas entre deux jours calendaires" tooltipPosition="bottom">
                             (données SAF du {{ variations()!.reference!.dateDonnees | date: 'dd/MM HH:mm' }} au {{ variations()!.photo!.dateDonnees | date: 'dd/MM HH:mm' }})</span>
+                        }
+                        @if (variations()!.reference!.borneMouvement && variations()!.photo!.borneMouvement) {
+                        <span pTooltip="SAF date un retrait au guichet de la clôture de la caisse, pas du retrait : les mouvements de comptes clients sont bornés par leur numéro, qui suit l'ordre réel. Une paire à cheval sur deux fenêtres n'est pas une anomalie." tooltipPosition="bottom">
+                            · mouvements n° {{ variations()!.reference!.borneMouvement! + 1 }} à {{ variations()!.photo!.borneMouvement }}</span>
+                        } @else if (variations()!.photo!.dateDonnees) {
+                        <span class="text-orange-700" pTooltip="Une des deux photos ne porte pas de borne de numéro de mouvement (antérieure à l'outil v1.18.0) : les retraits d'une caisse clôturée après la sauvegarde peuvent tomber dans la mauvaise fenêtre et paraître des soldes qui ne suivent pas." tooltipPosition="bottom">
+                            · fenêtre des mouvements par date</span>
                         }
                         · {{ variations()!.pointsCompares }} point(s) de service comparés
                         · variations sous {{ variations()!.seuil | number: '1.0-0' }} GNF masquées
@@ -711,6 +723,9 @@ interface Variations {
                     mouvements sans écriture {{ (v.operations!.montantSansEcriture || 0) | number: '1.2-2' }} ·
                     écritures sans mouvement {{ (v.operations!.montantSansMouvement || 0) | number: '1.2-2' }} ·
                     soldes clients qui ne suivent pas {{ (v.operations!.resteSoldes || 0) | number: '1.2-2' }} ·
+                    @if (v.operations!.montantDecalage) {
+                    <span pTooltip="Mouvement dans cette fenêtre, écriture comptable dans la voisine (caisse clôturée après la sauvegarde) : se compense à la photo suivante, ce n'est pas une anomalie" tooltipPosition="top">à cheval sur deux fenêtres {{ v.operations!.montantDecalage | number: '1.2-2' }} ({{ v.operations!.nbDecalage ?? 0 }}) ·</span>
+                    }
                     non expliqué {{ (v.operations!.nonExplique || 0) | number: '1.2-2' }}
                 </div>
             </div>
