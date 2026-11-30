@@ -250,7 +250,8 @@ public class VariationCourrielService {
     /**
      * Les directions par la rubrique (le reseau) ; puis, si le reglage est ouvert, chaque DA, RA
      * et DR sur son perimetre. Une adresse ne recoit qu'un courriel : la premiere vue l'emporte,
-     * donc la vue reseau quand quelqu'un est a la fois direction et directeur.
+     * donc la vue reseau quand quelqu'un est a la fois direction et directeur. Les agents de
+     * credit et d'accueil sans fonction de direction sont retires en dernier (DSIG, 30/11/2026).
      */
     List<Cible> cibles() {
         Map<String, Cible> parAdresse = new LinkedHashMap<>();
@@ -268,6 +269,8 @@ public class VariationCourrielService {
                 parAdresse.putIfAbsent(cle(d.email()), new Cible(d, d.codesSaf(), "Votre agence", "RA"));
             }
         }
+        Set<Long> agents = destinataires.agentsSansFonctionDeDirection();
+        parAdresse.values().removeIf(c -> c.d().userId() != null && agents.contains(c.d().userId()));
         return new ArrayList<>(parAdresse.values());
     }
 
