@@ -67,6 +67,9 @@ public class RotationTransfertService {
         boolean memePs = psAgent != null && psAgent.equals(psVers);
         Long agenceId = charge.agenceDuPointDeService(psAgent);
         String libellePs = charge.libellePointDeService(psAgent);
+        // Un agent qui reste (ou revient) au point de service ou sont ses dossiers les garde :
+        // reactiver un agent de Telimele a Telimele ne transfere rien (DSIG, 30/11/2026).
+        verifierChangementDePointDeService(psAgent, nouveauPointVenteId, libellePs);
         // Le controle du directeur d'agence vient APRES l'ancre, et porte sur les deux agences :
         // celle du compte, et celle ou la charge est restee. Apres un changement d'agence elles
         // different, et c'est le directeur de l'agence d'ORIGINE qui doit pouvoir remettre les
@@ -137,6 +140,14 @@ public class RotationTransfertService {
         if (!memeAgence) {
             throw new ApiException("Aucun agent de credit ne sert " + pointVente
                     + " : le destinataire doit alors appartenir a la meme agence (" + agence + ").");
+        }
+    }
+
+    /** Refuse un transfert de charge quand la rotation ne fait pas quitter le point de service de la charge. */
+    static void verifierChangementDePointDeService(Long psDeLaCharge, Long nouveauPointVenteId, String pointVente) {
+        if (psDeLaCharge != null && psDeLaCharge.equals(nouveauPointVenteId)) {
+            throw new ApiException("L'agent reste a " + pointVente + ", ou se trouvent ses dossiers : "
+                    + "aucun transfert n'est necessaire, activez directement la rotation.");
         }
     }
 

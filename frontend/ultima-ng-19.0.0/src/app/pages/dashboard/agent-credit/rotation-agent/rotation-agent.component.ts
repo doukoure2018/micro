@@ -132,7 +132,10 @@ export class RotationAgentComponent implements OnInit {
             .subscribe({
                 next: (r) => {
                     const charge = r.data?.charge;
-                    if (!charge || charge.vide) {
+                    // Rien à transférer quand l'agent reste (ou revient) au point de service où
+                    // sont ses dossiers : cas d'une réactivation sur place (DSIG, 30/11/2026).
+                    const resteSurPlace = charge?.pointVenteCharge != null && charge.pointVenteCharge === agent.selectedPointVenteId;
+                    if (!charge || charge.vide || resteSurPlace) {
                         this.performActivation(agent);
                         return;
                     }
