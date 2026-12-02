@@ -52,6 +52,8 @@ public class CorrectionResource {
     private final UserClient userClient;
 
     private final PerimetreAgentService perimetreAgentService;
+    /** V230 : la regle des deux personnes sur les fiches d'un lot importe par le DA. */
+    private final io.digiservices.ecreditservice.service.CorrectionLotService correctionLots;
 
     private final ConsultationTransactionsRepository consultationTransactionsRepository;
 
@@ -333,8 +335,11 @@ public class CorrectionResource {
                 updateFicheSignaletiqueDTO.getCodCliente());
 
         // Un agent de crédit ne corrige que les membres de son point de service
-        perimetreAgentService.exigerMembreDansPerimetre(
-                userClient.getUserByUuid(authentication.getName()),
+        var validateur = userClient.getUserByUuid(authentication.getName());
+        perimetreAgentService.exigerMembreDansPerimetre(validateur, updateFicheSignaletiqueDTO.getCodCliente());
+
+        // V230 : une fiche d'un lot importe par le DA est validee par une autre personne que celle qui l'a saisie.
+        correctionLots.exigerUnAutreValideur(validateur == null ? null : validateur.getUserId(),
                 updateFicheSignaletiqueDTO.getCodCliente());
 
         // Longueurs SAF (conjoint, bénéficiaire) : refus explicite avant tout appel à SAF
@@ -405,9 +410,12 @@ public class CorrectionResource {
                                 updateFicheSignaletiqueDTO.getCodCliente());
 
                         // Optionally, create a MotifCorrection for validation tracking
-                        if (updateFicheSignaletiqueDTO.getIdUser() != null) {
+                        // V230 : la validation est signee par celui qui valide. L'ecran envoyait dans idUser
+                        // l'auteur de la SAISIE, si bien que chaque validation etait attribuee au saisisseur.
+                        if (validateur != null || updateFicheSignaletiqueDTO.getIdUser() != null) {
                             MotifCorrection motifValidation = new MotifCorrection();
-                            motifValidation.setUserId(updateFicheSignaletiqueDTO.getIdUser().longValue());
+                            motifValidation.setUserId(validateur != null ? validateur.getUserId()
+                                    : updateFicheSignaletiqueDTO.getIdUser().longValue());
                             motifValidation.setLibele("Correction validée et appliquée dans le système SAF");
                             motifValidation.setCodCliente(updateFicheSignaletiqueDTO.getCodCliente());
                             motifValidation.setCodAgence(updateFicheSignaletiqueDTO.getCodeAgence());
