@@ -81,6 +81,12 @@ export class CorrectionPhysiqueComponent {
 
     ngOnInit(): void {
         this.loadUser();
+        // V230 : ouvert depuis « Corrections à faire », l'écran arrive avec le numéro du membre et lance la recherche.
+        const codCliente = new URLSearchParams(window.location.search).get('codCliente');
+        if (codCliente && /^\d{9,11}$/.test(codCliente)) {
+            this.searchForm.patchValue({ codCliente });
+            this.searchFicheSignaletique();
+        }
         this.userService
             .getPerimetreAgent$()
             .pipe(takeUntilDestroyed(this.destroyRef))

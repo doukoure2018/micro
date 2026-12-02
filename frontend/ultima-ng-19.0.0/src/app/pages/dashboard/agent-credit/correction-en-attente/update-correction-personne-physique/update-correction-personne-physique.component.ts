@@ -134,7 +134,7 @@ export class UpdateCorrectionPersonnePhysiqueComponent implements OnInit {
                     summary: 'Erreur',
                     detail: 'Code client non fourni'
                 });
-                this.router.navigate(['/dashboards/correction-en-attente']);
+                this.router.navigate([this.cheminRetour()]);
             }
         });
     }
@@ -451,8 +451,17 @@ export class UpdateCorrectionPersonnePhysiqueComponent implements OnInit {
     /**
      * Navigate back to list
      */
+    /**
+     * Où revenir : la liste d'où l'on vient. Ouvert depuis un lot de corrections (V230), l'écran
+     * rend la main à l'import du DA ou à la liste « Corrections à faire » de l'agent.
+     */
+    private cheminRetour(): string {
+        const retour = new URLSearchParams(window.location.search).get('retour');
+        return retour === 'lot' ? '/dashboards/corrections-import' : retour === 'a-faire' ? '/dashboards/corrections-a-faire' : '/dashboards/correction-en-attente';
+    }
+
     goBack(): void {
-        this.router.navigate(['/dashboards/correction-en-attente']);
+        this.router.navigate([this.cheminRetour()]);
     }
 
     /**
@@ -724,7 +733,7 @@ export class UpdateCorrectionPersonnePhysiqueComponent implements OnInit {
 
                         // Navigate back after a delay
                         setTimeout(() => {
-                            this.router.navigate(['/dashboards/correction-en-attente']);
+                            this.router.navigate([this.cheminRetour()]);
                         }, 2000);
                     } else {
                         this.messageService.add({
