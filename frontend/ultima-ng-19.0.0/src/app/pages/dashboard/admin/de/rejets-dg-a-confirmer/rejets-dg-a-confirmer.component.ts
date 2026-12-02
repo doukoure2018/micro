@@ -56,7 +56,9 @@ export class RejetsDgAConfirmerComponent implements OnInit {
         { label: 'Personne caution', value: 'PERSONNE_CAUTION' },
         { label: 'Garantie proposee', value: 'GARANTIE' },
         { label: 'Documents incomplets', value: 'DOCUMENTS_INCOMPLETS' },
-        { label: 'Demande complete', value: 'DEMANDE_COMPLETE' }
+        { label: 'Demande complete', value: 'DEMANDE_COMPLETE' },
+        // Motif hors des sections ci-dessus : le motif du rejet dit quoi revoir (DE, 02/12/2026).
+        { label: 'Autres', value: 'AUTRES' }
     ];
 
     private userService = inject(UserService);

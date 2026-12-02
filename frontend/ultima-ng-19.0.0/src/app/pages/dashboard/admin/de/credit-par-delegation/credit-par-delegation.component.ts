@@ -76,7 +76,9 @@ export class CreditParDelegationComponent implements OnInit {
         { label: 'Amortissements', value: 'AMORTISSEMENTS' },
         { label: 'Rentabilite', value: 'RENTABILITE' },
         { label: 'Ratios financiers', value: 'RATIOS' },
-        { label: 'Personne caution', value: 'PERSONNE_CAUTION' }
+        { label: 'Personne caution', value: 'PERSONNE_CAUTION' },
+        // Motif hors des sections ci-dessus : le motif du rejet dit quoi revoir (DE, 02/12/2026).
+        { label: 'Autres', value: 'AUTRES' }
     ];
 
     private userService = inject(UserService);
