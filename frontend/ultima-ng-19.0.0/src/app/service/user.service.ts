@@ -673,6 +673,11 @@ export class UserService {
         return this.http.post<IResponse>(`${this.server}/ecredit/avis`, avis).pipe(catchError(this.handleError));
     }
 
+    /** Les avis d'un dossier avec l'identité et les contacts de leurs auteurs (synthèse DE / DG, V229). */
+    getAvisActeurs$(demandeId: number): Observable<IResponse> {
+        return this.http.get<IResponse>(`${this.server}/ecredit/workflow/${demandeId}/avis-acteurs`).pipe(catchError(this.handleError));
+    }
+
     /**
      * Récupérer tous les avis d'une demande
      */

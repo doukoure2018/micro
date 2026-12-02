@@ -43,6 +43,28 @@ interface TresorerieRow {
  * Lecture seule : présentation, activités, garanties, synthèse bilan, synthèse trésorerie,
  * personnes caution, documents téléversés et avis hiérarchiques — plus impression du dossier.
  */
+/** Un avis et son auteur, tels que le serveur les rend (V229). */
+interface AvisActeur {
+    niveau?: string;
+    libelle?: string;
+    avis: string;
+    date?: any;
+    /** IDENTIFIE : compte enregistré avec l'avis ; NOM : retrouvé par l'ancienne signature ; INCONNU : pas de contact. */
+    origine: 'IDENTIFIE' | 'NOM' | 'INCONNU';
+    nomEnregistre?: string | null;
+    acteur?: {
+        prenom?: string;
+        nom?: string;
+        telephone?: string;
+        email?: string;
+        roles?: string;
+        pointVente?: string;
+        agence?: string;
+        delegation?: string;
+        actif?: boolean;
+    } | null;
+}
+
 @Component({
     selector: 'app-synthese-de',
     standalone: true,
@@ -76,6 +98,8 @@ export class SyntheseDeComponent implements OnInit {
         /** Crédit fonctionnaire : analyse charges & quotité saisie par l'agent de crédit. */
         analyseCharges: AnalyseChargesFonctionnaire | null;
         avisList: Avis[];
+        /** Les avis niveau par niveau avec leurs auteurs et contacts ; nul tant que non chargé ou si le serveur refuse. */
+        avisActeurs: { niveaux: AvisActeur[]; commentaires: AvisActeur[] } | null;
         user?: IUser;
         dossierId: number | null;
         hasDossier: boolean;
@@ -99,6 +123,7 @@ export class SyntheseDeComponent implements OnInit {
         pieces: [],
         analyseCharges: null,
         avisList: [],
+        avisActeurs: null,
         dossierId: null,
         hasDossier: false,
         hasBilan: false,
@@ -129,6 +154,7 @@ export class SyntheseDeComponent implements OnInit {
         this.loadCautions();
         this.loadDocuments();
         this.loadAvis();
+        this.loadAvisActeurs();
     }
 
     // ── Chargement des données ────────────────────────────────────────────────
@@ -299,6 +325,40 @@ export class SyntheseDeComponent implements OnInit {
             default:
                 return 'Pièce';
         }
+    }
+
+    /**
+     * Les avis avec l'identité et les contacts de chaque auteur. En cas d'échec, la section
+     * garde l'affichage simple (avis sans contacts) : la synthèse ne doit pas se vider.
+     */
+    private loadAvisActeurs(): void {
+        this.userService
+            .getAvisActeurs$(this.demandeId)
+            .pipe(takeUntilDestroyed(this.destroyRef))
+            .subscribe({
+                next: (response: IResponse) => this.state.update((s) => ({ ...s, avisActeurs: (response.data as any)?.avisActeurs || null })),
+                error: () => this.state.update((s) => ({ ...s, avisActeurs: null }))
+            });
+    }
+
+    /** « Prénom NOM » de l'auteur, ou le nom enregistré avec l'avis quand le compte n'a pas été retrouvé. */
+    nomActeur(a: AvisActeur): string {
+        const complet = `${a.acteur?.prenom || ''} ${a.acteur?.nom || ''}`.trim();
+        return complet || a.nomEnregistre || 'Auteur non identifié';
+    }
+
+    /** Où l'auteur exerce : point de service, agence, délégation — ce qui est renseigné. */
+    rattachementActeur(a: AvisActeur): string {
+        return [a.acteur?.pointVente, a.acteur?.agence, a.acteur?.delegation].filter((v, i, t) => !!v && t.indexOf(v) === i).join(' · ');
+    }
+
+    couleurNiveau(niveau?: string): string {
+        return ({ AC: '#3b82f6', DA: '#f59e0b', DR: '#8b5cf6', DE: '#0f766e', DG: '#1e293b' } as Record<string, string>)[niveau || ''] || '#6366f1';
+    }
+
+    dateHeure(value: any): string {
+        const d = this.parseDate(value);
+        return d ? d.toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
     }
 
     private loadAvis(): void {
