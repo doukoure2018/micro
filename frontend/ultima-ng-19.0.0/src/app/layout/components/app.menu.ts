@@ -697,6 +697,16 @@ export class AppMenu {
                 routerLink: ['/dashboards/assainissement']
             });
         }
+        // Lots de corrections (V230) : le DA importe, la hiérarchie suit, l'agent traite sa liste.
+        if (this.peut('CORRECTIONS_IMPORT')) {
+            items.push({ label: 'Import des corrections', icon: 'pi pi-fw pi-upload', routerLink: ['/dashboards/corrections-import'] });
+        }
+        if (this.peut('CORRECTIONS_SUIVI')) {
+            items.push({ label: 'Suivi des corrections', icon: 'pi pi-fw pi-chart-bar', routerLink: ['/dashboards/suivi-corrections'] });
+        }
+        if (this.role === 'AGENT_CREDIT' || this.role === 'AGENT_CORRECTEUR') {
+            items.push({ label: 'Corrections à faire', icon: 'pi pi-fw pi-list-check', routerLink: ['/dashboards/corrections-a-faire'] });
+        }
         if (this.role === 'AGENT_CREDIT') {
             if (this.user?.authorized) {
                 items.push({

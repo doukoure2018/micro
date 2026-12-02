@@ -524,6 +524,24 @@ export default [
         data: { breadcrumb: 'Saas Dashboard' },
         loadComponent: () => import('./saas/dashboardsaas').then((c) => c.DashboardSaas)
     },
+    // Lots de corrections importés par le DA (V230) : import, liste de l'agent, suivi de la hiérarchie.
+    {
+        path: 'corrections-import',
+        canActivate: [HabilitationGuard],
+        data: { rubriques: ['CORRECTIONS_IMPORT'], breadcrumb: 'Import des corrections' },
+        loadComponent: () => import('./corrections-lots/corrections-import.component').then((c) => c.CorrectionsImportComponent)
+    },
+    {
+        path: 'corrections-a-faire',
+        data: { breadcrumb: 'Corrections à faire' },
+        loadComponent: () => import('./corrections-lots/corrections-a-faire.component').then((c) => c.CorrectionsAFaireComponent)
+    },
+    {
+        path: 'suivi-corrections',
+        canActivate: [HabilitationGuard],
+        data: { rubriques: ['CORRECTIONS_SUIVI'], breadcrumb: 'Suivi des corrections' },
+        loadComponent: () => import('./corrections-lots/suivi-corrections.component').then((c) => c.SuiviCorrectionsComponent)
+    },
     {
         path: 'assainissement',
         canActivate: [HabilitationGuard],

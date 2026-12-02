@@ -673,6 +673,37 @@ export class UserService {
         return this.http.post<IResponse>(`${this.server}/ecredit/avis`, avis).pipe(catchError(this.handleError));
     }
 
+    // ── Lots de corrections importés par le DA (V230) ──
+    monLotCorrections$ = () => <Observable<IResponse>>this.http.get<IResponse>(`${this.server}/ecredit/corrections/lots/mon-lot`).pipe(catchError(this.handleError));
+    analyserLotCorrections$ = (file: File) => {
+        const fd = new FormData();
+        fd.append('file', file);
+        return <Observable<IResponse>>this.http.post<IResponse>(`${this.server}/ecredit/corrections/lots/analyser`, fd).pipe(catchError(this.handleError));
+    };
+    importerLotCorrections$ = (file: File) => {
+        const fd = new FormData();
+        fd.append('file', file);
+        return <Observable<IResponse>>this.http.post<IResponse>(`${this.server}/ecredit/corrections/lots`, fd).pipe(catchError(this.handleError));
+    };
+    fichesLotCorrections$ = (lotId: number) => <Observable<IResponse>>this.http.get<IResponse>(`${this.server}/ecredit/corrections/lots/${lotId}/fiches`).pipe(catchError(this.handleError));
+    ecarterFicheLot$ = (ficheId: number, motif: string, commentaire: string) =>
+        <Observable<IResponse>>this.http.put<IResponse>(`${this.server}/ecredit/corrections/lots/fiches/${ficheId}/ecarter`, { motif, commentaire }).pipe(catchError(this.handleError));
+    correctionsAFaire$ = () => <Observable<IResponse>>this.http.get<IResponse>(`${this.server}/ecredit/corrections/lots/a-faire`).pipe(catchError(this.handleError));
+    private parametresSuiviCorrections(f: { delegationId: number | null; agenceId: number | null; tous: boolean }): string {
+        const q: string[] = [`tous=${f.tous}`];
+        if (f.delegationId != null) q.push(`delegationId=${f.delegationId}`);
+        if (f.agenceId != null) q.push(`agenceId=${f.agenceId}`);
+        return q.join('&');
+    }
+    suiviCorrections$ = (f: { delegationId: number | null; agenceId: number | null; tous: boolean }) =>
+        <Observable<IResponse>>this.http.get<IResponse>(`${this.server}/ecredit/corrections/lots/suivi?${this.parametresSuiviCorrections(f)}`).pipe(catchError(this.handleError));
+    exportSuiviCorrections$ = (f: { delegationId: number | null; agenceId: number | null; tous: boolean }) =>
+        this.http.get(`${this.server}/ecredit/corrections/lots/suivi/export?${this.parametresSuiviCorrections(f)}`, { responseType: 'blob' });
+    pointDeServiceCorrections$ = (codePs: string) =>
+        <Observable<IResponse>>this.http.get<IResponse>(`${this.server}/ecredit/corrections/lots/points-de-service/${codePs}`).pipe(catchError(this.handleError));
+    reglerParametresCorrections$ = (parametres: any) =>
+        <Observable<IResponse>>this.http.put<IResponse>(`${this.server}/ecredit/corrections/lots/parametres`, parametres).pipe(catchError(this.handleError));
+
     /** Les avis d'un dossier avec l'identité et les contacts de leurs auteurs (synthèse DE / DG, V229). */
     getAvisActeurs$(demandeId: number): Observable<IResponse> {
         return this.http.get<IResponse>(`${this.server}/ecredit/workflow/${demandeId}/avis-acteurs`).pipe(catchError(this.handleError));
