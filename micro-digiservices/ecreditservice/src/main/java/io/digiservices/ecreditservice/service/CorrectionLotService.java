@@ -166,10 +166,15 @@ public class CorrectionLotService {
 
         Map<String, VerificationMembreDto> saf = verifierDansSaf(retenues.keySet());
         Set<String> enCours = new LinkedHashSet<>(repository.correctionsEnCours(retenues.keySet()));
+        Map<String, LocalDate> dejaValidees = repository.dejaValidees(retenues.keySet());
         List<Acceptee> acceptees = new ArrayList<>();
         for (Map.Entry<String, CorrectionLotFichier.Ligne> e : retenues.entrySet()) {
             String numero = e.getKey();
             CorrectionLotFichier.Ligne l = e.getValue();
+            if (dejaValidees.containsKey(numero)) {
+                refusees.add(new Refusee(l.numero(), l.membre(), refusDejaCorrige(dejaValidees.get(numero))));
+                continue;
+            }
             VerificationMembreDto v = saf.get(numero);
             if (v != null && VerificationMembreDto.INCONNU.equals(v.getEtat())) {
                 refusees.add(new Refusee(l.numero(), l.membre(), "Membre inconnu de SAF"));
@@ -195,6 +200,12 @@ public class CorrectionLotService {
             blocage = "Aucune ligne du fichier n'est acceptée.";
         }
         return new Rapport(nomFichier, lues.size(), doublons, acceptees, refusees, plafond, blocage);
+    }
+
+    /** Un membre deja corrige et valide dans SAF ne revient pas dans un lot ; le refus dit depuis quand. */
+    static String refusDejaCorrige(LocalDate validation) {
+        return "Membre déjà corrigé et validé dans SAF" + (validation == null ? ""
+                : " le " + validation.format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy")));
     }
 
     /** La forme du numero et son appartenance a l'agence : nul si la ligne peut continuer. */

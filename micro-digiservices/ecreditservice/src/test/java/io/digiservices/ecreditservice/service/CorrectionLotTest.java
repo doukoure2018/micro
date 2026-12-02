@@ -91,6 +91,14 @@ class CorrectionLotTest {
     }
 
     @Test
+    @DisplayName("un membre deja corrige et valide dans SAF est refuse, et le refus dit depuis quand")
+    void dejaCorrige() {
+        assertEquals("Membre déjà corrigé et validé dans SAF le 26/08/2026",
+                CorrectionLotService.refusDejaCorrige(LocalDate.of(2026, 8, 26)));
+        assertEquals("Membre déjà corrigé et validé dans SAF", CorrectionLotService.refusDejaCorrige(null));
+    }
+
+    @Test
     @DisplayName("les paliers : a surveiller a J+15 sous 50 %, en retard a J+30, critique a J+45")
     void paliers() {
         assertEquals("A_L_HEURE", CorrectionLotService.etat(14, 0, 1, PALIERS));

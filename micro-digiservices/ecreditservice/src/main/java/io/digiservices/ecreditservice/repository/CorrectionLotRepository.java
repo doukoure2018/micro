@@ -109,6 +109,24 @@ public class CorrectionLotRepository {
                 """).param("codes", codes).query(String.class).list();
     }
 
+    /**
+     * Les numeros deja corriges et valides dans SAF, avec la date de la validation : ils sont
+     * refuses a l'import (DSIG, 02/12/2026) — un membre corrige n'a pas a revenir dans un lot.
+     */
+    public Map<String, java.time.LocalDate> dejaValidees(Collection<String> codes) {
+        Map<String, java.time.LocalDate> resultat = new LinkedHashMap<>();
+        if (codes.isEmpty()) {
+            return resultat;
+        }
+        jdbcClient.sql("""
+                SELECT cod_cliente, CAST(COALESCE(updated_at, created_at) AS DATE) AS jour FROM personne_physique
+                 WHERE cod_cliente IN (:codes) AND correction_statut = 'VALIDE'
+                """).param("codes", codes).query().listOfRows()
+                .forEach(l -> resultat.put(String.valueOf(l.get("cod_cliente")),
+                        l.get("jour") == null ? null : ((java.sql.Date) l.get("jour")).toLocalDate()));
+        return resultat;
+    }
+
     /** Agents de credit et correcteurs actifs d'un point de service (par son code SAF). */
     public List<Map<String, Object>> agentsDuPointDeService(String codePs) {
         return jdbcClient.sql("""
