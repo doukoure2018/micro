@@ -17,6 +17,7 @@ import { TagModule } from 'primeng/tag';
 import { TextareaModule } from 'primeng/textarea';
 import { ToastModule } from 'primeng/toast';
 import { TooltipModule } from 'primeng/tooltip';
+import * as XLSX from 'xlsx';
 import { LIBELLES_FICHE, LIBELLES_LOT, dateFr, severiteFiche, severiteLot, telechargerCsv } from './outils-lots';
 
 /**
@@ -60,6 +61,42 @@ import { LIBELLES_FICHE, LIBELLES_LOT, dateFr, severiteFiche, severiteLot, telec
             @if (erreur()) {
             <div class="p-3 rounded border border-red-300 bg-red-50 text-red-800">{{ erreur() }}</div>
             }
+
+            <!-- ============ Le format du fichier, toujours visible ============ -->
+            <div class="p-4 rounded-lg border border-gray-200 bg-gray-50 mb-4">
+                <div class="flex flex-wrap justify-between items-center gap-3 mb-2">
+                    <h3 class="text-base font-semibold m-0"><i class="pi pi-file-excel mr-2 text-green-700"></i>Format du fichier Excel à importer</h3>
+                    <button pButton type="button" icon="pi pi-download" label="Télécharger le modèle" class="p-button-outlined p-button-success p-button-sm" (click)="telechargerModele()"></button>
+                </div>
+                <p class="mt-0 mb-2 text-sm text-gray-700">Un classeur <b>.xlsx</b> (ou .xls), lu sur sa <b>première feuille</b>, avec une ligne d'en-têtes puis une ligne par membre à corriger.</p>
+                <div class="overflow-x-auto">
+                    <table class="text-sm border-collapse bg-white">
+                        <thead>
+                            <tr>
+                                <th class="border border-gray-300 px-3 py-1 text-left bg-green-50">Numéro de membre</th>
+                                <th class="border border-gray-300 px-3 py-1 text-left bg-green-50">Nom</th>
+                                <th class="border border-gray-300 px-3 py-1 text-left bg-green-50">Observation</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @for (l of exempleFormat; track l.membre) {
+                            <tr>
+                                <td class="border border-gray-300 px-3 py-1 font-mono">{{ l.membre }}</td>
+                                <td class="border border-gray-300 px-3 py-1">{{ l.nom }}</td>
+                                <td class="border border-gray-300 px-3 py-1">{{ l.observation }}</td>
+                            </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+                <ul class="text-sm text-gray-700 mt-3 mb-0 pl-5 list-disc">
+                    <li><b>Numéro de membre</b> — obligatoire. Les 11 chiffres du numéro SAF ; ses 3 premiers chiffres sont le point de service, qui doit appartenir à votre agence.</li>
+                    <li><b>Nom</b> — facultatif. Le nom lu dans SAF le remplace quand le membre y est retrouvé.</li>
+                    <li><b>Observation</b> — facultatif. Ce qui est à corriger ; l'agent le voit dans sa liste.</li>
+                    <li>Un numéro répété n'est compté qu'une fois. Les autres colonnes du fichier sont ignorées.</li>
+                    <li>{{ plafond() }} fiches au plus par lot.</li>
+                </ul>
+            </div>
 
             <!-- ============ Un lot est en cours ============ -->
             @if (lot(); as l) {
@@ -164,8 +201,7 @@ import { LIBELLES_FICHE, LIBELLES_LOT, dateFr, severiteFiche, severiteLot, telec
             @if (!chargement() && !lot() && !erreur()) {
             <div class="p-4 rounded-lg border border-green-200 bg-green-50 mb-4">
                 <p class="mt-0"><i class="pi pi-unlock mr-2"></i><b>Aucun lot en cours : vous pouvez importer.</b>
-                    Déposez la liste Excel des personnes physiques à corriger de votre agence ({{ plafond() }} fiches au plus par lot). Une colonne doit porter le numéro de membre ;
-                    une colonne « Nom » et une colonne « Observation » sont reprises si elles existent.</p>
+                    Déposez la liste Excel des personnes physiques à corriger de votre agence, au format décrit ci-dessus.</p>
                 <div class="flex flex-wrap items-center gap-3">
                     <input #champFichier type="file" accept=".xlsx,.xls" (change)="choisir($event)" />
                     <button pButton type="button" icon="pi pi-search" label="Analyser le fichier" [disabled]="!fichier" [loading]="analyse()" (click)="analyser()"></button>
@@ -295,6 +331,13 @@ export class CorrectionsImportComponent implements OnInit {
     motifEcart: string | null = null;
     commentaireEcart = '';
     ecartEnCours = signal(false);
+
+    /** L'exemple affiché dans le bloc « Format du fichier » et repris dans le modèle à télécharger. */
+    readonly exempleFormat = [
+        { membre: '20100012345', nom: 'BAH Aissatou', observation: 'Date de naissance manquante' },
+        { membre: '20100054321', nom: 'DIALLO Mamadou', observation: 'Numéro de pièce à corriger' },
+        { membre: '20200000789', nom: 'CAMARA Fatoumata', observation: 'Téléphone erroné' }
+    ];
 
     /** Constante : un objet créé dans le gabarit changerait de référence à chaque passe de détection. */
     readonly retourLot = { retour: 'lot' };
@@ -444,6 +487,25 @@ export class CorrectionsImportComponent implements OnInit {
                     });
             }
         });
+    }
+
+    /**
+     * Le modèle à remplir : les trois en-têtes reconnus et les lignes d'exemple, à remplacer. Les
+     * numéros y sont du texte, pour qu'Excel ne les affiche pas en notation scientifique.
+     */
+    telechargerModele(): void {
+        const feuille = XLSX.utils.aoa_to_sheet([['Numéro de membre', 'Nom', 'Observation'], ...this.exempleFormat.map((l) => [l.membre, l.nom, l.observation])]);
+        this.exempleFormat.forEach((_, i) => {
+            const cellule = feuille[XLSX.utils.encode_cell({ r: i + 1, c: 0 })];
+            if (cellule) {
+                cellule.t = 's';
+                cellule.z = '@';
+            }
+        });
+        feuille['!cols'] = [{ wch: 20 }, { wch: 30 }, { wch: 45 }];
+        const classeur = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(classeur, feuille, 'Corrections');
+        XLSX.writeFile(classeur, 'modele_import_corrections.xlsx');
     }
 
     ouvrirEcart(fiche: any): void {
