@@ -1,0 +1,598 @@
+package io.digiservices.ecreditservice.service;
+
+import io.digiservices.clients.UserClient;
+import io.digiservices.clients.domain.User;
+import io.digiservices.ecreditservice.dto.VerificationMembreDto;
+import io.digiservices.ecreditservice.exception.ApiException;
+import io.digiservices.ecreditservice.notification.NotificationMobile;
+import io.digiservices.ecreditservice.notification.NotificationMobile.APublier;
+import io.digiservices.ecreditservice.notification.NotificationMobileService;
+import io.digiservices.ecreditservice.repository.CorrectionLotRepository;
+import io.digiservices.ecreditservice.utils.CorrectionLotFichier;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.io.InputStream;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+
+/**
+ * Les lots de corrections (V230, DSIG 02/12/2026) : le DA importe la liste des personnes
+ * physiques a corriger, chaque fiche part au point de service du membre, et la hierarchie suit
+ * l'avancement jusqu'a la validation dans SAF.
+ *
+ * <p>Regles arretees le 02/12/2026 : un lot a la fois par agence ; un lot est termine quand
+ * chaque fiche est validee dans SAF ou ecartee avec motif par le DA ; 1 000 fiches au plus par
+ * lot ; une fiche d'un lot est validee par une autre personne que celle qui l'a saisie.</p>
+ */
+@Service
+@RequiredArgsConstructor
+@Slf4j
+public class CorrectionLotService {
+
+    public static final String RUBRIQUE_IMPORT = "CORRECTIONS_IMPORT";
+    public static final String RUBRIQUE_SUIVI = "CORRECTIONS_SUIVI";
+
+    /** Au-dela, les numeros restants sont acceptes sous reserve plutot que de faire attendre le DA. */
+    private static final int BUDGET_SAF_SECONDES = 75;
+    private static final long CACHE_SAF_MS = 20 * 60 * 1000L;
+
+    private final CorrectionLotRepository repository;
+    private final MembreSafService membres;
+    private final UserClient userClient;
+    private final HabilitationService habilitations;
+    private final PerimetreCorrectionService perimetres;
+    private final NotificationMobileService notifications;
+
+    /** Verifications SAF gardees vingt minutes : l'analyse puis la confirmation relisent le meme fichier. */
+    private final Map<String, Object[]> cacheSaf = new ConcurrentHashMap<>();
+
+    // ==================== Ce que rend l'analyse d'un fichier ====================
+
+    public record Acceptee(String codCliente, String codePs, String pointVente, String nom, String observation,
+                           boolean safVerifie, boolean correctionEnCours) {
+    }
+
+    public record Refusee(int ligne, String valeur, String motif) {
+    }
+
+    public record Rapport(String nomFichier, int nbLignes, int nbDoublons, List<Acceptee> acceptees,
+                          List<Refusee> refusees, int plafond, String blocage) {
+        public boolean importable() {
+            return blocage == null && !acceptees.isEmpty();
+        }
+    }
+
+    // ==================== L'import (DA) ====================
+
+    private User da(String uuid) {
+        habilitations.exiger(uuid, RUBRIQUE_IMPORT);
+        User user = userClient.getUserByUuid(uuid);
+        if (user == null || !"DA".equals(user.getRole())) {
+            throw new ApiException("L'import des corrections est réservé au directeur d'agence");
+        }
+        if (user.getAgenceId() == null) {
+            throw new ApiException("Votre compte n'est rattaché à aucune agence — contactez l'administrateur");
+        }
+        return user;
+    }
+
+    /** Ce que le DA voit en ouvrant l'ecran : son lot en cours, ses lots passes, et s'il peut importer. */
+    public Map<String, Object> monLot(String uuid) {
+        User user = da(uuid);
+        repository.synchroniser();
+        Map<String, Object> parametres = repository.parametres();
+        Map<String, Object> lot = repository.lotOuvert(user.getAgenceId());
+        Map<String, Object> resultat = new LinkedHashMap<>();
+        resultat.put("lot", lot);
+        resultat.put("peutImporter", lot == null);
+        resultat.put("plafond", parametres.get("plafondLot"));
+        resultat.put("historique", repository.lotsDeLAgence(user.getAgenceId(), 12));
+        resultat.put("motifsEcart", repository.motifsEcart());
+        if (lot != null) {
+            List<Map<String, Object>> parPs = lignes(repository.suivi("PS", null, user.getAgenceId(), false), parametres);
+            resultat.put("parPointDeService", parPs);
+            resultat.put("total", total(parPs, parametres));
+            resultat.put("blocage", messageBlocage(parPs));
+        }
+        return resultat;
+    }
+
+    /** « 137 fiches restent a traiter sur 500, dont 92 a SAMAYAH » : pourquoi l'import est ferme. */
+    static String messageBlocage(List<Map<String, Object>> parPs) {
+        long importees = 0, restantes = 0, pire = 0;
+        String ou = null;
+        for (Map<String, Object> l : parPs) {
+            long r = entier(l.get("restantes"));
+            importees += entier(l.get("importees"));
+            restantes += r;
+            if (r > pire) {
+                pire = r;
+                ou = String.valueOf(l.get("libelle"));
+            }
+        }
+        if (restantes == 0) {
+            return null;
+        }
+        return restantes + " fiche(s) restent à traiter sur " + importees
+                + (ou == null || pire == restantes ? "" : ", dont " + pire + " à " + ou)
+                + " : le prochain import s'ouvrira quand elles seront toutes validées dans SAF ou écartées avec motif.";
+    }
+
+    /** Lit le fichier et juge chaque ligne, sans rien enregistrer. */
+    public Rapport analyser(String uuid, String nomFichier, InputStream flux) {
+        User user = da(uuid);
+        return analyser(user, nomFichier, flux);
+    }
+
+    private Rapport analyser(User user, String nomFichier, InputStream flux) {
+        List<CorrectionLotFichier.Ligne> lues;
+        try {
+            lues = CorrectionLotFichier.lire(flux);
+        } catch (IllegalArgumentException e) {
+            throw new ApiException(e.getMessage());
+        }
+        if (lues.isEmpty()) {
+            throw new ApiException("Le fichier ne contient aucun numéro de membre");
+        }
+        Map<String, String> ps = repository.pointsDeServiceDeLAgence(user.getAgenceId());
+        int plafond = (int) entier(repository.parametres().get("plafondLot"));
+
+        List<Refusee> refusees = new ArrayList<>();
+        Map<String, CorrectionLotFichier.Ligne> retenues = new LinkedHashMap<>();
+        int doublons = 0;
+        for (CorrectionLotFichier.Ligne l : lues) {
+            String numero = CorrectionLotFichier.normaliser(l.membre());
+            String refus = refusDeForme(numero, ps.keySet());
+            if (refus != null) {
+                refusees.add(new Refusee(l.numero(), l.membre(), refus));
+            } else if (retenues.putIfAbsent(numero, l) != null) {
+                doublons++;
+            }
+        }
+
+        Map<String, VerificationMembreDto> saf = verifierDansSaf(retenues.keySet());
+        Set<String> enCours = new LinkedHashSet<>(repository.correctionsEnCours(retenues.keySet()));
+        List<Acceptee> acceptees = new ArrayList<>();
+        for (Map.Entry<String, CorrectionLotFichier.Ligne> e : retenues.entrySet()) {
+            String numero = e.getKey();
+            CorrectionLotFichier.Ligne l = e.getValue();
+            VerificationMembreDto v = saf.get(numero);
+            if (v != null && VerificationMembreDto.INCONNU.equals(v.getEtat())) {
+                refusees.add(new Refusee(l.numero(), l.membre(), "Membre inconnu de SAF"));
+                continue;
+            }
+            boolean verifie = v != null && VerificationMembreDto.TROUVE.equals(v.getEtat());
+            String codePs = numero.substring(0, 3);
+            acceptees.add(new Acceptee(numero, codePs, ps.get(codePs),
+                    verifie && v.getNomClient() != null && !v.getNomClient().isBlank() ? v.getNomClient().trim() : l.nom(),
+                    l.observation(), verifie, enCours.contains(numero)));
+        }
+        refusees.sort((a, b) -> Integer.compare(a.ligne(), b.ligne()));
+
+        String blocage = null;
+        Map<String, Object> ouvert = repository.lotOuvert(user.getAgenceId());
+        if (ouvert != null) {
+            blocage = "Un lot est déjà en cours pour votre agence (importé le "
+                    + String.valueOf(ouvert.get("dateImport")).substring(0, 10) + ") : terminez-le avant d'importer.";
+        } else if (acceptees.size() > plafond) {
+            blocage = "Le fichier porte " + acceptees.size() + " fiches acceptées : un lot est limité à "
+                    + plafond + " fiches. Scindez le fichier.";
+        } else if (acceptees.isEmpty()) {
+            blocage = "Aucune ligne du fichier n'est acceptée.";
+        }
+        return new Rapport(nomFichier, lues.size(), doublons, acceptees, refusees, plafond, blocage);
+    }
+
+    /** La forme du numero et son appartenance a l'agence : nul si la ligne peut continuer. */
+    static String refusDeForme(String numero, Set<String> codesDeLAgence) {
+        if (!numero.matches("\\d{11}")) {
+            return "Le numéro de membre doit comporter 11 chiffres (" + numero.length() + " lus)";
+        }
+        String codePs = numero.substring(0, 3);
+        if (!codesDeLAgence.contains(codePs)) {
+            return "Membre d'une autre agence (point de service " + codePs + ")";
+        }
+        return null;
+    }
+
+    /**
+     * Verifie les numeros dans SAF, huit a la fois. SAF qui ne repond pas (cloture du soir,
+     * tunnel coupe) ou le budget de temps depasse : le numero est accepte sous reserve, comme a
+     * la saisie d'une demande — seul un numero que SAF declare inconnu est refuse.
+     */
+    private Map<String, VerificationMembreDto> verifierDansSaf(Set<String> numeros) {
+        Map<String, VerificationMembreDto> resultat = new ConcurrentHashMap<>();
+        long maintenant = System.currentTimeMillis();
+        cacheSaf.values().removeIf(v -> maintenant - (Long) v[0] > CACHE_SAF_MS);
+        List<String> aVerifier = new ArrayList<>();
+        for (String n : numeros) {
+            Object[] connu = cacheSaf.get(n);
+            if (connu != null) {
+                resultat.put(n, (VerificationMembreDto) connu[1]);
+            } else {
+                aVerifier.add(n);
+            }
+        }
+        if (aVerifier.isEmpty()) {
+            return resultat;
+        }
+        ExecutorService pool = Executors.newFixedThreadPool(8);
+        try {
+            List<Future<?>> taches = new ArrayList<>();
+            for (String n : aVerifier) {
+                taches.add(pool.submit(() -> {
+                    VerificationMembreDto v = membres.verifier(n);
+                    resultat.put(n, v);
+                    // Une indisponibilite n'est pas gardee : le prochain essai doit reinterroger SAF.
+                    if (!VerificationMembreDto.SAF_INDISPONIBLE.equals(v.getEtat())) {
+                        cacheSaf.put(n, new Object[]{System.currentTimeMillis(), v});
+                    }
+                }));
+            }
+            pool.shutdown();
+            if (!pool.awaitTermination(BUDGET_SAF_SECONDES, TimeUnit.SECONDS)) {
+                log.warn("[LOT CORRECTIONS] verification SAF interrompue apres {} s : {} numero(s) sur {} verifies",
+                        BUDGET_SAF_SECONDES, resultat.size(), numeros.size());
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } finally {
+            pool.shutdownNow();
+        }
+        return resultat;
+    }
+
+    /** Confirme l'import : relit le fichier, cree le lot et previent les agents des points de service. */
+    @Transactional
+    public Map<String, Object> importer(String uuid, String nomFichier, InputStream flux) {
+        User user = da(uuid);
+        Rapport rapport = analyser(user, nomFichier, flux);
+        if (!rapport.importable()) {
+            throw new ApiException(rapport.blocage() == null ? "Aucune fiche à importer" : rapport.blocage());
+        }
+        Map<String, Object> agence = repository.agence(user.getAgenceId());
+        Long delegationId = agence == null || agence.get("delegation_id") == null ? user.getDelegationId()
+                : ((Number) agence.get("delegation_id")).longValue();
+        String nom = ((user.getFirstName() == null ? "" : user.getFirstName()) + " "
+                + (user.getLastName() == null ? "" : user.getLastName())).trim();
+        Long lotId;
+        try {
+            lotId = repository.creerLot(user.getAgenceId(), delegationId, user.getUserId(), nom, nomFichier,
+                    rapport.nbLignes(), rapport.acceptees().size(), rapport.refusees().size());
+        } catch (DuplicateKeyException e) {
+            throw new ApiException("Un lot est déjà en cours pour votre agence : terminez-le avant d'importer.");
+        }
+        Map<String, Integer> parPs = new LinkedHashMap<>();
+        for (Acceptee a : rapport.acceptees()) {
+            repository.ajouterFiche(lotId, a.codCliente(), a.codePs(), a.nom(), a.observation(), a.safVerifie());
+            parPs.merge(a.codePs(), 1, Integer::sum);
+        }
+        log.info("[LOT CORRECTIONS] lot {} importe par {} (agence {}) : {} fiches, {} refusees",
+                lotId, user.getUserId(), user.getAgenceId(), rapport.acceptees().size(), rapport.refusees().size());
+        prevenirLesAgents(parPs);
+        Map<String, Object> resultat = new LinkedHashMap<>();
+        resultat.put("lot", repository.lot(lotId));
+        resultat.put("nbFiches", rapport.acceptees().size());
+        resultat.put("nbRefusees", rapport.refusees().size());
+        return resultat;
+    }
+
+    /** Ni nom de membre ni detail : une notification se lit sur un ecran verrouille. */
+    private void prevenirLesAgents(Map<String, Integer> parPs) {
+        for (Map.Entry<String, Integer> e : parPs.entrySet()) {
+            try {
+                for (Map<String, Object> agent : repository.agentsDuPointDeService(e.getKey())) {
+                    notifications.publier(APublier.de(((Number) agent.get("userId")).longValue(), NotificationMobile.DOSSIER,
+                            "Corrections à faire", e.getValue() + " fiche(s) de membre à corriger pour votre point de service. "
+                                    + "Ouvrez « Corrections à faire » dans digi.", null));
+                }
+            } catch (Exception ex) {
+                log.warn("[LOT CORRECTIONS] agents du point de service {} non prevenus : {}", e.getKey(), ex.getMessage());
+            }
+        }
+    }
+
+    /** Les fiches d'un lot de l'agence du DA (ou du perimetre de celui qui suit). */
+    public List<Map<String, Object>> fichesDuLot(String uuid, Long lotId) {
+        habilitations.exigerUneDe(uuid, RUBRIQUE_IMPORT, RUBRIQUE_SUIVI);
+        Map<String, Object> lot = repository.lot(lotId);
+        if (lot == null) {
+            throw new ApiException("Lot introuvable");
+        }
+        exigerDansLePerimetre(uuid, nombre(lot.get("agenceId")), nombre(lot.get("delegationId")));
+        repository.synchroniser();
+        return repository.fiches(lotId, null, false);
+    }
+
+    /** Le DA sort du lot une fiche qu'aucune correction ne peut regler ; le motif est obligatoire. */
+    @Transactional
+    public void ecarter(String uuid, Long ficheId, String motif, String commentaire) {
+        User user = da(uuid);
+        Map<String, Object> fiche = repository.fiche(ficheId);
+        if (fiche == null || !user.getAgenceId().equals(nombre(fiche.get("agenceId")))) {
+            throw new ApiException("Cette fiche n'appartient pas à un lot de votre agence");
+        }
+        if (motif == null || repository.motifsEcart().stream().noneMatch(m -> motif.equals(m.get("code")))) {
+            throw new ApiException("Choisissez le motif de l'écart dans la liste");
+        }
+        if (repository.ecarter(ficheId, motif, commentaire, user.getUserId()) == 0) {
+            throw new ApiException("Cette fiche est déjà terminée");
+        }
+        log.info("[LOT CORRECTIONS] fiche {} ecartee par {} : {}", ficheId, user.getUserId(), motif);
+        repository.synchroniser();
+    }
+
+    // ==================== La liste de l'agent ====================
+
+    /** Les fiches des lots ouverts qui reviennent au point de service de l'agent. */
+    public Map<String, Object> aFaire(String uuid) {
+        User user = userClient.getUserByUuid(uuid);
+        if (user == null || !Set.of("AGENT_CREDIT", "AGENT_CORRECTEUR").contains(String.valueOf(user.getRole()))) {
+            throw new ApiException("Cette liste est celle des agents du point de service");
+        }
+        String codePs = repository.codeDuPointDeService(user.getPointventeId());
+        if (codePs == null || codePs.isBlank()) {
+            throw new ApiException("Aucun point de service rattaché à votre compte — contactez l'administrateur");
+        }
+        repository.synchroniser();
+        Map<String, Object> resultat = new LinkedHashMap<>();
+        resultat.put("codePs", codePs);
+        resultat.put("userId", user.getUserId());
+        // Saisir une correction demande l'habilitation de l'agent ; la valider, non (regle existante du menu).
+        resultat.put("peutCorriger", "AGENT_CORRECTEUR".equals(user.getRole()) || user.isAuthorized());
+        resultat.put("peutValider", "AGENT_CREDIT".equals(user.getRole()));
+        resultat.put("fiches", repository.fiches(null, codePs, true));
+        return resultat;
+    }
+
+    /**
+     * Regle des deux personnes (arbitrage du 02/12/2026) : la correction d'une fiche de lot est
+     * validee par une autre personne que celle qui l'a saisie — un autre agent du point de
+     * service, ou le directeur d'agence quand l'agent est seul. Les corrections hors lot gardent
+     * le fonctionnement d'avant. Appele juste avant la mise a jour de SAF.
+     */
+    public void exigerUnAutreValideur(Long validateurUserId, String codCliente) {
+        Map<String, Object> fiche = repository.ficheOuverteDuMembre(codCliente);
+        if (fiche == null || fiche.get("saisiParUserId") == null || validateurUserId == null) {
+            return;
+        }
+        if (validateurUserId.equals(nombre(fiche.get("saisiParUserId")))) {
+            throw new ApiException("Cette correction fait partie du lot importé par votre directeur d'agence : elle doit être "
+                    + "validée par une autre personne que celle qui l'a saisie (un autre agent du point de service, "
+                    + "ou le directeur d'agence).");
+        }
+    }
+
+    // ==================== Le suivi ====================
+
+    /**
+     * Le tableau de bord pour un niveau : le reseau (lignes = delegations), une delegation
+     * (lignes = agences) ou une agence (lignes = points de service). Le perimetre du compte
+     * borne le niveau le plus haut qu'il peut demander.
+     */
+    public Map<String, Object> suivi(String uuid, Long delegationId, Long agenceId, boolean tous) {
+        habilitations.exiger(uuid, RUBRIQUE_SUIVI);
+        PerimetreCorrectionService.Perimetre p = perimetres.perimetreDe(uuid);
+        if (p.agenceId() != null) {
+            agenceId = p.agenceId();
+            delegationId = null;
+        } else if (p.delegationId() != null) {
+            delegationId = p.delegationId();
+            if (agenceId != null) {
+                Map<String, Object> a = repository.agence(agenceId);
+                if (a == null || !p.delegationId().equals(nombre(a.get("delegation_id")))) {
+                    throw new ApiException("Cette agence n'appartient pas à votre délégation");
+                }
+            }
+        }
+        repository.synchroniser();
+        Map<String, Object> parametres = repository.parametres();
+        String niveau = agenceId != null ? "PS" : delegationId != null ? "AGENCE" : "DELEGATION";
+        List<Map<String, Object>> lignes = lignes(repository.suivi(niveau, delegationId, agenceId, tous), parametres);
+
+        Map<String, Object> resultat = new LinkedHashMap<>();
+        resultat.put("niveau", niveau);
+        resultat.put("perimetre", p.agenceId() != null ? "AGENCE" : p.delegationId() != null ? "DELEGATION" : "RESEAU");
+        resultat.put("delegationId", delegationId);
+        resultat.put("agenceId", agenceId);
+        if (agenceId != null) {
+            Map<String, Object> a = repository.agence(agenceId);
+            resultat.put("agence", a == null ? null : a.get("libele"));
+            resultat.put("delegation", a == null ? null : a.get("delegation"));
+            resultat.put("delegationDeLAgence", a == null ? null : a.get("delegation_id"));
+            resultat.put("lots", repository.lotsDeLAgence(agenceId, 12));
+        }
+        if (agenceId == null && delegationId != null) {
+            resultat.put("delegation", repository.libelleDeLaDelegation(delegationId));
+        }
+        resultat.put("lignes", lignes);
+        resultat.put("total", total(lignes, parametres));
+        List<Map<String, Object>> reste = repository.pointsDeServiceAvecReste(delegationId, agenceId);
+        int joursSurveiller = (int) entier(parametres.get("joursSurveiller"));
+        List<Map<String, Object>> aInterpeller = new ArrayList<>();
+        for (Map<String, Object> l : reste) {
+            long jours = entier(l.get("jours"));
+            if (jours < joursSurveiller) {
+                continue;
+            }
+            long importees = entier(l.get("importees")), restantes = entier(l.get("restantes"));
+            Map<String, Object> ligne = new LinkedHashMap<>(l);
+            ligne.put("etat", etat(jours, importees == 0 ? 100 : 100.0 * (importees - restantes) / importees, 1, parametres));
+            aInterpeller.add(ligne);
+        }
+        resultat.put("aInterpeller", aInterpeller);
+        resultat.put("agencesSansImport", repository.agencesSansImport(delegationId, agenceId,
+                (int) entier(parametres.get("joursSansImport"))));
+        resultat.put("horsLot", repository.horsLot(niveau, delegationId, agenceId));
+        resultat.put("evolution", repository.evolution(delegationId, agenceId, (int) entier(parametres.get("joursRetard"))));
+        resultat.put("parametres", parametres);
+        return resultat;
+    }
+
+    /** Un point de service : ses fiches des lots ouverts, et ce que chaque agent y a fait. */
+    public Map<String, Object> pointDeService(String uuid, String codePs) {
+        habilitations.exigerUneDe(uuid, RUBRIQUE_SUIVI, RUBRIQUE_IMPORT);
+        PerimetreCorrectionService.Perimetre p = perimetres.perimetreDe(uuid);
+        if (!p.toutReseau()) {
+            boolean dedans = p.agenceId() != null
+                    ? repository.pointsDeServiceDeLAgence(p.agenceId()).containsKey(codePs)
+                    : repository.suivi("AGENCE", p.delegationId(), null, true).stream().anyMatch(a ->
+                            repository.pointsDeServiceDeLAgence(Long.valueOf(String.valueOf(a.get("cle")))).containsKey(codePs));
+            if (!dedans) {
+                throw new ApiException("Ce point de service n'est pas dans votre périmètre");
+            }
+        }
+        repository.synchroniser();
+        Map<String, Object> resultat = new LinkedHashMap<>();
+        resultat.put("codePs", codePs);
+        resultat.put("fiches", repository.fiches(null, codePs, true));
+        resultat.put("agents", repository.activiteDesAgents(codePs));
+        return resultat;
+    }
+
+    public Map<String, Object> parametres(String uuid) {
+        habilitations.exigerUneDe(uuid, RUBRIQUE_SUIVI, RUBRIQUE_IMPORT);
+        return repository.parametres();
+    }
+
+    /** Les paliers et le plafond : la DSIG et l'administrateur seulement. */
+    public Map<String, Object> reglerParametres(String uuid, Map<String, Object> corps) {
+        User user = userClient.getUserByUuid(uuid);
+        boolean dsig = user != null && ("SUPER_ADMIN".equals(user.getRole())
+                || ("MANAGER".equals(user.getRole()) && "DSIG".equalsIgnoreCase(user.getService())));
+        if (!dsig) {
+            throw new ApiException("Le réglage des paliers est réservé à la DSIG");
+        }
+        Map<String, Object> actuels = repository.parametres();
+        int js = borne(corps, actuels, "joursSurveiller", 1, 365), ps = borne(corps, actuels, "pctSurveiller", 1, 100);
+        int jr = borne(corps, actuels, "joursRetard", 1, 365), jc = borne(corps, actuels, "joursCritique", 1, 730);
+        int pl = borne(corps, actuels, "plafondLot", 1, CorrectionLotFichier.LIGNES_MAX);
+        int si = borne(corps, actuels, "joursSansImport", 1, 365);
+        if (!(js < jr && jr < jc)) {
+            throw new ApiException("Les paliers doivent se suivre : à surveiller, puis en retard, puis critique");
+        }
+        repository.reglerParametres(js, ps, jr, jc, pl, si,
+                ((user.getFirstName() == null ? "" : user.getFirstName()) + " " + (user.getLastName() == null ? "" : user.getLastName())).trim());
+        return repository.parametres();
+    }
+
+    private static int borne(Map<String, Object> corps, Map<String, Object> actuels, String cle, int min, int max) {
+        Object v = corps.get(cle) == null ? actuels.get(cle) : corps.get(cle);
+        int n;
+        try {
+            n = (int) Math.round(Double.parseDouble(String.valueOf(v)));
+        } catch (NumberFormatException e) {
+            throw new ApiException("Valeur invalide pour " + cle);
+        }
+        if (n < min || n > max) {
+            throw new ApiException("Valeur hors bornes pour " + cle + " (" + min + " à " + max + ")");
+        }
+        return n;
+    }
+
+    private void exigerDansLePerimetre(String uuid, Long agenceId, Long delegationId) {
+        PerimetreCorrectionService.Perimetre p = perimetres.perimetreDe(uuid);
+        if ((p.agenceId() != null && !p.agenceId().equals(agenceId))
+                || (p.delegationId() != null && !p.delegationId().equals(delegationId))) {
+            throw new ApiException("Ce lot n'est pas dans votre périmètre");
+        }
+    }
+
+    // ==================== Les indicateurs, isoles pour etre eprouves sans base ====================
+
+    /** Complete chaque ligne : restantes, avancement, jours depuis l'import, rythme, fin prevue, etat. */
+    static List<Map<String, Object>> lignes(List<Map<String, Object>> brutes, Map<String, Object> parametres) {
+        List<Map<String, Object>> lignes = new ArrayList<>();
+        for (Map<String, Object> b : brutes) {
+            lignes.add(completer(new LinkedHashMap<>(b), parametres, LocalDate.now()));
+        }
+        return lignes;
+    }
+
+    static Map<String, Object> completer(Map<String, Object> l, Map<String, Object> parametres, LocalDate aujourdhui) {
+        long importees = entier(l.get("importees"));
+        long terminees = entier(l.get("validees")) + entier(l.get("ecartees"));
+        long restantes = importees - terminees;
+        long ouvertes = entier(l.get("ouvertes")), ouvertesTerminees = entier(l.get("ouvertesTerminees"));
+        long lotsOuverts = entier(l.get("lotsOuverts"));
+        Long jours = null;
+        Object import_ = l.get("plusAncienImport");
+        if (import_ != null) {
+            LocalDate d = import_ instanceof java.sql.Timestamp t ? t.toLocalDateTime().toLocalDate()
+                    : LocalDate.parse(String.valueOf(import_).substring(0, 10));
+            jours = java.time.temporal.ChronoUnit.DAYS.between(d, aujourdhui);
+        }
+        double rythme = entier(l.get("validees7j")) / 7.0;
+        l.put("restantes", restantes);
+        l.put("avancement", importees == 0 ? 0 : Math.round(1000.0 * terminees / importees) / 10.0);
+        l.put("jours", jours);
+        l.put("rythme", Math.round(rythme * 10) / 10.0);
+        l.put("finPrevue", finPrevue(restantes, rythme, aujourdhui));
+        l.put("etat", etat(jours == null ? 0 : jours, ouvertes == 0 ? 100 : 100.0 * ouvertesTerminees / ouvertes,
+                lotsOuverts, parametres));
+        return l;
+    }
+
+    /** La ligne de total d'un niveau : memes colonnes, sommees. */
+    static Map<String, Object> total(List<Map<String, Object>> lignes, Map<String, Object> parametres) {
+        Map<String, Object> t = new LinkedHashMap<>();
+        for (String c : List.of("importees", "aCorriger", "aValider", "rejetees", "validees", "ecartees", "ouvertes",
+                "ouvertesTerminees", "validees7j", "lotsOuverts")) {
+            t.put(c, lignes.stream().mapToLong(l -> entier(l.get(c))).sum());
+        }
+        t.put("plusAncienImport", lignes.stream().map(l -> l.get("plusAncienImport")).filter(java.util.Objects::nonNull)
+                .map(String::valueOf).min(String::compareTo).orElse(null));
+        return completer(t, parametres, LocalDate.now());
+    }
+
+    /**
+     * La date a laquelle le reste sera termine si le rythme des sept derniers jours se
+     * maintient ; nul quand rien ne reste, ou quand rien n'a ete valide de la semaine — il n'y
+     * a alors aucune date honnete a annoncer, et l'ecran le dit.
+     */
+    static LocalDate finPrevue(long restantes, double rythmeParJour, LocalDate aujourdhui) {
+        if (restantes <= 0 || rythmeParJour <= 0) {
+            return null;
+        }
+        return aujourdhui.plusDays((long) Math.ceil(restantes / rythmeParJour));
+    }
+
+    /** A l'heure, a surveiller (J+15 sous 50 %), en retard (J+30), critique (J+45) ; termine sans lot ouvert. */
+    static String etat(long jours, double pctTermine, long lotsOuverts, Map<String, Object> parametres) {
+        if (lotsOuverts == 0) {
+            return "TERMINE";
+        }
+        if (jours >= entier(parametres.get("joursCritique"))) {
+            return "CRITIQUE";
+        }
+        if (jours >= entier(parametres.get("joursRetard"))) {
+            return "EN_RETARD";
+        }
+        if (jours >= entier(parametres.get("joursSurveiller")) && pctTermine < entier(parametres.get("pctSurveiller"))) {
+            return "A_SURVEILLER";
+        }
+        return "A_L_HEURE";
+    }
+
+    static long entier(Object o) {
+        return o == null ? 0 : o instanceof Number n ? n.longValue() : Long.parseLong(String.valueOf(o));
+    }
+
+    private static Long nombre(Object o) {
+        return o == null ? null : ((Number) o).longValue();
+    }
+}
