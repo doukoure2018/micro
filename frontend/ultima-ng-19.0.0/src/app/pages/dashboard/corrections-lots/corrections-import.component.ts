@@ -93,6 +93,7 @@ import { LIBELLES_FICHE, LIBELLES_LOT, dateFr, severiteFiche, severiteLot, telec
                     <li><b>Numéro de membre</b> — obligatoire. Les 11 chiffres du numéro SAF ; ses 3 premiers chiffres sont le point de service, qui doit appartenir à votre agence.</li>
                     <li><b>Nom</b> — facultatif. Le nom lu dans SAF le remplace quand le membre y est retrouvé.</li>
                     <li><b>Observation</b> — facultatif. Ce qui est à corriger ; l'agent le voit dans sa liste.</li>
+                    <li>Un membre <b>déjà corrigé et validé dans SAF</b> est refusé : il n'a pas à revenir dans un lot.</li>
                     <li>Un numéro répété n'est compté qu'une fois. Les autres colonnes du fichier sont ignorées.</li>
                     <li>{{ plafond() }} fiches au plus par lot.</li>
                 </ul>
