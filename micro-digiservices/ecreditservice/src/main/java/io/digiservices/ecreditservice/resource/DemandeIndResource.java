@@ -50,6 +50,7 @@ public class DemandeIndResource {
     private final AnalyseService analyseService;
     private final AnalyseFinanciereService analyseFinanciereService;
     private final io.digiservices.ecreditservice.service.WorkflowService workflowService;
+    private final io.digiservices.ecreditservice.service.AvisActeursService avisActeurs;
 
 
     /**
@@ -535,6 +536,8 @@ public class DemandeIndResource {
         }
         verifierDossierCompletAvantApprobation(demandeindividuel_id);
         demandeIndService.updateStatutDemandeInd(demandeindividuel_id,statut,codUsuarios);
+        // V229 : l'avis de l'agent est fige a l'approbation, avec son compte (ce chemin ne l'ecrivait pas).
+        avisActeurs.figerAvisAgent(demandeindividuel_id, utilisateur.getUserId());
         return created(getUri()).body(getResponse(request, emptyMap(), "Mise à jour effectué avec Success", OK));
     }
 

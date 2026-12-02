@@ -33,6 +33,8 @@ public class WorkflowResource {
     /** Le téléphone de l'agent : une décision du DA ne doit pas attendre qu'il ouvre le web. */
     private final NotificationMobileService notifications;
     private final DossierAgentRepository dossiers;
+    /** Le droit de signer a chaque niveau, et l'auteur de chaque avis (V229). */
+    private final io.digiservices.ecreditservice.service.AvisActeursService avisActeurs;
 
     // ==================== AC ====================
 
@@ -45,6 +47,7 @@ public class WorkflowResource {
         var user = userClient.getUserByUuid(authentication.getName());
         String codUsuarios = user.getFirstName() + " " + user.getLastName();
         workflowService.approuverAC(demandeId, request.getAvis(), codUsuarios, user.getUserId());
+        avisActeurs.figerAvisAgent(demandeId, user.getUserId());
         return ResponseEntity.ok(
                 getResponse(httpRequest, Map.of("message", "Demande approuvée par AC"),
                         "Demande approuvée avec succès", OK));
@@ -59,6 +62,21 @@ public class WorkflowResource {
         return ResponseEntity.ok(
                 getResponse(httpRequest, Map.of("message", "Corrections resoumises"),
                         "Corrections resoumises avec succès", OK));
+    }
+
+    /**
+     * Les avis du dossier avec l'identite et les contacts de leurs auteurs (nom, prenom,
+     * telephone, adresse), pour la synthese de la direction de l'exploitation et du DG.
+     */
+    @GetMapping("/{demandeId}/avis-acteurs")
+    public ResponseEntity<Response> avisActeurs(
+            @PathVariable Long demandeId,
+            Authentication authentication,
+            HttpServletRequest httpRequest) {
+        var user = userClient.getUserByUuid(authentication.getName());
+        return ResponseEntity.ok(
+                getResponse(httpRequest, Map.of("avisActeurs", avisActeurs.acteurs(user, demandeId)),
+                        "Avis et auteurs récupérés", OK));
     }
 
     // ==================== DA LISTS ====================
@@ -95,7 +113,10 @@ public class WorkflowResource {
             HttpServletRequest httpRequest) {
         var user = userClient.getUserByUuid(authentication.getName());
         String validatedBy = user.getFirstName() + " " + user.getLastName();
+        avisActeurs.exiger(user, io.digiservices.ecreditservice.service.AvisActeursService.Niveau.DA, demandeId);
+        io.digiservices.ecreditservice.service.AvisActeursService.exigerAvis(request.getAvis());
         workflowService.validerDA(demandeId, request.getAvis(), validatedBy);
+        avisActeurs.signer(io.digiservices.ecreditservice.service.AvisActeursService.Niveau.DA, demandeId, user.getUserId());
         annoncerALAgent(demandeId, "validé par le DA", "Transmis à la DR pour décision.");
         return ResponseEntity.ok(
                 getResponse(httpRequest, Map.of("message", "Demande validée par DA"),
@@ -110,6 +131,7 @@ public class WorkflowResource {
             HttpServletRequest httpRequest) {
         var user = userClient.getUserByUuid(authentication.getName());
         String validatedBy = user.getFirstName() + " " + user.getLastName();
+        avisActeurs.exiger(user, io.digiservices.ecreditservice.service.AvisActeursService.Niveau.DA, demandeId);
         workflowService.rejeterDA(demandeId, request, validatedBy);
         annoncerALAgent(demandeId, "rejeté par le DA", "Le motif est dans le dossier.");
         return ResponseEntity.ok(
@@ -293,7 +315,10 @@ public class WorkflowResource {
             HttpServletRequest httpRequest) {
         var user = userClient.getUserByUuid(authentication.getName());
         String validatedBy = user.getFirstName() + " " + user.getLastName();
+        avisActeurs.exiger(user, io.digiservices.ecreditservice.service.AvisActeursService.Niveau.DR, demandeId);
+        io.digiservices.ecreditservice.service.AvisActeursService.exigerAvis(request.getAvis());
         workflowService.validerDR(demandeId, request.getAvis(), validatedBy);
+        avisActeurs.signer(io.digiservices.ecreditservice.service.AvisActeursService.Niveau.DR, demandeId, user.getUserId());
         return ResponseEntity.ok(
                 getResponse(httpRequest, Map.of("message", "Demande validée par DR"),
                         "Demande validée DR avec succès", OK));
@@ -307,6 +332,7 @@ public class WorkflowResource {
             HttpServletRequest httpRequest) {
         var user = userClient.getUserByUuid(authentication.getName());
         String validatedBy = user.getFirstName() + " " + user.getLastName();
+        avisActeurs.exiger(user, io.digiservices.ecreditservice.service.AvisActeursService.Niveau.DR, demandeId);
         workflowService.rejeterDR(demandeId, request, validatedBy);
         return ResponseEntity.ok(
                 getResponse(httpRequest, Map.of("message", "Demande rejetée par DR"),
@@ -390,7 +416,10 @@ public class WorkflowResource {
             HttpServletRequest httpRequest) {
         var user = userClient.getUserByUuid(authentication.getName());
         String validatedBy = user.getFirstName() + " " + user.getLastName();
+        avisActeurs.exiger(user, io.digiservices.ecreditservice.service.AvisActeursService.Niveau.DE, demandeId);
+        io.digiservices.ecreditservice.service.AvisActeursService.exigerAvis(request.getAvis());
         workflowService.validerDE(demandeId, request.getAvis(), validatedBy);
+        avisActeurs.signer(io.digiservices.ecreditservice.service.AvisActeursService.Niveau.DE, demandeId, user.getUserId());
         return ResponseEntity.ok(
                 getResponse(httpRequest, Map.of("message", "Demande validée par DE"),
                         "Validation finale avec succès", OK));
@@ -404,6 +433,7 @@ public class WorkflowResource {
             HttpServletRequest httpRequest) {
         var user = userClient.getUserByUuid(authentication.getName());
         String validatedBy = user.getFirstName() + " " + user.getLastName();
+        avisActeurs.exiger(user, io.digiservices.ecreditservice.service.AvisActeursService.Niveau.DE, demandeId);
         workflowService.rejeterDE(demandeId, request, validatedBy);
         return ResponseEntity.ok(
                 getResponse(httpRequest, Map.of("message", "Demande rejetée par DE"),
@@ -436,7 +466,10 @@ public class WorkflowResource {
             HttpServletRequest httpRequest) {
         var user = userClient.getUserByUuid(authentication.getName());
         String validatedBy = user.getFirstName() + " " + user.getLastName();
+        avisActeurs.exiger(user, io.digiservices.ecreditservice.service.AvisActeursService.Niveau.DG, demandeId);
+        io.digiservices.ecreditservice.service.AvisActeursService.exigerAvis(request.getAvis());
         workflowService.validerDG(demandeId, request.getAvis(), validatedBy);
+        avisActeurs.signer(io.digiservices.ecreditservice.service.AvisActeursService.Niveau.DG, demandeId, user.getUserId());
         return ResponseEntity.ok(
                 getResponse(httpRequest, Map.of("message", "Demande validee par DG"),
                         "Visa favorable DG enregistre", OK));
@@ -450,6 +483,7 @@ public class WorkflowResource {
             HttpServletRequest httpRequest) {
         var user = userClient.getUserByUuid(authentication.getName());
         String validatedBy = user.getFirstName() + " " + user.getLastName();
+        avisActeurs.exiger(user, io.digiservices.ecreditservice.service.AvisActeursService.Niveau.DG, demandeId);
         workflowService.rejeterDG(demandeId, request.getMotifRejet(), validatedBy);
         return ResponseEntity.ok(
                 getResponse(httpRequest, Map.of("message", "Demande rejetee par DG"),
@@ -476,6 +510,7 @@ public class WorkflowResource {
         String confirmedBy = user.getFirstName() + " " + user.getLastName();
         String instructions = request != null ? request.getInstructions() : null;
         java.util.List<String> sectionsARevoir = request != null ? request.getSectionsARevoir() : null;
+        avisActeurs.exiger(user, io.digiservices.ecreditservice.service.AvisActeursService.Niveau.DE, demandeId);
         workflowService.confirmerRejetDG(demandeId, instructions, sectionsARevoir, confirmedBy);
         return ResponseEntity.ok(
                 getResponse(httpRequest, Map.of("message", "Rejet DG confirme"),
