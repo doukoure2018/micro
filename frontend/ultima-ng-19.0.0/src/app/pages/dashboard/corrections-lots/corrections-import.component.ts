@@ -69,6 +69,11 @@ import { LIBELLES_FICHE, LIBELLES_LOT, dateFr, severiteFiche, severiteLot, telec
                     <button pButton type="button" icon="pi pi-download" label="Télécharger le modèle" class="p-button-outlined p-button-success p-button-sm" (click)="telechargerModele()"></button>
                 </div>
                 <p class="mt-0 mb-2 text-sm text-gray-700">Un classeur <b>.xlsx</b> (ou .xls), lu sur sa <b>première feuille</b>, avec une ligne d'en-têtes puis une ligne par membre à corriger.</p>
+                <p class="mt-0 mb-2 text-sm p-2 rounded bg-green-50 border border-green-200 text-green-900">
+                    <b>Le plus simple : déposez l'export de la BI tel quel</b> (« Clients particuliers en anomalie »). La colonne <b>CODE CLIENT</b> donne le membre, et chaque
+                    <b>cellule vide</b> (date de naissance, téléphone 1, pièce, numéro de pièce, date d'expiration, profession, secteur d'activité) est lue comme l'anomalie à corriger.
+                </p>
+                <p class="mt-0 mb-2 text-sm text-gray-700">À défaut, une simple liste à trois colonnes est acceptée :</p>
                 <div class="overflow-x-auto">
                     <table class="text-sm border-collapse bg-white">
                         <thead>
@@ -93,7 +98,8 @@ import { LIBELLES_FICHE, LIBELLES_LOT, dateFr, severiteFiche, severiteLot, telec
                     <li><b>Numéro de membre</b> — obligatoire. Les 11 chiffres du numéro SAF ; ses 3 premiers chiffres sont le point de service, qui doit appartenir à votre agence.</li>
                     <li><b>Nom</b> — facultatif. Le nom lu dans SAF le remplace quand le membre y est retrouvé.</li>
                     <li><b>Observation</b> — facultatif. Ce qui est à corriger ; l'agent le voit dans sa liste.</li>
-                    <li>Un membre <b>déjà corrigé et validé dans SAF</b> est refusé : il n'a pas à revenir dans un lot.</li>
+                    <li>Un membre <b>déjà corrigé et validé dans SAF</b> est refusé, sauf si l'export de la BI le montre encore avec un champ vide : il entre alors dans le lot comme une <b>reprise</b>.</li>
+                    <li>Une correction n'est acceptée que si elle renseigne le champ signalé. L'activité <b>199 « A NE PAS UTILISER »</b> est refusée : la BI la lit comme un secteur non renseigné.</li>
                     <li>Un numéro répété n'est compté qu'une fois. Les autres colonnes du fichier sont ignorées.</li>
                     <li>{{ plafond() }} fiches au plus par lot.</li>
                 </ul>
@@ -177,7 +183,7 @@ import { LIBELLES_FICHE, LIBELLES_LOT, dateFr, severiteFiche, severiteLot, telec
                         <td class="font-mono">{{ f.codCliente }}</td>
                         <td>{{ f.nomMembre }} @if (!f.safVerifie) {<i class="pi pi-question-circle text-orange-500 ml-1" pTooltip="Accepté sous réserve : SAF n'a pas pu confirmer ce numéro à l'import"></i>}</td>
                         <td>{{ f.pointVente }}</td>
-                        <td>{{ f.observation }}</td>
+                        <td>{{ f.observation }} @if (f.reprise) {<span class="ml-1 px-2 py-0.5 rounded bg-orange-100 text-orange-800 text-xs font-semibold whitespace-nowrap" [title]="'Déjà corrigé et validé le ' + date(f.corrigeAvantLe) + ' : le fichier le montre encore en anomalie'">Reprise</span>}</td>
                         <td>
                             <p-tag [value]="libelleFiche(f.etat)" [severity]="severiteFiche(f.etat)"></p-tag>
                             @if (f.etat === 'ECARTEE') {<div class="text-xs text-gray-600 mt-1">{{ f.motifEcartLibelle }}{{ f.commentaireEcart ? ' — ' + f.commentaireEcart : '' }}</div>}
@@ -222,7 +228,17 @@ import { LIBELLES_FICHE, LIBELLES_LOT, dateFr, severiteFiche, severiteLot, telec
                     <div><b>{{ r.nbDoublons }}</b> doublon(s) ignoré(s)</div>
                     <div><b>{{ sousReserve() }}</b> acceptée(s) sous réserve (SAF n'a pas répondu)</div>
                     <div><b>{{ dejaEnCours() }}</b> déjà en cours de correction dans digi</div>
+                    <div [class.text-orange-700]="reprises().length > 0"><b>{{ reprises().length }}</b> reprise(s) : déjà corrigé(s), encore en anomalie</div>
                 </div>
+                @if (reprises().length) {
+                <p class="mb-1 font-semibold">Reprises — membres déjà corrigés que le fichier montre encore en anomalie :</p>
+                <p-table [value]="reprises()" styleClass="p-datatable-sm mb-3" [paginator]="reprises().length > 10" [rows]="10">
+                    <ng-template pTemplate="header"><tr><th>Membre</th><th>Nom</th><th>Point de service</th><th>Corrigé le</th><th>Anomalie restante</th></tr></ng-template>
+                    <ng-template pTemplate="body" let-a>
+                        <tr><td class="font-mono">{{ a.codCliente }}</td><td>{{ a.nom }}</td><td>{{ a.pointVente }}</td><td>{{ date(a.corrigeLe) }}</td><td>{{ a.observation }}</td></tr>
+                    </ng-template>
+                </p-table>
+                }
                 @if (repartition().length) {
                 <p class="mb-1 font-semibold">Répartition par point de service :</p>
                 <div class="flex flex-wrap gap-2 mb-3">
@@ -325,6 +341,7 @@ export class CorrectionsImportComponent implements OnInit {
     rapport = signal<any | null>(null);
     sousReserve = signal(0);
     dejaEnCours = signal(0);
+    reprises = signal<any[]>([]);
     repartition = signal<{ code: string; libelle: string; nb: number }[]>([]);
 
     ecartVisible = false;
@@ -433,6 +450,7 @@ export class CorrectionsImportComponent implements OnInit {
                     const acceptees: any[] = rapport?.acceptees || [];
                     this.sousReserve.set(acceptees.filter((a) => !a.safVerifie).length);
                     this.dejaEnCours.set(acceptees.filter((a) => a.correctionEnCours).length);
+                    this.reprises.set(acceptees.filter((a) => a.reprise));
                     const parPs = new Map<string, { code: string; libelle: string; nb: number }>();
                     for (const a of acceptees) {
                         const p = parPs.get(a.codePs) || { code: a.codePs, libelle: a.pointVente || a.codePs, nb: 0 };

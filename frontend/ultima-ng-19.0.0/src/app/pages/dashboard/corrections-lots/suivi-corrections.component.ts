@@ -209,7 +209,7 @@ interface Etape {
                 <ng-template pTemplate="header"><tr><th>N° membre</th><th>Membre</th><th>À corriger</th><th>Importée le</th><th>Depuis</th><th>État</th><th>Saisie par</th></tr></ng-template>
                 <ng-template pTemplate="body" let-f>
                     <tr>
-                        <td class="font-mono">{{ f.codCliente }}</td><td>{{ f.nomMembre }}</td><td>{{ f.observation }}</td><td>{{ date(f.dateImport) }}</td><td>J+{{ f.jours }}</td>
+                        <td class="font-mono">{{ f.codCliente }}</td><td>{{ f.nomMembre }}</td><td>{{ f.observation }} @if (f.reprise) {<span class="ml-1 px-2 py-0.5 rounded bg-orange-100 text-orange-800 text-xs font-semibold whitespace-nowrap" [title]="'Déjà corrigé et validé le ' + date(f.corrigeAvantLe) + ' : le fichier le montre encore en anomalie'">Reprise</span>}</td><td>{{ date(f.dateImport) }}</td><td>J+{{ f.jours }}</td>
                         <td><p-tag [value]="libelleFiche(f.etat)" [severity]="severiteFiche(f.etat)"></p-tag>@if (f.etat === 'ECARTEE') {<div class="text-xs text-gray-600 mt-1">{{ f.motifEcartLibelle }}</div>}</td>
                         <td>{{ f.saisiPar }}</td>
                     </tr>

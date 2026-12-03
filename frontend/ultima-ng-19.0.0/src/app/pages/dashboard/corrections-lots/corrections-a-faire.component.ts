@@ -63,7 +63,7 @@ import { LIBELLES_FICHE, dateFr, severiteFiche } from './outils-lots';
                     <tr>
                         <td class="font-mono">{{ f.codCliente }}</td>
                         <td>{{ f.nomMembre }}</td>
-                        <td>{{ f.observation }}</td>
+                        <td>{{ f.observation }} @if (f.reprise) {<span class="ml-1 px-2 py-0.5 rounded bg-orange-100 text-orange-800 text-xs font-semibold whitespace-nowrap" [title]="'Déjà corrigé et validé le ' + date(f.corrigeAvantLe) + ' : le fichier le montre encore en anomalie'">Reprise</span>}</td>
                         <td>{{ date(f.dateImport) }}</td>
                         <td><span class="font-semibold" [class.text-red-600]="f.jours >= 30" [class.text-orange-600]="f.jours >= 15 && f.jours < 30">J+{{ f.jours }}</span></td>
                         <td>
