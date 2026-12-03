@@ -367,6 +367,14 @@ public class CorrectionResource {
                         .body(getResponse(request, Map.of("error", refusActivite), refusActivite, BAD_REQUEST));
             }
 
+            // V231 : une correction qui ne leve pas l'anomalie signalee par la BI n'a pas a partir vers SAF.
+            String refusAnomalie = refusAnomalieRestante(updateFicheSignaletiqueDTO);
+            if (refusAnomalie != null) {
+                log.warn("Correction PP {} refusée avant SAF : {}", updateFicheSignaletiqueDTO.getCodCliente(), refusAnomalie);
+                return ResponseEntity.badRequest()
+                        .body(getResponse(request, Map.of("error", refusAnomalie), refusAnomalie, BAD_REQUEST));
+            }
+
             String refusSecteur = controlerSecteurContreSaf(updateFicheSignaletiqueDTO, avertissements);
             if (refusSecteur != null) {
                 log.warn("Correction PP {} refusée avant SAF : {}", updateFicheSignaletiqueDTO.getCodCliente(), refusSecteur);
@@ -606,6 +614,51 @@ public class CorrectionResource {
                 + "SAF. Choisissez une valeur valide : " + liste + ".";
     }
 
+    /**
+     * V231 — ce qu'une validation laisserait en anomalie dans la BI, ou {@code null}.
+     *
+     * <p>Trois cas, tous constatés le 03/12/2026 sur l'export BI de KALOUM : l'activité 199
+     * (lue comme un secteur vide), un champ signalé vide par l'import et resté vide, et la pièce
+     * d'identité dont on change le type. Ce dernier cas tient à la procédure SAF : elle écrit la
+     * pièce par (membre, type), donc un autre type AJOUTE une pièce et laisse en place l'ancienne,
+     * sans date d'expiration — l'anomalie reste (membres 95400208981 et 95400209114).</p>
+     */
+    private String refusAnomalieRestante(UpdateFicheSignaletiqueDTO dto) {
+        String refus = correctionLots.refusDeCorrection(dto.getCodCliente(), dto.getCodActividad(),
+                dto.getFechNacimiento(), dto.getTelPrincipal(), dto.getTypePiece(), dto.getNumId(),
+                dto.getFecVencim(), dto.getCodProfesion());
+        if (refus != null) {
+            return refus + " Rejetez la fiche pour que l'agent la complète.";
+        }
+        String anomalies = correctionLots.anomaliesDuMembre(dto.getCodCliente());
+        if (anomalies == null || !java.util.Arrays.asList(anomalies.split(",")).contains("EXPIRATION")) {
+            return null;
+        }
+        Map<String, Object> ficheSaf = lireFicheSaf(dto.getCodCliente());
+        if (ficheSaf == null) {
+            return null;
+        }
+        Object typeSaf = ficheSaf.get("codTipoId");
+        if (!estVide(typeSaf) && estVide(ficheSaf.get("fecVencim")) && !estVide(dto.getTypePiece())
+                && !String.valueOf(typeSaf).trim().equals(dto.getTypePiece().trim())) {
+            return "SAF porte pour ce membre une pièce de type " + String.valueOf(typeSaf).trim() + " sans date "
+                    + "d'expiration. Changer le type de pièce ajouterait une deuxième pièce et laisserait l'ancienne "
+                    + "en anomalie. Rejetez la fiche : l'agent doit garder le type " + String.valueOf(typeSaf).trim()
+                    + " et renseigner sa date d'expiration.";
+        }
+        return null;
+    }
+
+    /** V231 — à la saisie : même règle qu'à la validation, pour que l'agent le sache tout de suite. */
+    private void exigerAnomaliesLevees(PersonnePhysique pp) {
+        String refus = correctionLots.refusDeCorrection(pp.getCodCliente(), pp.getCodActividad(),
+                pp.getFechNacimiento(), pp.getTelPrincipal(), pp.getTypePiece(), pp.getNumId(),
+                pp.getFecVencim(), pp.getCodProfesion());
+        if (refus != null) {
+            throw new IllegalArgumentException(refus);
+        }
+    }
+
     /** Code de remplacement, arrêté par la DSIG le 2026-10-20, d'une activité absente du référentiel SAF. */
     private static final String ACTIVITE_DE_REMPLACEMENT = "199";
 
@@ -819,6 +872,7 @@ public class CorrectionResource {
 
         try {
             exigerCodesReference(personnePhysique);
+            exigerAnomaliesLevees(personnePhysique);
             PersonnePhysique newPersonnePhysique = correctionService.addPersonnePhysique(personnePhysique);
 
             return created(getUri())
@@ -913,6 +967,7 @@ public class CorrectionResource {
 
         try {
             exigerCodesReference(personnePhysique);
+            exigerAnomaliesLevees(personnePhysique);
             PersonnePhysique updated = correctionService.updatePersonnePhysique(personnePhysique);
 
             return ResponseEntity.ok(
