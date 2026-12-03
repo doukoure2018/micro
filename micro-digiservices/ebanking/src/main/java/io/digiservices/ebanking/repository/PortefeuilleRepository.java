@@ -1149,6 +1149,136 @@ public class PortefeuilleRepository {
         }
     }
 
+    // ==================== Membres en anomalie (alerte du 03/12/2026) ====================
+
+    /**
+     * Les personnes physiques creees depuis une date, avec les champs que les controles de la BI
+     * regardent et l'usager du compte le plus ancien. Aucun verdict ici : la requete rend TOUS les
+     * membres de la periode, et ecreditservice dit lesquels sont en anomalie. C'est ce qui permet
+     * de constater une correction (le membre est toujours lu, il n'a plus de defaut).
+     *
+     * <p>Le type de piece 108 « NUMERO TELEPHONE » est ecarte : ce n'est pas une piece d'identite
+     * et la BI ne le compte pas (verifie sur les 31 membres a deux pieces de KALOUM).</p>
+     *
+     * <p>La borne haute ecarte les dates d'adhesion aberrantes (2099, 9999...) presentes dans SAF.
+     * Essayee sur la copie du 02/12/2026 : 25 390 lignes pour toute l'annee 2026 en 29 s, sans
+     * doublon ; la date de naissance passe par un MAX car CL_DATOS_ASOCIADO porte 123 doublons.</p>
+     */
+    static final String SQL_MEMBRES_ANOMALIE = """
+            SELECT c.COD_CLIENTE, c.NOM_CLIENTE, c.COD_AGENCIA, ag.DES_AGENCIA,
+                   c.FEC_INGRESO AS DATE_ADHESION, c.TEL_PRINCIPAL,
+                   p.COD_PROFESION, p.COD_ACTIVIDAD,
+                   na.FECH_NACIMIENTO AS DATE_NAISSANCE,
+                   ISNULL(pi.NB_PIECES, 0) AS NB_PIECES,
+                   ISNULL(pi.NB_SANS_DATE, 0) AS NB_SANS_DATE,
+                   ISNULL(pi.NB_SANS_NUMERO, 0) AS NB_SANS_NUMERO,
+                   cpt.NUM_CUENTA, cpt.COD_USUARIO AS CREE_PAR, cpt.FEC_APERTURA AS DATE_OUVERTURE_COMPTE,
+                   (SELECT MAX(u.NOM_USUARIO) FROM SG.SG_USUARIOS u
+                     WHERE u.COD_EMPRESA = c.COD_EMPRESA AND u.COD_USUARIO = cpt.COD_USUARIO) AS NOM_CREE_PAR,
+                   (SELECT COUNT(*) FROM CC.CC_CUENTA_EFECTIVO z
+                     WHERE z.COD_EMPRESA = c.COD_EMPRESA AND z.COD_CLIENTE = c.COD_CLIENTE) AS NB_COMPTES,
+                   pc.COD_USUARIO_CREA AS PIECE_CREEE_PAR,
+                   (SELECT MAX(u.NOM_USUARIO) FROM SG.SG_USUARIOS u
+                     WHERE u.COD_EMPRESA = c.COD_EMPRESA AND u.COD_USUARIO = pc.COD_USUARIO_CREA) AS NOM_PIECE_CREEE_PAR
+            FROM CL.CL_CLIENTES c
+            LEFT JOIN CL.CL_PERSONAS_FISICAS p
+                ON p.COD_EMPRESA = c.COD_EMPRESA AND p.COD_CLIENTE = c.COD_CLIENTE
+            LEFT JOIN CF.CF_AGENCIAS ag
+                ON ag.COD_EMPRESA = c.COD_EMPRESA AND ag.COD_AGENCIA = c.COD_AGENCIA
+            OUTER APPLY (SELECT MAX(d.FECH_NACIMIENTO) AS FECH_NACIMIENTO
+                           FROM CL.CL_DATOS_ASOCIADO d
+                          WHERE d.COD_EMPRESA = c.COD_EMPRESA AND d.COD_CLIENTE = c.COD_CLIENTE) na
+            OUTER APPLY (SELECT COUNT(*) AS NB_PIECES,
+                                SUM(CASE WHEN i.FEC_VENCIM IS NULL THEN 1 ELSE 0 END) AS NB_SANS_DATE,
+                                SUM(CASE WHEN LTRIM(RTRIM(ISNULL(i.NUM_ID, ''))) = '' THEN 1 ELSE 0 END) AS NB_SANS_NUMERO
+                           FROM CL.CL_ID_CLIENTES i
+                          WHERE i.COD_EMPRESA = c.COD_EMPRESA AND i.COD_CLIENTE = c.COD_CLIENTE
+                            AND i.COD_TIPO_ID <> '108') pi
+            OUTER APPLY (SELECT TOP 1 e.NUM_CUENTA, e.COD_USUARIO, e.FEC_APERTURA
+                           FROM CC.CC_CUENTA_EFECTIVO e
+                          WHERE e.COD_EMPRESA = c.COD_EMPRESA AND e.COD_CLIENTE = c.COD_CLIENTE
+                          ORDER BY e.FEC_APERTURA, e.NUM_CUENTA) cpt
+            OUTER APPLY (SELECT TOP 1 i.COD_USUARIO_CREA
+                           FROM CL.CL_ID_CLIENTES i
+                          WHERE i.COD_EMPRESA = c.COD_EMPRESA AND i.COD_CLIENTE = c.COD_CLIENTE
+                            AND i.COD_USUARIO_CREA IS NOT NULL
+                          ORDER BY i.FEC_CREACION) pc
+            WHERE c.IND_PERSONA = 'F'
+              AND c.FEC_INGRESO >= :depuis
+              AND c.FEC_INGRESO < DATEADD(DAY, 1, GETDATE())
+            ORDER BY c.COD_AGENCIA, c.COD_CLIENTE
+            """;
+
+    /** L'instant ou la sauvegarde restauree a ete prise sur la production, et non l'heure de la restauration. */
+    static final String SQL_DATE_COPIE = """
+            SELECT TOP 1 b.backup_start_date
+              FROM msdb.dbo.restorehistory r
+              JOIN msdb.dbo.backupset b ON b.backup_set_id = r.backup_set_id
+             WHERE r.destination_database_name = DB_NAME()
+             ORDER BY r.restore_date DESC
+            """;
+
+    /** Repli quand msdb n'est pas lisible : la creation de la base, c'est-a-dire sa restauration. */
+    static final String SQL_DATE_RESTAURATION = "SELECT create_date FROM sys.databases WHERE name = DB_NAME()";
+
+    private <T> T surLaSauvegarde(java.util.function.Supplier<T> lecture) {
+        io.digiservices.ebanking.config.SafRoutage.Cible avant =
+                io.digiservices.ebanking.config.SafRoutage.courante();
+        io.digiservices.ebanking.config.SafRoutage.forcer(
+                io.digiservices.ebanking.config.SafRoutage.Cible.SAUVEGARDE);
+        try {
+            return lecture.get();
+        } finally {
+            if (avant == null) {
+                io.digiservices.ebanking.config.SafRoutage.effacer();
+            } else {
+                io.digiservices.ebanking.config.SafRoutage.forcer(avant);
+            }
+        }
+    }
+
+    /**
+     * Date des donnees de la copie de sauvegarde. {@code null} si ni l'historique de restauration
+     * ni la date de creation de la base ne se laissent lire : l'appelant ne peut alors pas juger
+     * de la fraicheur, et le dit.
+     */
+    public java.time.LocalDateTime dateCopieSauvegarde() {
+        return surLaSauvegarde(() -> {
+            for (String sql : new String[]{SQL_DATE_COPIE, SQL_DATE_RESTAURATION}) {
+                try {
+                    List<java.sql.Timestamp> l = primary.getJdbcTemplate().query(sql, (rs, n) -> rs.getTimestamp(1));
+                    if (!l.isEmpty() && l.get(0) != null) {
+                        return l.get(0).toLocalDateTime();
+                    }
+                } catch (Exception e) {
+                    log.warn("[MEMBRES EN ANOMALIE] Date de la copie illisible ({}) : {}",
+                            sql == SQL_DATE_COPIE ? "msdb" : "sys.databases", e.getMessage());
+                }
+            }
+            return null;
+        });
+    }
+
+    /** Le releve et la date de la copie, lus sur la meme base l'un apres l'autre. */
+    public io.digiservices.clients.portefeuille.MembresAnomalieReleveDto findMembresAnomalie(LocalDate depuis) {
+        java.time.LocalDateTime copie = dateCopieSauvegarde();
+        List<io.digiservices.clients.portefeuille.MembreAnomalieDto> membres = surLaSauvegarde(() ->
+                execute("portefeuille.membresAnomalie", () -> primary.query(SQL_MEMBRES_ANOMALIE,
+                        new MapSqlParameterSource("depuis", java.sql.Date.valueOf(depuis)),
+                        (rs, n) -> new io.digiservices.clients.portefeuille.MembreAnomalieDto(
+                                str(rs, "COD_CLIENTE"), str(rs, "NOM_CLIENTE"),
+                                str(rs, "COD_AGENCIA"), str(rs, "DES_AGENCIA"),
+                                dt(rs, "DATE_ADHESION"), str(rs, "TEL_PRINCIPAL"),
+                                str(rs, "COD_PROFESION"), str(rs, "COD_ACTIVIDAD"),
+                                dt(rs, "DATE_NAISSANCE"),
+                                rs.getInt("NB_PIECES"), rs.getInt("NB_SANS_DATE"), rs.getInt("NB_SANS_NUMERO"),
+                                str(rs, "NUM_CUENTA"), str(rs, "CREE_PAR"), str(rs, "NOM_CREE_PAR"),
+                                dt(rs, "DATE_OUVERTURE_COMPTE"), rs.getInt("NB_COMPTES"),
+                                str(rs, "PIECE_CREEE_PAR"), str(rs, "NOM_PIECE_CREEE_PAR")))));
+        return new io.digiservices.clients.portefeuille.MembresAnomalieReleveDto(
+                copie == null ? null : copie.toString(), membres);
+    }
+
     /**
      * La liste des types autorises, mise en forme pour un {@code IN} SQL. Le format est verifie
      * avant d'etre inline : trois chiffres par type, separes par des virgules. Un type se lit
