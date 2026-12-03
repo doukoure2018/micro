@@ -91,11 +91,71 @@ class CorrectionLotTest {
     }
 
     @Test
-    @DisplayName("un membre deja corrige et valide dans SAF est refuse, et le refus dit depuis quand")
+    @DisplayName("un membre deja corrige est refuse si le fichier ne montre plus rien, et le refus dit depuis quand")
     void dejaCorrige() {
-        assertEquals("Membre déjà corrigé et validé dans SAF le 26/08/2026",
-                CorrectionLotService.refusDejaCorrige(LocalDate.of(2026, 8, 26)));
-        assertEquals("Membre déjà corrigé et validé dans SAF", CorrectionLotService.refusDejaCorrige(null));
+        assertEquals("Membre déjà corrigé et validé dans SAF le 26/08/2026 ; le fichier ne montre plus aucun champ vide",
+                CorrectionLotService.refusDejaCorrige(LocalDate.of(2026, 8, 26), true));
+        assertTrue(CorrectionLotService.refusDejaCorrige(null, false)
+                .startsWith("Membre déjà corrigé et validé dans SAF ; pour le reprendre, importez l'export complet de la BI"));
+    }
+
+    @Test
+    @DisplayName("l'export de la BI : CODE CLIENT est la colonne des membres, et une cellule vide est une anomalie")
+    void formatBi() throws Exception {
+        Object[] entete = {"NBRE CLIENTS", "POINTS DE SERVICE", "DATE ADHESION", "CODE CLIENT", "NOM CLIENT",
+                "DATE NAISSANCE", "TEL 1", "TEL 2", "TEL 3", "PIECE IDENTITE", "NUMERO PIECE IDENTITE",
+                "DATE EXPIRATION PI", "PROFESSION", "SECTEUR ACTIVITE", "SOUS SECTEUR ACTIVITE"};
+        byte[] fichier = classeur(entete,
+                new Object[]{1, "KALOUM", "19/01/2026", "95100282152", "ABOUBACAR KEITA", "06/01/1956", "621995393",
+                        "", "", "N° CARTE D'ELECTEUR", "15601CK", "31/12/2027", "MILLITAIRE", "", ""},
+                new Object[]{1, "MADINA", "25/03/2026", "95500208699", "DIALLO", "05/05/1998", "611114670",
+                        "", "", "N° CARTE D'ELECTEUR", "378001", "", "COMERCANT", "COMMERCE DE GROS", "AGRUME"},
+                new Object[]{1, "MATOTO", "03/09/2026", "95200360578", "KEIRA", "", "623169221",
+                        "", "", "N° PASSEPORT", "220101", "11/08/2031", "COMERCANT", "COMMERCE DE GROS", "AGRUME"},
+                new Object[]{1, "MATOTO", "03/09/2026", "95200360579", "SANS ANOMALIE", "01/01/1990", "623169221",
+                        "", "", "N° PASSEPORT", "220102", "11/08/2031", "COMERCANT", "COMMERCE DE GROS", "AGRUME"},
+                new Object[]{"Filtres appliqués : AGENCE est KALOUM"});
+        List<CorrectionLotFichier.Ligne> lues = CorrectionLotFichier.lire(new ByteArrayInputStream(fichier));
+        assertEquals(4, lues.size(), "la ligne des filtres de la BI n'est pas un membre");
+        assertEquals("95100282152", lues.get(0).membre());
+        assertEquals("ABOUBACAR KEITA", lues.get(0).nom());
+        assertEquals(List.of("SECTEUR"), lues.get(0).anomalies(), "secteur et sous-secteur vides = une seule anomalie");
+        assertEquals(List.of("EXPIRATION"), lues.get(1).anomalies());
+        assertEquals(List.of("NAISSANCE"), lues.get(2).anomalies());
+        assertEquals(List.of(), lues.get(3).anomalies(), "TEL 2 et TEL 3 vides ne sont pas des anomalies");
+        assertEquals("À corriger : date d'expiration de la pièce d'identité",
+                CorrectionLotService.observation(null, lues.get(1).anomalies()));
+        assertEquals("vu au guichet", CorrectionLotService.observation("vu au guichet", lues.get(1).anomalies()));
+    }
+
+    @Test
+    @DisplayName("une simple liste de numeros ne dit rien des anomalies")
+    void listeSimple() throws Exception {
+        List<CorrectionLotFichier.Ligne> lues = CorrectionLotFichier.lire(new ByteArrayInputStream(
+                classeur(new Object[]{"Numéro de membre"}, new Object[]{"95100282152"})));
+        assertNull(lues.get(0).anomalies());
+        assertNull(CorrectionLotService.observation(null, null));
+    }
+
+    @Test
+    @DisplayName("l'activite 199 est refusee : la BI la lit comme un secteur non renseigne")
+    void activiteInterdite() {
+        assertTrue(CorrectionLotService.refusActivite("199").contains("A NE PAS UTILISER"));
+        assertTrue(CorrectionLotService.refusActivite(" 199 ").contains("199"));
+        assertNull(CorrectionLotService.refusActivite("102"));
+        assertNull(CorrectionLotService.refusActivite(null));
+    }
+
+    @Test
+    @DisplayName("un champ signale vide par l'import et reste vide bloque la correction, et seulement celui-la")
+    void anomaliesRestantes() {
+        String refus = CorrectionLotService.refusAnomaliesRestantes("EXPIRATION,NAISSANCE", true, true, true, true, false, true);
+        assertTrue(refus.endsWith("Il reste à renseigner : date d'expiration de la pièce d'identité."), refus);
+        assertNull(CorrectionLotService.refusAnomaliesRestantes("EXPIRATION,NAISSANCE", true, true, true, true, true, true));
+        assertNull(CorrectionLotService.refusAnomaliesRestantes("SECTEUR", false, false, false, false, false, false),
+                "le secteur est tenu par la regle de l'activite 199");
+        assertNull(CorrectionLotService.refusAnomaliesRestantes(null, false, false, false, false, false, false),
+                "hors lot, ou fichier sans colonnes : rien n'est exige");
     }
 
     @Test

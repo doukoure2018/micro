@@ -110,8 +110,9 @@ public class CorrectionLotRepository {
     }
 
     /**
-     * Les numeros deja corriges et valides dans SAF, avec la date de la validation : ils sont
-     * refuses a l'import (DSIG, 02/12/2026) — un membre corrige n'a pas a revenir dans un lot.
+     * Les numeros deja corriges et valides dans SAF, avec la date de la validation. Ils sont
+     * refuses a l'import (DSIG, 02/12/2026), sauf si le fichier les montre encore en anomalie :
+     * ils entrent alors dans le lot comme des reprises (V231).
      */
     public Map<String, java.time.LocalDate> dejaValidees(Collection<String> codes) {
         Map<String, java.time.LocalDate> resultat = new LinkedHashMap<>();
@@ -220,12 +221,17 @@ public class CorrectionLotRepository {
                 .query(Long.class).single();
     }
 
-    public void ajouterFiche(Long lotId, String codCliente, String codePs, String nom, String observation, boolean safVerifie) {
+    public void ajouterFiche(Long lotId, String codCliente, String codePs, String nom, String observation, boolean safVerifie,
+                             String anomalies, boolean reprise, java.time.LocalDate corrigeLe) {
         jdbcClient.sql("""
-                INSERT INTO correction_lot_fiche (lot_id, cod_cliente, code_ps, nom_membre, observation, saf_verifie)
-                VALUES (:l, :c, :ps, :nom, :obs, :saf) ON CONFLICT (lot_id, cod_cliente) DO NOTHING
+                INSERT INTO correction_lot_fiche (lot_id, cod_cliente, code_ps, nom_membre, observation, saf_verifie,
+                                                  anomalies, reprise, corrige_avant_le)
+                VALUES (:l, :c, :ps, :nom, :obs, :saf, CAST(:ano AS VARCHAR), :rep, CAST(:le AS DATE))
+                ON CONFLICT (lot_id, cod_cliente) DO NOTHING
                 """).param("l", lotId).param("c", codCliente).param("ps", codePs).param("nom", tronquer(nom, 150))
-                .param("obs", tronquer(observation, 500)).param("saf", safVerifie).update();
+                .param("obs", tronquer(observation, 500)).param("saf", safVerifie)
+                .param("ano", tronquer(anomalies, 200)).param("rep", reprise)
+                .param("le", corrigeLe == null ? null : java.sql.Date.valueOf(corrigeLe)).update();
     }
 
     /**
@@ -262,6 +268,7 @@ public class CorrectionLotRepository {
                        COALESCE(NULLIF(TRIM(COALESCE(pp.nom_client, '') || ' ' || COALESCE(pp.prenom_client, '')), ''),
                                 pp.nom_cliente, f.nom_membre) AS "nomMembre",
                        f.observation, f.saf_verifie AS "safVerifie", f.date_fin AS "dateFin",
+                       f.anomalies, f.reprise, f.corrige_avant_le AS "corrigeAvantLe",
                        f.motif_ecart AS "motifEcart", me.libelle AS "motifEcartLibelle",
                        f.commentaire_ecart AS "commentaireEcart",
                        l.date_import AS "dateImport", (CURRENT_DATE - l.date_import::date) AS "jours",
@@ -304,7 +311,7 @@ public class CorrectionLotRepository {
     /** La fiche d'un lot ouvert qui porte ce membre, avec l'auteur de sa correction : pour la regle des deux personnes. */
     public Map<String, Object> ficheOuverteDuMembre(String codCliente) {
         return premier(jdbcClient.sql("""
-                SELECT f.id, pp.id_user AS "saisiParUserId"
+                SELECT f.id, pp.id_user AS "saisiParUserId", f.anomalies, f.reprise
                   FROM correction_lot_fiche f
                   JOIN correction_lot l ON l.id = f.lot_id AND l.statut = 'EN_COURS'
                   LEFT JOIN personne_physique pp ON pp.cod_cliente = f.cod_cliente

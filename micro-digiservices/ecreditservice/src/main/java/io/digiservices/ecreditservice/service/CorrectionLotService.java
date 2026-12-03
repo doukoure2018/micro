@@ -63,7 +63,8 @@ public class CorrectionLotService {
     // ==================== Ce que rend l'analyse d'un fichier ====================
 
     public record Acceptee(String codCliente, String codePs, String pointVente, String nom, String observation,
-                           boolean safVerifie, boolean correctionEnCours) {
+                           boolean safVerifie, boolean correctionEnCours, List<String> anomalies, boolean reprise,
+                           LocalDate corrigeLe) {
     }
 
     public record Refusee(int ligne, String valeur, String motif) {
@@ -171,8 +172,11 @@ public class CorrectionLotService {
         for (Map.Entry<String, CorrectionLotFichier.Ligne> e : retenues.entrySet()) {
             String numero = e.getKey();
             CorrectionLotFichier.Ligne l = e.getValue();
-            if (dejaValidees.containsKey(numero)) {
-                refusees.add(new Refusee(l.numero(), l.membre(), refusDejaCorrige(dejaValidees.get(numero))));
+            // V231 : deja corrige mais encore en anomalie dans le fichier = une reprise, pas un refus.
+            boolean reprise = dejaValidees.containsKey(numero);
+            if (reprise && (l.anomalies() == null || l.anomalies().isEmpty())) {
+                refusees.add(new Refusee(l.numero(), l.membre(),
+                        refusDejaCorrige(dejaValidees.get(numero), l.anomalies() != null)));
                 continue;
             }
             VerificationMembreDto v = saf.get(numero);
@@ -184,7 +188,8 @@ public class CorrectionLotService {
             String codePs = numero.substring(0, 3);
             acceptees.add(new Acceptee(numero, codePs, ps.get(codePs),
                     verifie && v.getNomClient() != null && !v.getNomClient().isBlank() ? v.getNomClient().trim() : l.nom(),
-                    l.observation(), verifie, enCours.contains(numero)));
+                    observation(l.observation(), l.anomalies()), verifie, enCours.contains(numero),
+                    l.anomalies() == null ? List.of() : l.anomalies(), reprise, reprise ? dejaValidees.get(numero) : null));
         }
         refusees.sort((a, b) -> Integer.compare(a.ligne(), b.ligne()));
 
@@ -202,10 +207,85 @@ public class CorrectionLotService {
         return new Rapport(nomFichier, lues.size(), doublons, acceptees, refusees, plafond, blocage);
     }
 
-    /** Un membre deja corrige et valide dans SAF ne revient pas dans un lot ; le refus dit depuis quand. */
-    static String refusDejaCorrige(LocalDate validation) {
+    /**
+     * Un membre deja corrige et valide dans SAF ne revient dans un lot que si le fichier le montre
+     * encore en anomalie (V231). Sinon il est refuse, et le refus dit depuis quand il est corrige :
+     * soit le fichier ne montre plus rien a corriger, soit il ne permet pas de le savoir.
+     */
+    static String refusDejaCorrige(LocalDate validation, boolean fichierLisible) {
         return "Membre déjà corrigé et validé dans SAF" + (validation == null ? ""
-                : " le " + validation.format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy")));
+                : " le " + validation.format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy")))
+                + (fichierLisible ? " ; le fichier ne montre plus aucun champ vide"
+                : " ; pour le reprendre, importez l'export complet de la BI, qui montre le champ resté vide");
+    }
+
+    /** Ce que l'agent lira : l'observation du fichier, ou a defaut les champs que le fichier montre vides. */
+    static String observation(String duFichier, List<String> anomalies) {
+        if (duFichier != null && !duFichier.isBlank()) {
+            return duFichier;
+        }
+        String champs = CorrectionLotFichier.libelles(anomalies);
+        return champs == null ? null : "À corriger : " + champs;
+    }
+
+    // ==================== Les garde-fous de la correction (V231) ====================
+
+    /** « A NE PAS UTILISER » dans SAF : la BI lit cette activite comme un secteur non renseigne. */
+    public static final String ACTIVITE_INTERDITE = "199";
+
+    /**
+     * L'activite 199 laisse le membre en anomalie « secteur d'activite » : sur l'export BI de
+     * KALOUM du 03/12/2026, les 87 secteurs vides sont les 87 membres portant 199 dans SAF.
+     * Elle est donc refusee a la saisie comme a la validation.
+     */
+    public static String refusActivite(String codActividad) {
+        if (codActividad != null && ACTIVITE_INTERDITE.equals(codActividad.trim())) {
+            return "L'activité économique 199 « A NE PAS UTILISER » laisse le membre en anomalie « secteur d'activité » : "
+                    + "choisissez l'activité réelle du membre.";
+        }
+        return null;
+    }
+
+    /** Les champs que l'import a signales vides et que la correction laisse encore vides ; nul si tout est leve. */
+    static String refusAnomaliesRestantes(String anomalies, boolean naissance, boolean telephone, boolean typePiece,
+                                          boolean numeroPiece, boolean expiration, boolean profession) {
+        if (anomalies == null || anomalies.isBlank()) {
+            return null;
+        }
+        Set<String> codes = Set.of(anomalies.split(","));
+        List<String> restants = new ArrayList<>();
+        if (codes.contains("NAISSANCE") && !naissance) restants.add("NAISSANCE");
+        if (codes.contains("TELEPHONE") && !telephone) restants.add("TELEPHONE");
+        if (codes.contains("PIECE") && !typePiece) restants.add("PIECE");
+        if (codes.contains("NUMERO_PIECE") && !numeroPiece) restants.add("NUMERO_PIECE");
+        if (codes.contains("EXPIRATION") && !expiration) restants.add("EXPIRATION");
+        if (codes.contains("PROFESSION") && !profession) restants.add("PROFESSION");
+        if (restants.isEmpty()) {
+            return null;
+        }
+        return "Ce membre est dans le lot de corrections de l'agence pour : " + CorrectionLotFichier.libelles(codes)
+                + ". Il reste à renseigner : " + CorrectionLotFichier.libelles(restants) + ".";
+    }
+
+    /** Les anomalies signalees a l'import pour ce membre, s'il est dans un lot ouvert ; nul sinon. */
+    public String anomaliesDuMembre(String codCliente) {
+        Map<String, Object> fiche = repository.ficheOuverteDuMembre(codCliente);
+        return fiche == null || fiche.get("anomalies") == null ? null : String.valueOf(fiche.get("anomalies"));
+    }
+
+    /** Le refus d'une correction qui ne leve pas l'anomalie, ou nul. Vaut a la saisie et a la validation. */
+    public String refusDeCorrection(String codCliente, String codActividad, LocalDate naissance, String telephone,
+                                    String typePiece, String numeroPiece, LocalDate expiration, String profession) {
+        String refus = refusActivite(codActividad);
+        if (refus != null) {
+            return refus;
+        }
+        return refusAnomaliesRestantes(anomaliesDuMembre(codCliente), naissance != null, plein(telephone),
+                plein(typePiece), plein(numeroPiece), expiration != null, plein(profession));
+    }
+
+    private static boolean plein(String v) {
+        return v != null && !v.isBlank();
     }
 
     /** La forme du numero et son appartenance a l'agence : nul si la ligne peut continuer. */
@@ -289,7 +369,8 @@ public class CorrectionLotService {
         }
         Map<String, Integer> parPs = new LinkedHashMap<>();
         for (Acceptee a : rapport.acceptees()) {
-            repository.ajouterFiche(lotId, a.codCliente(), a.codePs(), a.nom(), a.observation(), a.safVerifie());
+            repository.ajouterFiche(lotId, a.codCliente(), a.codePs(), a.nom(), a.observation(), a.safVerifie(),
+                    a.anomalies().isEmpty() ? null : String.join(",", a.anomalies()), a.reprise(), a.corrigeLe());
             parPs.merge(a.codePs(), 1, Integer::sum);
         }
         log.info("[LOT CORRECTIONS] lot {} importe par {} (agence {}) : {} fiches, {} refusees",
