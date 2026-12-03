@@ -45,6 +45,8 @@ public class HabilitationService {
     public static final String EVOLUTION_ECARTS = "EVOLUTION_ECARTS";
     /** Ecrire le suivi de correction des variations d'ecart (V220) : DSIG operationnel et comptabilite. */
     public static final String SUIVI_ECARTS = "SUIVI_ECARTS";
+    /** V232 : le courriel quotidien des membres en anomalie (et son ecran au lot 2). */
+    public static final String ANOMALIES_MEMBRES = "ANOMALIES_MEMBRES";
     public static final String CLIENTS_SOCIETARIAT = "CLIENTS_SOCIETARIAT";
     public static final String ASSAINISSEMENT = "ASSAINISSEMENT";
     /** Verification des pieces, detachee de CLIENTS_SOCIETARIAT le 28/10/2026 (V186). */

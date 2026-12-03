@@ -81,6 +81,15 @@ public interface EbankingPortefeuilleClient {
     @GetMapping("/ebanking/portefeuille/comptes-hors-agence")
     List<io.digiservices.clients.portefeuille.CompteHorsAgenceDto> getComptesHorsAgence();
 
+    /** Date des donnees de la copie de SAUVEGARDE (instant ou la sauvegarde a ete prise) ; vide si illisible. */
+    @GetMapping("/ebanking/portefeuille/sauvegarde/date-copie")
+    java.util.Map<String, String> getDateCopieSauvegarde();
+
+    /** Personnes physiques creees depuis {@code depuis} (AAAA-MM-JJ), lues dans la SAUVEGARDE, champs bruts. */
+    @GetMapping("/ebanking/portefeuille/membres-anomalie")
+    io.digiservices.clients.portefeuille.MembresAnomalieReleveDto getMembresAnomalie(
+            @RequestParam(value = "depuis") String depuis);
+
     /** UN compte, tel que SAF le porte a l'instant (PRODUCTION forcee) ; 404 s'il n'existe plus. */
     @GetMapping("/ebanking/portefeuille/comptes/{numCuenta}/hors-agence")
     io.digiservices.clients.portefeuille.CompteHorsAgenceDto getCompteHorsAgence(

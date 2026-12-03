@@ -259,6 +259,26 @@ public class PortefeuilleController {
         return ResponseEntity.ok(repository.findComptesHorsAgence());
     }
 
+    /** Date des donnees de la copie de sauvegarde ; la cle est absente si la base ne la laisse pas lire. */
+    @GetMapping("/sauvegarde/date-copie")
+    public ResponseEntity<java.util.Map<String, String>> getDateCopieSauvegarde() {
+        java.time.LocalDateTime d = repository.dateCopieSauvegarde();
+        return ResponseEntity.ok(d == null ? java.util.Map.of() : java.util.Map.of("dateCopie", d.toString()));
+    }
+
+    /** Personnes physiques creees depuis une date : lecture de la SAUVEGARDE, forcee dans le depot. */
+    @GetMapping("/membres-anomalie")
+    public ResponseEntity<io.digiservices.clients.portefeuille.MembresAnomalieReleveDto> getMembresAnomalie(
+            @RequestParam("depuis") String depuis) {
+        java.time.LocalDate jour;
+        try {
+            jour = java.time.LocalDate.parse(depuis);
+        } catch (java.time.format.DateTimeParseException e) {
+            return ResponseEntity.badRequest().build();
+        }
+        return ResponseEntity.ok(repository.findMembresAnomalie(jour));
+    }
+
     /** Un compte tel que SAF le porte a l'instant, pour la verification a l'unite ; 404 s'il a disparu. */
     @GetMapping("/comptes/{numCuenta}/hors-agence")
     public ResponseEntity<io.digiservices.clients.portefeuille.CompteHorsAgenceDto> getCompteHorsAgence(
