@@ -143,4 +143,39 @@ class VariationEcartsTest {
         assertEquals(0, d("1.0000").compareTo(partCinqPremiers(comptes)));
         assertNull(partCinqPremiers(List.of()));
     }
+
+    @Test
+    @DisplayName("par compte : le creuse et le resorbe disent si le compte va mieux, pas le signe de la variation")
+    void creuseEtResorbeParCompte() {
+        List<VariationCompteDto> comptes = parCompte(classerTous(List.of(
+                // Compte V : variation nette NEGATIVE, et pourtant tout se degrade (ecarts negatifs plus negatifs, un apparu).
+                couple("201", "V", "-100000", "0", "100000", "Écart", "-20000", "0", "20000", "Écart"),
+                couple("202", "V", "-30000", "0", "30000", "Écart", "0", "0", "0", "Concordant"),
+                // Compte R : variation nette POSITIVE, et pourtant tout s'ameliore (ecarts negatifs qui remontent vers zero).
+                couple("203", "R", "-10000", "0", "10000", "Écart", "-60000", "0", "60000", "Écart"),
+                // Compte Z : un ecart qui traverse zero, +40 000 -> -45 000 : 85 000 de mouvement, 5 000 de creuse.
+                couple("204", "Z", "-45000", "0", "45000", "Écart", "40000", "0", "-40000", "Écart")), d("1000")));
+
+        VariationCompteDto v = comptes.stream().filter(c -> c.compteComptable().equals("V")).findFirst().orElseThrow();
+        assertTrue(v.variationNette().signum() < 0, "le signe ferait croire a une amelioration");
+        assertEquals(d("110000"), v.creuse(), "80 000 d'aggravation + 30 000 d'ecart apparu");
+        assertEquals(0, v.resorbe().signum());
+
+        VariationCompteDto r = comptes.stream().filter(c -> c.compteComptable().equals("R")).findFirst().orElseThrow();
+        assertTrue(r.variationNette().signum() > 0, "le signe ferait croire a une degradation");
+        assertEquals(0, r.creuse().signum());
+        assertEquals(d("50000"), r.resorbe());
+
+        VariationCompteDto z = comptes.stream().filter(c -> c.compteComptable().equals("Z")).findFirst().orElseThrow();
+        assertEquals(d("85000"), z.variationAbsolue());
+        assertEquals(d("5000"), z.creuse(), "seule la distance a zero compte");
+
+        // La somme des comptes retrouve les tuiles du reseau.
+        List<VariationCoupleDto> tous = classerTous(List.of(
+                couple("201", "V", "-100000", "0", "100000", "Écart", "-20000", "0", "20000", "Écart"),
+                couple("203", "R", "-10000", "0", "10000", "Écart", "-60000", "0", "60000", "Écart")), d("1000"));
+        List<VariationCompteDto> deux = parCompte(tous);
+        assertEquals(sommeAggravations(tous), deux.stream().map(VariationCompteDto::creuse).reduce(BigDecimal.ZERO, BigDecimal::add));
+        assertEquals(sommeResolutions(tous), deux.stream().map(VariationCompteDto::resorbe).reduce(BigDecimal.ZERO, BigDecimal::add));
+    }
 }
