@@ -67,8 +67,15 @@ public final class VariationEcartsExcelUtils {
 
     private static final String[] ENTETES_COMPTE = {
             "Compte comptable", "Produits", "PS qui bougent", "Variation nette (GNF)", "Variation absolue (GNF)",
-            "Côté dominant", "Apparus", "Aggravés", "Réduits", "Résolus", "Lignes nouvelles", "Lignes disparues", "Mouvements"
+            "Côté dominant", "Apparus", "Aggravés", "Réduits", "Résolus", "Lignes nouvelles", "Lignes disparues", "Mouvements",
+            "Creusé (GNF)", "Résorbé (GNF)", "Bilan"
     };
+    /** « Se dégrade » quand les écarts du compte se creusent plus qu'ils ne se résorbent ; le signe de la variation ne le dit pas. */
+    static String bilan(java.math.BigDecimal creuse, java.math.BigDecimal resorbe) {
+        int sens = (creuse == null ? java.math.BigDecimal.ZERO : creuse).compareTo(resorbe == null ? java.math.BigDecimal.ZERO : resorbe);
+        return sens > 0 ? "Se dégrade" : sens < 0 ? "S'améliore" : "Stable";
+    }
+
     private static final String[] ENTETES_COUPLE = {
             "Délégation", "Agence", "Point de service", "Code PS", "Compte comptable", "Produits",
             "Écart référence (GNF)", "Écart du jour (GNF)", "Variation (GNF)", "Δ solde client (GNF)",
@@ -153,6 +160,9 @@ public final class VariationEcartsExcelUtils {
                 num(r, 10, c.nbNouvelles(), entier);
                 num(r, 11, c.nbDisparues(), entier);
                 num(r, 12, c.nbMouvements(), entier);
+                num(r, 13, c.creuse(), nombre);
+                num(r, 14, c.resorbe(), nombre);
+                cel(r, 15, bilan(c.creuse(), c.resorbe()), texte);
             }
             ExcelLargeurs.ajuster(f, ENTETES_COMPTE.length);
 

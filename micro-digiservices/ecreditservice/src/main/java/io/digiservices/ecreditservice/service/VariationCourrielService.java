@@ -488,12 +488,14 @@ public class VariationCourrielService {
         List<VariationCompteDto> comptes = v.comptes();
         h.append("<p style='margin:8px 0 2px;font-weight:bold;font-size:13px'>Par compte comptable</p>")
                 .append(ouvrirTable()).append("<tr>")
-                .append(th("Compte")).append(th("Produits")).append(th("PS")).append(th("Variation nette (GNF)"))
-                .append("</tr>");
+                .append(th("Compte")).append(th("Produits")).append(th("PS")).append(th("Creusé (GNF)"))
+                .append(th("Résorbé (GNF)")).append(th("Variation nette (GNF)")).append("</tr>");
         for (int i = 0; i < Math.min(COMPTES_MAX, comptes.size()); i++) {
             VariationCompteDto c = comptes.get(i);
             h.append("<tr>").append(td(c.compteComptable(), false)).append(td(nvl(c.produits()), false))
-                    .append(td(String.valueOf(c.nbPoints()), true)).append(tdSigne(c.variationNette())).append("</tr>");
+                    .append(td(String.valueOf(c.nbPoints()), true))
+                    .append(tdCouleur(c.creuse(), "#B3261E")).append(tdCouleur(c.resorbe(), "#1B6E3C"))
+                    .append(tdCouleur(c.variationNette(), couleurBilan(c.creuse(), c.resorbe()))).append("</tr>");
         }
         h.append("</table>");
         if (comptes.size() > COMPTES_MAX) {
@@ -640,6 +642,20 @@ public class VariationCourrielService {
     private static String td(String t, boolean droite) {
         return "<td style='border-bottom:1px solid #E8EDE9;padding:4px 6px;" + (droite ? "text-align:right;white-space:nowrap" : "")
                 + "'>" + echapper(t) + "</td>";
+    }
+
+    /**
+     * La couleur d'un compte : rouge quand ses ecarts se creusent plus qu'ils ne se resorbent,
+     * vert dans le cas inverse. Le signe de la variation nette ne le dit pas (03/12/2026).
+     */
+    static String couleurBilan(BigDecimal creuse, BigDecimal resorbe) {
+        int sens = (creuse == null ? BigDecimal.ZERO : creuse).compareTo(resorbe == null ? BigDecimal.ZERO : resorbe);
+        return sens > 0 ? "#B3261E" : sens < 0 ? "#1B6E3C" : "#1F2921";
+    }
+
+    private static String tdCouleur(BigDecimal v, String couleur) {
+        return "<td style='border-bottom:1px solid #E8EDE9;padding:4px 6px;text-align:right;white-space:nowrap;color:"
+                + couleur + "'>" + montant(v) + "</td>";
     }
 
     private static String tdSigne(BigDecimal v) {

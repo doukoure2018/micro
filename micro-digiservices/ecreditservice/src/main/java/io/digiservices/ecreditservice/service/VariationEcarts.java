@@ -264,6 +264,8 @@ public final class VariationEcarts {
         private int nbPoints;
         private BigDecimal nette = BigDecimal.ZERO;
         private BigDecimal absolue = BigDecimal.ZERO;
+        private BigDecimal creuse = BigDecimal.ZERO;
+        private BigDecimal resorbe = BigDecimal.ZERO;
         private final Map<String, BigDecimal> parCote = new LinkedHashMap<>();
         private int apparus, aggraves, reduits, resolus, nouvelles, disparues, mouvements;
 
@@ -275,6 +277,14 @@ public final class VariationEcarts {
             nbPoints++;
             nette = nette.add(v.variation());
             absolue = absolue.add(v.variation().abs());
+            // Le signe d'une variation ne dit pas si l'ecart va mieux : -20 M devenu -100 M baisse et
+            // s'aggrave. Seule la distance a zero le dit — meme regle que les tuiles du reseau.
+            BigDecimal distance = zero(v.ecartJour()).abs().subtract(zero(v.ecartReference()).abs());
+            if (distance.signum() > 0) {
+                creuse = creuse.add(distance);
+            } else {
+                resorbe = resorbe.add(distance.negate());
+            }
             if (v.cote() != null) {
                 parCote.merge(v.cote(), v.variation().abs(), BigDecimal::add);
             }
@@ -295,7 +305,7 @@ public final class VariationEcarts {
                     .map(Map.Entry::getKey)
                     .orElse(null);
             return new VariationCompteDto(compte, produits, nbPoints, nette, absolue, dominant,
-                    apparus, aggraves, reduits, resolus, nouvelles, disparues, mouvements);
+                    apparus, aggraves, reduits, resolus, nouvelles, disparues, mouvements, creuse, resorbe);
         }
     }
 

@@ -308,7 +308,11 @@ public final class PhotoEcartDtos {
             int nbResolus,
             int nbNouvelles,
             int nbDisparues,
-            int nbMouvements) {
+            int nbMouvements,
+            /** De combien les ecarts du compte se sont eloignes de zero, en valeur absolue (03/12/2026). */
+            BigDecimal creuse,
+            /** De combien ils s'en sont rapproches : avec creuse, le seul bilan qui dit si le compte va mieux. */
+            BigDecimal resorbe) {
     }
 
     /** Un point de service present dans une seule des deux photos : compare a rien, compte a part. */

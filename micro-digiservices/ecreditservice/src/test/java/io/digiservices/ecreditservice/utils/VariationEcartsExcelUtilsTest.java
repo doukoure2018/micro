@@ -48,7 +48,8 @@ class VariationEcartsExcelUtilsTest {
                 new BigDecimal("-25111659.82"), new BigDecimal("775159.82"), "Écart", "Écart", "Écart aggravé",
                 "Les deux côtés", "l'écart se creuse", null, null, null);
         VariationCompteDto compte = new VariationCompteDto("24100000002", "CC011", 2, new BigDecimal("-208081500"),
-                new BigDecimal("208081500"), "Les deux côtés", 0, 2, 0, 0, 0, 0, 0);
+                new BigDecimal("208081500"), "Les deux côtés", 0, 2, 0, 0, 0, 0, 0,
+                new BigDecimal("208081500"), BigDecimal.ZERO);
         VariationsDto v = new VariationsDto(photo(LocalDate.of(2026, 11, 26)), photo(LocalDate.of(2026, 11, 25)),
                 new BigDecimal("1000"), 185, List.of(new PointExcluDto("951", "SIEGE", true, false)), 2,
                 new BigDecimal("208081500"), BigDecimal.ZERO, new BigDecimal("1.0000"), List.of(compte), List.of(avec, sans));
