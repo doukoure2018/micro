@@ -219,6 +219,10 @@ interface VariationCompte {
     nbNouvelles: number;
     nbDisparues: number;
     nbMouvements: number;
+    /** De combien les écarts du compte se sont éloignés de zéro (absent d'une réponse d'un serveur plus ancien). */
+    creuse?: number | null;
+    /** De combien ils s'en sont rapprochés. */
+    resorbe?: number | null;
 }
 
 interface PointExclu {
@@ -489,7 +493,9 @@ interface Variations {
                         <th style="width: 3rem"></th>
                         <th>Compte comptable</th><th>Produits</th>
                         <th class="text-right">PS qui bougent</th>
-                        <th class="text-right">Variation nette (GNF)</th>
+                        <th class="text-right" pTooltip="De combien les écarts du compte se sont éloignés de zéro">Creusé (GNF)</th>
+                        <th class="text-right" pTooltip="De combien les écarts du compte se sont rapprochés de zéro">Résorbé (GNF)</th>
+                        <th class="text-right" pTooltip="Somme signée des variations. Rouge quand le compte se creuse plus qu'il ne se résorbe, vert dans le cas inverse : le signe seul ne dit pas si le compte va mieux.">Variation nette (GNF)</th>
                         <th class="text-right">Variation absolue (GNF)</th>
                         <th>Côté dominant</th>
                         <th class="text-right" pTooltip="apparus / aggravés / réduits / résolus">App. / Agg. / Réd. / Rés.</th>
@@ -503,7 +509,9 @@ interface Variations {
                         <td class="font-mono text-xs font-semibold">{{ c.compteComptable }}</td>
                         <td class="text-xs">{{ c.produits || '—' }}</td>
                         <td class="text-right">{{ c.nbPoints }}</td>
-                        <td class="text-right font-semibold" [class.text-red-600]="c.variationNette > 0" [class.text-green-700]="c.variationNette < 0">{{ c.variationNette | number: '1.2-2' }}</td>
+                        <td class="text-right text-red-600">{{ c.creuse | number: '1.2-2' }}</td>
+                        <td class="text-right text-green-700">{{ c.resorbe | number: '1.2-2' }}</td>
+                        <td class="text-right font-semibold" [class.text-red-600]="(c.creuse || 0) > (c.resorbe || 0)" [class.text-green-700]="(c.creuse || 0) < (c.resorbe || 0)">{{ c.variationNette | number: '1.2-2' }}</td>
                         <td class="text-right">{{ c.variationAbsolue | number: '1.2-2' }}</td>
                         <td><p-tag [value]="c.coteDominant || '—'" [severity]="severiteCote(c.coteDominant)"></p-tag></td>
                         <td class="text-right text-sm"><span class="text-red-600">{{ c.nbApparus }}</span> / <span class="text-red-600">{{ c.nbAggraves }}</span> / <span class="text-green-700">{{ c.nbReduits }}</span> / <span class="text-green-700">{{ c.nbResolus }}</span></td>
@@ -512,7 +520,7 @@ interface Variations {
                 </ng-template>
                 <ng-template pTemplate="expandedrow" let-c>
                     <tr>
-                        <td colspan="9" class="bg-gray-50 p-2">
+                        <td colspan="11" class="bg-gray-50 p-2">
                             <p-table [value]="couplesParCompte().get(c.compteComptable) || []" styleClass="p-datatable-sm" [scrollable]="true">
                                 <ng-template pTemplate="header">
                                     <tr>
@@ -527,7 +535,7 @@ interface Variations {
                                         <td class="text-xs">{{ v.libelleAgence || '—' }}</td>
                                         <td class="text-right text-sm">{{ v.ecartReference === null || v.ecartReference === undefined ? '—' : (v.ecartReference | number: '1.2-2') }}</td>
                                         <td class="text-right text-sm">{{ v.ecartJour === null || v.ecartJour === undefined ? '—' : (v.ecartJour | number: '1.2-2') }}</td>
-                                        <td class="text-right font-semibold" [class.text-red-600]="v.variation > 0" [class.text-green-700]="v.variation < 0">{{ v.variation | number: '1.2-2' }}</td>
+                                        <td class="text-right font-semibold" [class.text-red-600]="sensEcart(v) > 0" [class.text-green-700]="sensEcart(v) < 0">{{ v.variation | number: '1.2-2' }}</td>
                                         <td><p-tag [value]="v.statut" [severity]="severiteStatut(v.statut)"></p-tag></td>
                                         <td class="text-xs">{{ v.cote || '—' }}</td>
                                         <td class="text-xs" [class.font-medium]="v.operations?.verdict" [pTooltip]="v.explication" tooltipPosition="top">{{ v.operations?.verdict || v.explication }}</td>
@@ -551,7 +559,7 @@ interface Variations {
                     </tr>
                 </ng-template>
                 <ng-template pTemplate="emptymessage">
-                    <tr><td colspan="9" class="text-center text-gray-500 py-4">Aucun compte comptable n'a bougé au-dessus du seuil entre ces deux photos.</td></tr>
+                    <tr><td colspan="11" class="text-center text-gray-500 py-4">Aucun compte comptable n'a bougé au-dessus du seuil entre ces deux photos.</td></tr>
                 </ng-template>
             </p-table>
             } @else if (vueVariations === 'COUPLE') {
@@ -578,7 +586,7 @@ interface Variations {
                         <td class="font-mono text-xs">{{ v.compteComptable }}</td>
                         <td class="text-right text-sm">{{ v.ecartReference === null || v.ecartReference === undefined ? '—' : (v.ecartReference | number: '1.2-2') }}</td>
                         <td class="text-right text-sm">{{ v.ecartJour === null || v.ecartJour === undefined ? '—' : (v.ecartJour | number: '1.2-2') }}</td>
-                        <td class="text-right font-semibold" [class.text-red-600]="v.variation > 0" [class.text-green-700]="v.variation < 0">{{ v.variation | number: '1.2-2' }}</td>
+                        <td class="text-right font-semibold" [class.text-red-600]="sensEcart(v) > 0" [class.text-green-700]="sensEcart(v) < 0">{{ v.variation | number: '1.2-2' }}</td>
                         <td class="text-right text-sm">{{ v.variationClient === null || v.variationClient === undefined ? '—' : (v.variationClient | number: '1.2-2') }}</td>
                         <td class="text-right text-sm">{{ v.variationComptable === null || v.variationComptable === undefined ? '—' : (v.variationComptable | number: '1.2-2') }}</td>
                         <td><p-tag [value]="v.statut" [severity]="severiteStatut(v.statut)"></p-tag></td>
@@ -710,7 +718,7 @@ interface Variations {
             <div class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-3 text-sm">
                 <div class="border rounded p-2"><div class="text-xs text-gray-500">Écart de référence</div><div class="font-semibold">{{ v.ecartReference === null || v.ecartReference === undefined ? '—' : (v.ecartReference | number: '1.2-2') }}</div></div>
                 <div class="border rounded p-2"><div class="text-xs text-gray-500">Écart du jour</div><div class="font-semibold">{{ v.ecartJour === null || v.ecartJour === undefined ? '—' : (v.ecartJour | number: '1.2-2') }}</div></div>
-                <div class="border rounded p-2"><div class="text-xs text-gray-500">Variation</div><div class="font-semibold" [class.text-red-600]="v.variation > 0" [class.text-green-700]="v.variation < 0">{{ v.variation | number: '1.2-2' }}</div></div>
+                <div class="border rounded p-2"><div class="text-xs text-gray-500">Variation</div><div class="font-semibold" [class.text-red-600]="sensEcart(v) > 0" [class.text-green-700]="sensEcart(v) < 0">{{ v.variation | number: '1.2-2' }}</div></div>
                 <div class="border rounded p-2"><div class="text-xs text-gray-500">Statut · côté</div><div class="text-xs">{{ v.statut }}<br>{{ v.cote || '—' }}</div></div>
             </div>
             <p class="text-xs text-gray-600 mt-0 mb-2">{{ v.explication }}</p>
@@ -1593,6 +1601,15 @@ export class EvolutionEcartsComponent {
                 this.messageService.add({ severity: 'error', summary: 'Suivi refusé', detail: err || '', life: 8000 });
             }
         });
+    }
+
+    /**
+     * 1 quand l'écart du couple s'éloigne de zéro, -1 quand il s'en rapproche, 0 sinon. Le signe de
+     * la variation ne le dit pas : un écart de -20 M devenu -100 M baisse, et s'aggrave (03/12/2026).
+     */
+    sensEcart(v: { ecartJour?: number | null; ecartReference?: number | null }): number {
+        const distance = Math.abs(v.ecartJour || 0) - Math.abs(v.ecartReference || 0);
+        return distance > 0 ? 1 : distance < 0 ? -1 : 0;
     }
 
     severiteCote(cote?: string | null): 'info' | 'warn' | 'secondary' | 'contrast' {
