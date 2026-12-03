@@ -17,7 +17,6 @@ import { TagModule } from 'primeng/tag';
 import { TextareaModule } from 'primeng/textarea';
 import { ToastModule } from 'primeng/toast';
 import { TooltipModule } from 'primeng/tooltip';
-import * as XLSX from 'xlsx';
 import { LIBELLES_FICHE, LIBELLES_LOT, dateFr, severiteFiche, severiteLot, telechargerCsv } from './outils-lots';
 
 /**
@@ -66,41 +65,18 @@ import { LIBELLES_FICHE, LIBELLES_LOT, dateFr, severiteFiche, severiteLot, telec
             <div class="p-4 rounded-lg border border-gray-200 bg-gray-50 mb-4">
                 <div class="flex flex-wrap justify-between items-center gap-3 mb-2">
                     <h3 class="text-base font-semibold m-0"><i class="pi pi-file-excel mr-2 text-green-700"></i>Format du fichier Excel à importer</h3>
-                    <button pButton type="button" icon="pi pi-download" label="Télécharger le modèle" class="p-button-outlined p-button-success p-button-sm" (click)="telechargerModele()"></button>
                 </div>
                 <p class="mt-0 mb-2 text-sm text-gray-700">Un classeur <b>.xlsx</b> (ou .xls), lu sur sa <b>première feuille</b>, avec une ligne d'en-têtes puis une ligne par membre à corriger.</p>
                 <p class="mt-0 mb-2 text-sm p-2 rounded bg-green-50 border border-green-200 text-green-900">
-                    <b>Le plus simple : déposez l'export de la BI tel quel</b> (« Clients particuliers en anomalie »). La colonne <b>CODE CLIENT</b> donne le membre, et chaque
+                    <b>Déposez l'export de la BI tel quel</b> (« Clients particuliers en anomalie »). La colonne <b>CODE CLIENT</b> donne le membre, et chaque
                     <b>cellule vide</b> (date de naissance, téléphone 1, pièce, numéro de pièce, date d'expiration, profession, secteur d'activité) est lue comme l'anomalie à corriger.
                 </p>
-                <p class="mt-0 mb-2 text-sm text-gray-700">À défaut, une simple liste à trois colonnes est acceptée :</p>
-                <div class="overflow-x-auto">
-                    <table class="text-sm border-collapse bg-white">
-                        <thead>
-                            <tr>
-                                <th class="border border-gray-300 px-3 py-1 text-left bg-green-50">Numéro de membre</th>
-                                <th class="border border-gray-300 px-3 py-1 text-left bg-green-50">Nom</th>
-                                <th class="border border-gray-300 px-3 py-1 text-left bg-green-50">Observation</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @for (l of exempleFormat; track l.membre) {
-                            <tr>
-                                <td class="border border-gray-300 px-3 py-1 font-mono">{{ l.membre }}</td>
-                                <td class="border border-gray-300 px-3 py-1">{{ l.nom }}</td>
-                                <td class="border border-gray-300 px-3 py-1">{{ l.observation }}</td>
-                            </tr>
-                            }
-                        </tbody>
-                    </table>
-                </div>
                 <ul class="text-sm text-gray-700 mt-3 mb-0 pl-5 list-disc">
-                    <li><b>Numéro de membre</b> — obligatoire. Les 11 chiffres du numéro SAF ; ses 3 premiers chiffres sont le point de service, qui doit appartenir à votre agence.</li>
-                    <li><b>Nom</b> — facultatif. Le nom lu dans SAF le remplace quand le membre y est retrouvé.</li>
-                    <li><b>Observation</b> — facultatif. Ce qui est à corriger ; l'agent le voit dans sa liste.</li>
+                    <li><b>CODE CLIENT</b> — les 11 chiffres du numéro SAF ; ses 3 premiers chiffres sont le point de service, qui doit appartenir à votre agence.</li>
+                    <li>Ne retirez aucune colonne et ne videz aucune cellule : c'est la cellule vide qui dit ce qui est à corriger, et l'agent le voit dans sa liste.</li>
                     <li>Un membre <b>déjà corrigé et validé dans SAF</b> est refusé, sauf si l'export de la BI le montre encore avec un champ vide : il entre alors dans le lot comme une <b>reprise</b>.</li>
                     <li>Une correction n'est acceptée que si elle renseigne le champ signalé. L'activité <b>199 « A NE PAS UTILISER »</b> est refusée : la BI la lit comme un secteur non renseigné.</li>
-                    <li>Un numéro répété n'est compté qu'une fois. Les autres colonnes du fichier sont ignorées.</li>
+                    <li>Un numéro répété n'est compté qu'une fois. La ligne « Filtres appliqués » de la BI est ignorée.</li>
                     <li>{{ plafond() }} fiches au plus par lot.</li>
                 </ul>
             </div>
@@ -350,12 +326,6 @@ export class CorrectionsImportComponent implements OnInit {
     commentaireEcart = '';
     ecartEnCours = signal(false);
 
-    /** L'exemple affiché dans le bloc « Format du fichier » et repris dans le modèle à télécharger. */
-    readonly exempleFormat = [
-        { membre: '20100012345', nom: 'BAH Aissatou', observation: 'Date de naissance manquante' },
-        { membre: '20100054321', nom: 'DIALLO Mamadou', observation: 'Numéro de pièce à corriger' },
-        { membre: '20200000789', nom: 'CAMARA Fatoumata', observation: 'Téléphone erroné' }
-    ];
 
     /** Constante : un objet créé dans le gabarit changerait de référence à chaque passe de détection. */
     readonly retourLot = { retour: 'lot' };
@@ -508,24 +478,6 @@ export class CorrectionsImportComponent implements OnInit {
         });
     }
 
-    /**
-     * Le modèle à remplir : les trois en-têtes reconnus et les lignes d'exemple, à remplacer. Les
-     * numéros y sont du texte, pour qu'Excel ne les affiche pas en notation scientifique.
-     */
-    telechargerModele(): void {
-        const feuille = XLSX.utils.aoa_to_sheet([['Numéro de membre', 'Nom', 'Observation'], ...this.exempleFormat.map((l) => [l.membre, l.nom, l.observation])]);
-        this.exempleFormat.forEach((_, i) => {
-            const cellule = feuille[XLSX.utils.encode_cell({ r: i + 1, c: 0 })];
-            if (cellule) {
-                cellule.t = 's';
-                cellule.z = '@';
-            }
-        });
-        feuille['!cols'] = [{ wch: 20 }, { wch: 30 }, { wch: 45 }];
-        const classeur = XLSX.utils.book_new();
-        XLSX.utils.book_append_sheet(classeur, feuille, 'Corrections');
-        XLSX.writeFile(classeur, 'modele_import_corrections.xlsx');
-    }
 
     ouvrirEcart(fiche: any): void {
         this.ficheAEcarter = fiche;
