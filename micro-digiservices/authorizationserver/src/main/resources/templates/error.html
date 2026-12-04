@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org" lang="en" class="bg-gray-100">
+<html xmlns:th="http://www.thymeleaf.org" lang="fr" class="bg-gray-100">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -86,9 +86,18 @@
     <div th:class="${!isProd} ? 'mt-20' : 'mt-12'">
         <div class="py-8 px-4 mx-auto max-w-screen-xl lg:py-16 lg:px-6">
             <div class="mx-auto max-w-screen-sm text-center">
-                <h1 class="mb-4 text-7xl tracking-tight font-extrabold lg:text-9xl text-primary-600" th:text="${message ?: '404'}">404</h1>
-                <p class="mb-4 text-3xl tracking-tight font-bold text-gray-900 md:text-2xl">Something went wrong.</p>
-                <p class="mb-4 text-lg font-light text-gray-500">Sorry, something did not work. Please try again.</p>
+                <!-- Le code REEL de l'erreur. Avant le 04/12/2026 la page affichait « 404 » par defaut
+                     quel que soit le code : le controleur d'erreur de Spring ne fournit pas « message »,
+                     il fournit « status », « error » et « path ». -->
+                <h1 class="mb-4 text-7xl tracking-tight font-extrabold lg:text-9xl text-primary-600"
+                    th:text="${status != null ? status : (message ?: 'Erreur')}">Erreur</h1>
+                <p class="mb-4 text-3xl tracking-tight font-bold text-gray-900 md:text-2xl"
+                   th:text="${status == 404 ? 'Page introuvable' : (status == 403 ? 'Session expirée ou accès refusé' : 'La connexion n''a pas abouti')}">La connexion n'a pas abouti</p>
+                <p class="mb-4 text-lg font-light text-gray-500">Cliquez sur « Retour à la connexion » et recommencez. Si le message revient, transmettez cette page à la DSIG.</p>
+                <p class="mb-6 text-sm text-gray-400">
+                    <span th:if="${path != null}" th:text="${'Adresse : ' + path}"></span>
+                    <span th:if="${timestamp != null}" th:text="${' — ' + #dates.format(timestamp, 'dd/MM/yyyy HH:mm:ss')}"></span>
+                </p>
 
                 <!-- Environment-specific message -->
                 <div th:if="${!isProd}" class="mb-4 p-4 bg-blue-50 border border-blue-200 rounded-lg">
@@ -110,7 +119,7 @@
                     code_challenge=${backToLoginChallenge}
                 )}"
                    class="w-full text-white bg-blue-600 hover:bg-blue-700 focus:ring-4 focus:outline-none focus:ring-blue-300 font-medium rounded-lg text-sm px-5 py-2.5 text-center">
-                    Back to login
+                    Retour à la connexion
                 </a>
             </div>
         </div>
