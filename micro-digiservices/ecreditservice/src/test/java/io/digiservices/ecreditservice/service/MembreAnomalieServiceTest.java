@@ -229,4 +229,72 @@ class MembreAnomalieServiceTest {
         assertNull(MembreAnomalieService.agenceDeLUsager("CRGE30QM"));
         assertNull(MembreAnomalieService.agenceDeLUsager(null));
     }
+
+    @Test
+    @DisplayName("chaque directeur d'agence ne recoit que les membres de son agence, et rien si elle n'en a pas")
+    void envoiAuxDirecteursDAgence() {
+        ReflectionTestUtils.setField(service, "envoiDa", true);
+        when(client.getDateCopieSauvegarde()).thenReturn(Map.of("dateCopie", COPIE.toString()));
+        when(repository.dernierReleve()).thenReturn(Optional.empty());
+        when(client.getMembresAnomalie("2026-12-04")).thenReturn(
+                new MembresAnomalieReleveDto(COPIE.toString(), List.of(membre("95200389001", 1, "CFANTA952"))));
+        when(repository.ouvertes()).thenReturn(List.of());
+        when(repository.ouvrir(any(Nouvelle.class), any())).thenReturn(1L);
+        when(repository.lignesOuvertes()).thenReturn(List.of(new Ligne(1L, "95200389001", "NOM", "952",
+                "CAISSE DE MATOTO", LocalDate.of(2026, 12, 4), "EXPIRATION", "CFANTA952", "AGENT", "COMPTE", JOUR)));
+        when(destinataires.das()).thenReturn(List.of(
+                new Destinataire("da.matoto@crg.gn", "DA MATOTO", List.of("952", "957"), 11L, 3L),
+                new Destinataire("da.kindia@crg.gn", "DA KINDIA", List.of("121"), 12L, 4L),
+                new Destinataire("dsig@crg.gn", "DA ET DSIG", List.of("952"), 7L, 3L)));
+
+        String message = service.relever(false);
+
+        assertTrue(message.contains("1 courriel(s) réseau, 1 courriel(s) aux directeurs d'agence"), message);
+        verify(journal).envoi(eq("MEMBRE_ANOMALIE"), eq("EMAIL"), eq("da.matoto@crg.gn"), eq(11L), eq("DA"), eq(3L),
+                anyString(), eq(1));
+        verify(journal, never()).envoi(anyString(), anyString(), eq("da.kindia@crg.gn"), any(), any(), any(),
+                anyString(), any());
+        verify(journal, times(1)).envoi(anyString(), anyString(), eq("dsig@crg.gn"), any(), any(), any(),
+                anyString(), any());
+        verify(repository).releve("FAIT", COPIE, 1, 1, 1, 0, 2);
+    }
+
+    @Test
+    @DisplayName("un envoi aux directeurs d'agence en echec n'empeche pas le releve de s'ecrire")
+    void envoiDaEnEchec() {
+        ReflectionTestUtils.setField(service, "envoiDa", true);
+        when(client.getDateCopieSauvegarde()).thenReturn(Map.of("dateCopie", COPIE.toString()));
+        when(repository.dernierReleve()).thenReturn(Optional.empty());
+        when(client.getMembresAnomalie("2026-12-04")).thenReturn(
+                new MembresAnomalieReleveDto(COPIE.toString(), List.of(membre("95200389001", 1, "CFANTA952"))));
+        when(repository.ouvertes()).thenReturn(List.of());
+        when(repository.ouvrir(any(Nouvelle.class), any())).thenReturn(1L);
+        when(repository.lignesOuvertes()).thenReturn(List.of(new Ligne(1L, "95200389001", "NOM", "952",
+                "CAISSE DE MATOTO", LocalDate.of(2026, 12, 4), "EXPIRATION", "CFANTA952", "AGENT", "COMPTE", JOUR)));
+        when(destinataires.das()).thenThrow(new IllegalStateException("base indisponible"));
+
+        service.relever(false);
+
+        verify(repository).releve("FAIT", COPIE, 1, 1, 1, 0, 1);
+    }
+
+    @Test
+    @DisplayName("le courriel du directeur d'agence dit qu'il ne porte que sur son agence")
+    void courrielDuDirecteurDAgence() {
+        Ligne matoto = new Ligne(1L, "95200389001", "NOM", "952", "CAISSE DE MATOTO",
+                LocalDate.of(2026, 12, 4), "EXPIRATION", "CFANTA952", "AGENT", "COMPTE", JOUR);
+        Ligne kindia = new Ligne(2L, "12100389002", "NOM", "121", "CAISSE DE KINDIA",
+                LocalDate.of(2026, 12, 4), "EXPIRATION", "X121", "AGENT", "COMPTE", JOUR);
+        Bilan reseau = new Bilan(2, List.of(matoto, kindia), List.of(), List.of(kindia));
+        Bilan sien = MembreAnomalieService.pourAgence(reseau,
+                List.of(membre("95200389001", 1, "CFANTA952"), membre("95200389009", 0, "CFANTA952")), List.of("952"));
+        assertEquals(2, sien.lus(), "deux membres controles dans l'agence");
+        assertEquals(1, sien.enAnomalie());
+        assertTrue(sien.corriges().isEmpty(), "la correction de Kindia ne regarde pas Matoto");
+        String c = MembreAnomalieService.corps(sien, COPIE, LocalDate.of(2026, 12, 4), JOUR, false,
+                MembreAnomalieService.NOTE_DA);
+        assertTrue(c.contains("votre agence"));
+        assertTrue(c.contains("95200389001"));
+        assertFalse(c.contains("12100389002"), "aucun membre d'une autre agence");
+    }
 }
