@@ -7,6 +7,7 @@ import org.springframework.stereotype.Repository;
 import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -42,6 +43,19 @@ public class MembreAnomalieRepository {
 
     /** Le dernier releve abouti : sa date et la sauvegarde qu'il a lue. */
     public record Releve(LocalDateTime releveAt, LocalDateTime dateCopie) {
+    }
+
+    /** Une ligne du journal entiere, ouverte ou fermee, telle que l'ecran de suivi la montre (lot 2). */
+    public record Fiche(Long id, String codCliente, String nomCliente, String codAgence, String desAgence,
+                        LocalDate dateAdhesion, String anomalies, String anomaliesInitiales, String creePar,
+                        String nomCreePar, String sourceCreateur, String numCuenta,
+                        OffsetDateTime detecteAt, LocalDateTime copieDetection,
+                        OffsetDateTime corrigeAt, LocalDateTime copieCorrection, String fermetureMotif) {
+    }
+
+    /** Un releve tel que l'ecran le rappelle : quand, sur quelle sauvegarde, avec quel resultat. */
+    public record ReleveFait(OffsetDateTime releveAt, String statut, LocalDateTime dateCopie, Integer nbLus,
+                             Integer nbAnomalies, Integer nbNouveaux, Integer nbCorriges, Integer nbCourriels) {
     }
 
     static final String SQL_OUVERTES = """
@@ -125,7 +139,65 @@ public class MembreAnomalieRepository {
             VALUES (:statut, :copie, :nbLus, :nbAnomalies, :nbNouveaux, :nbCorriges, :nbCourriels)
             """;
 
+    /**
+     * Tout ce qui est ouvert, et ce qui a ete ferme depuis une date. Les filtres de l'ecran
+     * s'appliquent en memoire : le journal ne porte que les membres crees depuis le 04/12/2026,
+     * quelques milliers de lignes par an, et une requete sans condition facultative ne se
+     * trompe pas de type sur un parametre nul.
+     */
+    static final String SQL_FICHES = """
+            SELECT id, cod_cliente, nom_cliente, cod_agence, des_agence, date_adhesion, anomalies,
+                   anomalies_initiales, cree_par, nom_cree_par, source_createur, num_cuenta,
+                   detecte_at, copie_detection, corrige_at, copie_correction, fermeture_motif
+              FROM membre_anomalie
+             WHERE corrige_at IS NULL
+                OR corrige_at >= :depuis
+             ORDER BY cod_agence NULLS LAST, cree_par NULLS LAST, cod_cliente, detecte_at
+            """;
+
+    static final String SQL_RELEVES = """
+            SELECT releve_at, statut, date_copie, nb_lus, nb_anomalies, nb_nouveaux, nb_corriges, nb_courriels
+              FROM membre_anomalie_releve
+             ORDER BY releve_at DESC
+             LIMIT :limite
+            """;
+
     private final JdbcClient jdbcClient;
+
+    /** Les lignes ouvertes et celles fermees depuis {@code fermeesDepuis}. */
+    public List<Fiche> fiches(OffsetDateTime fermeesDepuis) {
+        return jdbcClient.sql(SQL_FICHES).param("depuis", fermeesDepuis)
+                .query((rs, n) -> {
+                    java.sql.Date adhesion = rs.getDate("date_adhesion");
+                    return new Fiche(rs.getLong("id"), rs.getString("cod_cliente"), rs.getString("nom_cliente"),
+                            rs.getString("cod_agence"), rs.getString("des_agence"),
+                            adhesion == null ? null : adhesion.toLocalDate(),
+                            rs.getString("anomalies"), rs.getString("anomalies_initiales"),
+                            rs.getString("cree_par"), rs.getString("nom_cree_par"),
+                            rs.getString("source_createur"), rs.getString("num_cuenta"),
+                            rs.getObject("detecte_at", OffsetDateTime.class),
+                            dateHeure(rs.getTimestamp("copie_detection")),
+                            rs.getObject("corrige_at", OffsetDateTime.class),
+                            dateHeure(rs.getTimestamp("copie_correction")),
+                            rs.getString("fermeture_motif"));
+                })
+                .list();
+    }
+
+    /** Les derniers releves, du plus recent au plus ancien. */
+    public List<ReleveFait> releves(int limite) {
+        return jdbcClient.sql(SQL_RELEVES).param("limite", limite)
+                .query((rs, n) -> new ReleveFait(rs.getObject("releve_at", OffsetDateTime.class),
+                        rs.getString("statut"), dateHeure(rs.getTimestamp("date_copie")),
+                        entier(rs, "nb_lus"), entier(rs, "nb_anomalies"), entier(rs, "nb_nouveaux"),
+                        entier(rs, "nb_corriges"), entier(rs, "nb_courriels")))
+                .list();
+    }
+
+    private static Integer entier(java.sql.ResultSet rs, String colonne) throws java.sql.SQLException {
+        Object v = rs.getObject(colonne);
+        return v == null ? null : ((Number) v).intValue();
+    }
 
     public List<Ouverte> ouvertes() {
         return jdbcClient.sql(SQL_OUVERTES)

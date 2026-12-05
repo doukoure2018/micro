@@ -47,6 +47,8 @@ public class HabilitationService {
     public static final String SUIVI_ECARTS = "SUIVI_ECARTS";
     /** V232 : le courriel quotidien des membres en anomalie (et son ecran au lot 2). */
     public static final String ANOMALIES_MEMBRES = "ANOMALIES_MEMBRES";
+    /** L'ecran des membres en anomalie, borne au perimetre du compte (V233) ; ne donne pas le courriel du reseau. */
+    public static final String ANOMALIES_MEMBRES_SUIVI = "ANOMALIES_MEMBRES_SUIVI";
     public static final String CLIENTS_SOCIETARIAT = "CLIENTS_SOCIETARIAT";
     public static final String ASSAINISSEMENT = "ASSAINISSEMENT";
     /** Verification des pieces, detachee de CLIENTS_SOCIETARIAT le 28/10/2026 (V186). */

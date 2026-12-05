@@ -97,6 +97,13 @@ public class MembreAnomalieService {
     @Value("${membre.anomalie.heure-avertissement:13}")
     private int heureAvertissement;
 
+    /**
+     * Lot 2 (V233) : chaque directeur d'agence recoit, en plus de la liste du reseau envoyee a la
+     * DSIG, les seuls membres des points de service de son agence. Coupe-circuit par reglage.
+     */
+    @Value("${membre.anomalie.envoi-da:true}")
+    private boolean envoiDa;
+
     /** Ce qu'un releve a trouve, pour le courriel et pour le compte rendu. */
     record Bilan(int lus, List<Ligne> nouveaux, List<Ligne> anciens, List<Ligne> corriges) {
         int enAnomalie() {
@@ -165,7 +172,9 @@ public class MembreAnomalieService {
         }
         Bilan bilan = enregistrer(lu == null || lu.getMembres() == null ? List.of() : lu.getMembres(), copie);
 
+        List<MembreAnomalieDto> membresLus = lu == null || lu.getMembres() == null ? List.of() : lu.getMembres();
         int envoyes = 0;
+        int envoyesDa = 0;
         if (bilan.enAnomalie() > 0 || !bilan.corriges().isEmpty()) {
             List<Destinataire> cibles = destinataires.porteursParRoleOuDepartement(HabilitationService.ANOMALIES_MEMBRES);
             if (cibles.isEmpty()) {
@@ -179,15 +188,74 @@ public class MembreAnomalieService {
                 journal.envoi(JOB, "EMAIL", d.email(), d.userId(), "DSIG", null, sujet, bilan.enAnomalie());
             }
             envoyes = cibles.size();
+            if (envoiDa) {
+                try {
+                    envoyesDa = envoyerAuxDa(bilan, membresLus, copie, cibles);
+                } catch (Exception e) {
+                    // Le releve doit s'ecrire quoi qu'il arrive : sans sa ligne, le passage de l'heure
+                    // suivante relirait la meme sauvegarde et renverrait la liste du reseau.
+                    log.warn("[MEMBRES EN ANOMALIE] Envoi aux directeurs d'agence en echec : {}", e.getMessage());
+                }
+            }
         }
         repository.releve("FAIT", copie, bilan.lus(), bilan.enAnomalie(), bilan.nouveaux().size(),
-                bilan.corriges().size(), envoyes);
+                bilan.corriges().size(), envoyes + envoyesDa);
         String message = bilan.lus() + " membre(s) lu(s), " + bilan.enAnomalie() + " en anomalie dont "
                 + bilan.nouveaux().size() + " nouveau(x), " + bilan.corriges().size() + " corrigé(s), "
-                + envoyes + " courriel(s)";
+                + envoyes + " courriel(s) réseau, " + envoyesDa + " courriel(s) aux directeurs d'agence";
         journal.execution(JOB, "SUCCES", 1, null, bilan.enAnomalie(), null, null, null, null,
                 System.currentTimeMillis() - debut, message);
         return message + ".";
+    }
+
+    /**
+     * Un courriel par directeur d'agence, borne aux points de service de son agence. Rien ne part
+     * pour une agence sans membre en anomalie ni correction a annoncer. Un DA qui recoit deja la
+     * liste du reseau n'en recoit pas une seconde.
+     */
+    int envoyerAuxDa(Bilan bilan, List<MembreAnomalieDto> membres, LocalDateTime copie, List<Destinataire> dejaServis) {
+        Set<String> servis = new HashSet<>();
+        for (Destinataire d : dejaServis) {
+            servis.add(texte(d.email()).toLowerCase());
+        }
+        int n = 0;
+        for (Destinataire da : destinataires.das()) {
+            if (!servis.add(texte(da.email()).toLowerCase())) {
+                continue;
+            }
+            Bilan sien = pourAgence(bilan, membres, da.codesSaf());
+            if (sien.enAnomalie() == 0 && sien.corriges().isEmpty()) {
+                continue;
+            }
+            String sujet = "Membres en anomalie de votre agence : " + sien.enAnomalie() + " à corriger dont "
+                    + sien.nouveaux().size() + " nouveau(x) — " + LocalDate.now().format(FMT);
+            publier(da.email(), sujet, corps(sien, copie, LocalDate.parse(depuis), LocalDate.now(), false, NOTE_DA));
+            journal.envoi(JOB, "EMAIL", da.email(), da.userId(), "DA", da.delegationId(), sujet, sien.enAnomalie());
+            n++;
+        }
+        return n;
+    }
+
+    static final String NOTE_DA = "Cette liste ne porte que sur les points de service de <b>votre agence</b>. "
+            + "Merci de faire compléter ces fiches dans SAF : un membre quitte la liste le lendemain de sa correction. "
+            + "Le suivi est aussi visible dans digi, menu « Membres en anomalie ».";
+
+    /** Le bilan reduit aux points de service donnes ; « lus » = membres controles dans ces points de service. */
+    static Bilan pourAgence(Bilan b, List<MembreAnomalieDto> membres, List<String> codesSaf) {
+        Set<String> codes = new HashSet<>();
+        for (String c : codesSaf) {
+            codes.add(texte(c));
+        }
+        Set<String> lus = new HashSet<>();
+        for (MembreAnomalieDto m : membres) {
+            if (codes.contains(texte(m.getCodAgence())) && !texte(m.getCodCliente()).isEmpty()) {
+                lus.add(texte(m.getCodCliente()));
+            }
+        }
+        return new Bilan(lus.size(),
+                b.nouveaux().stream().filter(l -> codes.contains(texte(l.codAgence()))).toList(),
+                b.anciens().stream().filter(l -> codes.contains(texte(l.codAgence()))).toList(),
+                b.corriges().stream().filter(l -> codes.contains(texte(l.codAgence()))).toList());
     }
 
     /**
@@ -336,6 +404,12 @@ public class MembreAnomalieService {
 
     /** Le courriel entier. Statique et sans base : c'est ce que le test lit. */
     static String corps(Bilan b, LocalDateTime copie, LocalDate depuis, LocalDate aujourdhui, boolean essai) {
+        return corps(b, copie, depuis, aujourdhui, essai, null);
+    }
+
+    /** {@code note} : un paragraphe d'en-tete propre au destinataire (HTML sur), ou {@code null}. */
+    static String corps(Bilan b, LocalDateTime copie, LocalDate depuis, LocalDate aujourdhui, boolean essai,
+                        String note) {
         StringBuilder h = new StringBuilder()
                 .append("<div style='font-family:Arial,sans-serif;color:#1F2921;font-size:14px'>")
                 .append("<h2 style='color:#B3261E;margin:0 0 4px'>").append(b.enAnomalie())
@@ -346,6 +420,9 @@ public class MembreAnomalieService {
             h.append(" (données du <b>").append(copie.format(FMT_HEURE)).append("</b>)");
         }
         h.append(". ").append(b.lus()).append(" membre(s) contrôlé(s).</p>");
+        if (note != null) {
+            h.append("<p style='background:#EEF3EF;padding:8px;margin:0 0 12px'>").append(note).append("</p>");
+        }
         if (essai) {
             h.append("<p style='background:#FFF4D6;padding:8px;margin:0 0 12px'><b>Essai.</b> Ce courriel n'a été ")
                     .append("envoyé qu'à vous et rien n'a été enregistré : tous les membres y paraissent « nouveaux ».</p>");
