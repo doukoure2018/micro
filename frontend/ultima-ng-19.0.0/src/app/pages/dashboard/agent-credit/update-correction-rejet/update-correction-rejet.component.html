@@ -90,7 +90,7 @@
             <div class="card-body">
                 <div class="grid">
                     <div class="col-12 md:col-4">
-                        <label for="codCliente">Code Client *</label>
+                        <label for="codCliente">Numéro de membre *</label>
                         <input id="codCliente" type="text" pInputText formControlName="codCliente" [readonly]="true"
                             class="w-full" />
                         <small class="p-error" *ngIf="f['codCliente'].touched && f['codCliente'].errors?.['required']">
@@ -120,7 +120,7 @@
 
                 <div class="grid mt-3">
                     <div class="col-12 md:col-4">
-                        <label for="fecVencim">Date Expiration Pièce</label>
+                        <label for="fecVencim">Date Expiration Pièce *</label>
                         <p-calendar id="fecVencim" formControlName="fecVencim" dateFormat="dd/mm/yy" [showIcon]="true"
                             styleClass="w-full">
                         </p-calendar>
@@ -253,7 +253,7 @@
                         </small>
                         <small class="p-error"
                             *ngIf="f['telPrincipal'].touched && f['telPrincipal'].errors?.['pattern']">
-                            Format invalide (9-10 chiffres)
+                            9 chiffres attendus, sans indicatif ni espace
                         </small>
                     </div>
 
@@ -279,13 +279,13 @@
                     </div>
 
                     <div class="col-12 md:col-3">
-                        <label for="codProvincia">Province *</label>
+                        <label for="codProvincia">Préfecture *</label>
                         <p-dropdown id="codProvincia" [options]="provinceOptions" formControlName="codProvincia"
                             placeholder="Sélectionner" [filter]="true" filterPlaceholder="Rechercher..."
                             styleClass="w-full">
                         </p-dropdown>
                         <small class="p-error" *ngIf="f['codProvincia'].touched && f['codProvincia'].errors?.['required']">
-                            Province requise
+                            Préfecture requise
                         </small>
                     </div>
 
@@ -335,7 +335,7 @@
                     </div>
 
                     <div class="col-12 md:col-3">
-                        <label for="codActividad">Activité</label>
+                        <label for="codActividad">Activité *</label>
                         <p-dropdown id="codActividad" [options]="activityOptions" formControlName="codActividad"
                             placeholder="Sélectionner" [filter]="true" filterPlaceholder="Rechercher..."
                             styleClass="w-full">
@@ -343,7 +343,7 @@
                     </div>
 
                     <div class="col-12 md:col-3">
-                        <label for="codProfesion">Profession</label>
+                        <label for="codProfesion">Profession *</label>
                         <p-dropdown id="codProfesion" [options]="professionOptions" formControlName="codProfesion"
                             placeholder="Sélectionner" [filter]="true" filterPlaceholder="Rechercher..."
                             styleClass="w-full">
@@ -351,7 +351,7 @@
                     </div>
 
                     <div class="col-12 md:col-3">
-                        <label for="typeEntre">Type Entreprise</label>
+                        <label for="typeEntre">Local de l'activité</label>
                         <p-dropdown id="typeEntre" [options]="typeEntreOptions" formControlName="typeEntre"
                             placeholder="Sélectionner" styleClass="w-full">
                         </p-dropdown>
@@ -442,7 +442,7 @@
             <p-button label="Annuler" severity="secondary" (click)="cancel()" [disabled]="isUpdating()">
             </p-button>
             <p-button label="Mettre à jour et soumettre" type="submit" [loading]="isUpdating()"
-                [disabled]="personneForm.invalid || isUpdating()">
+                [disabled]="isUpdating()">
             </p-button>
         </div>
     </form>

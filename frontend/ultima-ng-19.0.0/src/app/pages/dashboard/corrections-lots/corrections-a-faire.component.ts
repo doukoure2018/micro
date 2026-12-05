@@ -79,7 +79,7 @@ import { LIBELLES_FICHE, dateFr, severiteFiche } from './outils-lots';
                             <button pButton type="button" class="p-button-sm p-button-danger" icon="pi pi-replay" label="Reprendre" (click)="ouvrir(f)"></button>
                             } @else if (f.etat === 'A_VALIDER' && !peutValider()) {
                             <span class="text-sm text-gray-600"><i class="pi pi-user mr-1"></i>À valider par un agent de crédit</span>
-                            } @else if (f.etat === 'A_VALIDER' && f.saisiParUserId === moi()) {
+                            } @else if (f.etat === 'A_VALIDER' && f.saisiParUserId === moi() && !peutValiderSesSaisies()) {
                             <span class="text-sm text-gray-600" pTooltip="Une correction est validée par une autre personne que celle qui l'a saisie : un autre agent de votre point de service, ou votre directeur d'agence.">
                                 <i class="pi pi-user mr-1"></i>À valider par un collègue
                             </span>
@@ -107,6 +107,8 @@ export class CorrectionsAFaireComponent implements OnInit {
     moi = signal<number | null>(null);
     peutCorriger = signal(true);
     peutValider = signal(true);
+    /** Agent autorisé dans le back-office : il saisit et valide ses propres corrections. */
+    peutValiderSesSaisies = signal(false);
     fiches = signal<any[]>([]);
     fichesFiltrees = signal<any[]>([]);
     tuiles = signal<{ etat: string; libelle: string; nb: number }[]>([]);
@@ -134,6 +136,7 @@ export class CorrectionsAFaireComponent implements OnInit {
                     this.moi.set(a.userId ?? null);
                     this.peutCorriger.set(a.peutCorriger !== false);
                     this.peutValider.set(a.peutValider !== false);
+                    this.peutValiderSesSaisies.set(a.peutValiderSesSaisies === true);
                     this.fiches.set(fiches);
                     const compte = (e: string) => fiches.filter((f) => f.etat === e).length;
                     this.tuiles.set([
@@ -172,7 +175,7 @@ export class CorrectionsAFaireComponent implements OnInit {
     /** L'écran existant qui convient à l'état de la fiche. */
     ouvrir(f: any): void {
         if (f.etat === 'A_CORRIGER') {
-            this.router.navigate(['/dashboards/correction-physique'], { queryParams: { codCliente: f.codCliente } });
+            this.router.navigate(['/dashboards/correction-physique'], { queryParams: { codCliente: f.codCliente, aCorriger: f.observation || null } });
         } else if (f.etat === 'REJETEE') {
             this.router.navigate(['/dashboards/update-correction-rejet', f.codCliente]);
         } else {

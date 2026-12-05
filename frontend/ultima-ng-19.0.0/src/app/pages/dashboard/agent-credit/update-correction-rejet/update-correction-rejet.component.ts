@@ -20,6 +20,7 @@ import { PersonnePhysique } from '@/interface/personnePhysique';
 import { ReferenceData } from '@/interface/reference-data.interface';
 import { TextareaModule } from 'primeng/textarea';
 import { MotifCorrection } from '@/interface/MotifCorrection';
+import { activiteAutorisee, messageRegleMembre, naissancePlausible, telephoneMembre } from '@/service/fiche-membre.validators';
 
 @Component({
     selector: 'app-update-correction-rejet',
@@ -64,6 +65,7 @@ export class UpdateCorrectionRejetComponent implements OnInit {
     etatCivilOptions = [
         { label: 'Célibataire', value: 'S' },
         { label: 'Marié(e)', value: 'C' },
+        { label: 'Veuf(ve)', value: 'V' },
         { label: 'Autre', value: 'O' }
     ];
 
@@ -174,12 +176,12 @@ export class UpdateCorrectionRejetComponent implements OnInit {
             prenomClient: ['', Validators.required],
 
             // Contacts
-            telPrincipal: ['', [Validators.required, Validators.pattern(/^\d{9,10}$/)]],
+            telPrincipal: ['', [Validators.required, telephoneMembre]],
             telOtro: [''],
 
             // Dates
-            fecVencim: [null],
-            fechNacimiento: [null, Validators.required],
+            fecVencim: [null, Validators.required],
+            fechNacimiento: [null, [Validators.required, naissancePlausible]],
             dateAttente: [null],
 
             // Lieu et nationalité
@@ -201,8 +203,9 @@ export class UpdateCorrectionRejetComponent implements OnInit {
             codeAgence: [''],
 
             // Professionnel
-            codActividad: [''],
-            codProfesion: [''],
+            // Mêmes règles que le formulaire de correction (fiche-membre.validators) : alignées sur la BI.
+            codActividad: ['', [Validators.required, activiteAutorisee]],
+            codProfesion: ['', Validators.required],
             codSector: ['', Validators.required],
             typeEntre: [''],
             nbrAnnee2: [null],
@@ -509,7 +512,7 @@ export class UpdateCorrectionRejetComponent implements OnInit {
         codCliente: 'Code client', numId: 'Numéro de pièce', typePiece: 'Type de pièce', nomCliente: 'Nom complet',
         nomClient: 'Nom', prenomClient: 'Prénom', telPrincipal: 'Téléphone principal', telOtro: 'Autre téléphone',
         fechNacimiento: 'Date de naissance', fecVencim: "Date d'expiration de la pièce", lieuxNaiss: 'Lieu de naissance',
-        nationalite: 'Nationalité', pays: 'Pays', codProvincia: 'Province', codCanton: 'Canton', district: 'District',
+        nationalite: 'Nationalité', pays: 'Pays', codProvincia: 'Préfecture', codCanton: 'Sous-préfecture', district: 'District',
         codSector: 'Secteur', codActividad: 'Activité', codProfesion: 'Profession', indSexo: 'Sexe', estCivil: 'État civil',
         conjoint: 'Conjoint', nomBeneficiario: 'Nom du bénéficiaire', relacBeneficiario: 'Relation avec le bénéficiaire',
         detDireccion: 'Adresse', typeHabit: "Type d'habitation", typeEntre: "Type d'entreprise"
@@ -522,12 +525,15 @@ export class UpdateCorrectionRejetComponent implements OnInit {
             const c = this.personneForm.get(k);
             if (!c || !c.invalid) return;
             const libelle = this.LIBELLES_CHAMPS[k] || k;
-            if (c.errors?.['maxlength']) {
+            const regle = messageRegleMembre(c);
+            if (regle) {
+                details.push(`${libelle} : ${regle}`);
+            } else if (c.errors?.['maxlength']) {
                 details.push(`${libelle} : ${c.errors['maxlength'].actualLength} caractères, maximum ${c.errors['maxlength'].requiredLength} (limite de la fiche SAF)`);
             } else if (c.errors?.['required']) {
                 details.push(`${libelle} : obligatoire`);
             } else if (c.errors?.['pattern']) {
-                details.push(`${libelle} : format invalide`);
+                details.push(k === 'telPrincipal' ? `${libelle} : 9 chiffres attendus, sans indicatif` : `${libelle} : format invalide`);
             } else {
                 details.push(`${libelle} : invalide`);
             }
