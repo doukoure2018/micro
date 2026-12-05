@@ -287,7 +287,8 @@ export class AppMenu {
                     { label: 'Membres et SAF', icon: 'pi pi-fw pi-verified', routerLink: ['/dashboards/membres-saf'] },
                     { label: 'Fiche signalétique et rapprochement', icon: 'pi pi-fw pi-id-card', routerLink: ['/dashboards/verification-client'] },
                     { label: 'Changements de téléphone', icon: 'pi pi-fw pi-phone', routerLink: ['/dashboards/changement-telephone/inspection'] },
-                    { label: 'Assainissement des fiches', icon: 'pi pi-fw pi-check-square', routerLink: ['/dashboards/assainissement'] }
+                    { label: 'Assainissement des fiches', icon: 'pi pi-fw pi-check-square', routerLink: ['/dashboards/assainissement'] },
+                    { label: 'Membres en anomalie', icon: 'pi pi-fw pi-user-minus', routerLink: ['/dashboards/membres-anomalie'] }
                 ]
             });
         }
@@ -703,6 +704,12 @@ export class AppMenu {
         }
         if (this.peut('CORRECTIONS_SUIVI')) {
             items.push({ label: 'Suivi des corrections', icon: 'pi pi-fw pi-chart-bar', routerLink: ['/dashboards/suivi-corrections'] });
+        }
+        // Membres en anomalie (V233) : les nouvelles adhésions dont la fiche est incomplète, relevées
+        // chaque matin. ANOMALIES_MEMBRES = la DSIG (réseau) ; ANOMALIES_MEMBRES_SUIVI = l'écran borné
+        // au périmètre du compte (DA, RA, DR, directions).
+        if (this.peutUne('ANOMALIES_MEMBRES', 'ANOMALIES_MEMBRES_SUIVI')) {
+            items.push({ label: 'Membres en anomalie', icon: 'pi pi-fw pi-user-minus', routerLink: ['/dashboards/membres-anomalie'] });
         }
         if (this.role === 'AGENT_CREDIT' || this.role === 'AGENT_CORRECTEUR') {
             items.push({ label: 'Corrections à faire', icon: 'pi pi-fw pi-list-check', routerLink: ['/dashboards/corrections-a-faire'] });
