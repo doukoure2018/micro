@@ -447,6 +447,8 @@ public class CorrectionLotService {
         // Saisir une correction demande l'habilitation de l'agent ; la valider, non (regle existante du menu).
         resultat.put("peutCorriger", "AGENT_CORRECTEUR".equals(user.getRole()) || user.isAuthorized());
         resultat.put("peutValider", "AGENT_CREDIT".equals(user.getRole()));
+        // Un agent de credit autorise dans le back-office saisit ET valide ses propres corrections.
+        resultat.put("peutValiderSesSaisies", "AGENT_CREDIT".equals(user.getRole()) && user.isAuthorized());
         resultat.put("fiches", repository.fiches(null, codePs, true));
         return resultat;
     }
@@ -456,16 +458,23 @@ public class CorrectionLotService {
      * validee par une autre personne que celle qui l'a saisie — un autre agent du point de
      * service, ou le directeur d'agence quand l'agent est seul. Les corrections hors lot gardent
      * le fonctionnement d'avant. Appele juste avant la mise a jour de SAF.
+     *
+     * <p>Exception (05/12/2026) : l'agent « autorise » dans le back-office tient les deux roles
+     * dans son point de service — il saisit puis valide ses propres corrections. L'autorisation,
+     * accordee compte par compte par l'administration, vaut double regard.</p>
      */
-    public void exigerUnAutreValideur(Long validateurUserId, String codCliente) {
-        Map<String, Object> fiche = repository.ficheOuverteDuMembre(codCliente);
-        if (fiche == null || fiche.get("saisiParUserId") == null || validateurUserId == null) {
+    public void exigerUnAutreValideur(User validateur, String codCliente) {
+        if (validateur == null || validateur.getUserId() == null || validateur.isAuthorized()) {
             return;
         }
-        if (validateurUserId.equals(nombre(fiche.get("saisiParUserId")))) {
+        Map<String, Object> fiche = repository.ficheOuverteDuMembre(codCliente);
+        if (fiche == null || fiche.get("saisiParUserId") == null) {
+            return;
+        }
+        if (validateur.getUserId().equals(nombre(fiche.get("saisiParUserId")))) {
             throw new ApiException("Cette correction fait partie du lot importé par votre directeur d'agence : elle doit être "
                     + "validée par une autre personne que celle qui l'a saisie (un autre agent du point de service, "
-                    + "ou le directeur d'agence).");
+                    + "ou le directeur d'agence) — sauf si votre compte est autorisé à saisir et valider.");
         }
     }
 

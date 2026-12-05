@@ -339,7 +339,7 @@ public class CorrectionResource {
         perimetreAgentService.exigerMembreDansPerimetre(validateur, updateFicheSignaletiqueDTO.getCodCliente());
 
         // V230 : une fiche d'un lot importe par le DA est validee par une autre personne que celle qui l'a saisie.
-        correctionLots.exigerUnAutreValideur(validateur == null ? null : validateur.getUserId(),
+        correctionLots.exigerUnAutreValideur(validateur,
                 updateFicheSignaletiqueDTO.getCodCliente());
 
         // Longueurs SAF (conjoint, bénéficiaire) : refus explicite avant tout appel à SAF
