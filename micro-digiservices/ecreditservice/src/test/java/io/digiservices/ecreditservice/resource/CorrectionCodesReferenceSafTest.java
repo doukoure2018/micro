@@ -217,4 +217,27 @@ class CorrectionCodesReferenceSafTest {
         assertNull(CorrectionResource.controlerCodeContreSaf("le secteur", "  ", VALIDES,
                 "codSector", "999", v -> {}, Map.of(), "C1", new ArrayList<>()));
     }
+
+    @Test
+    @DisplayName("district valide dans la sous-prefecture corrigee, mais SAF en porte une autre : le refus dit quoi faire")
+    void sousPrefectureDivergente() {
+        // Membre 51300001095, 05/12/2026 : correction 201 + 323 (TONKOLONKO I), SAF reste sur 209
+        List<Map.Entry<String, String>> faranah = List.of(Map.entry("323", "TONKOLONKO I"), Map.entry("399", "AUTRES LOCALITES"));
+        List<Map.Entry<String, String>> passayah = List.of(Map.entry("301", "C.R DE PASSAYAH"), Map.entry("399", "AUTRES LOCALITES"));
+
+        String refus = CorrectionResource.refusSousPrefectureDivergente("323", "201", "209", faranah, passayah);
+
+        assertNotNull(refus);
+        assertTrue(refus.contains("323 TONKOLONKO I"), refus);
+        assertTrue(refus.contains("201 au lieu de 209"), "dire la correction a faire dans SAF : " + refus);
+        assertTrue(refus.contains("301 C.R DE PASSAYAH"), "et garder les districts de la sous-prefecture SAF : " + refus);
+    }
+
+    @Test
+    @DisplayName("district invalide aussi dans la sous-prefecture corrigee : le message general reste")
+    void sousPrefectureDivergenteMaisDistrictFaux() {
+        List<Map.Entry<String, String>> faranah = List.of(Map.entry("301", "CENTRE"));
+        assertNull(CorrectionResource.refusSousPrefectureDivergente("323", "201", "209", faranah, List.of()));
+        assertNull(CorrectionResource.refusSousPrefectureDivergente("323", "201", "209", null, List.of()));
+    }
 }

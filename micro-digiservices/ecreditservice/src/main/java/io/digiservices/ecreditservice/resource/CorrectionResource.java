@@ -835,8 +835,57 @@ public class CorrectionResource {
             log.warn("Référentiel SAF des districts injoignable, contrôle sauté : {}", e.getMessage());
             return null;
         }
-        return controlerCodeContreSaf("le district", code, valides, "codDistrito",
+        String refus = controlerCodeContreSaf("le district", code, valides, "codDistrito",
                 DISTRICT_DE_REMPLACEMENT, dto::setDistrict, ficheSaf, dto.getCodCliente(), avertissements);
+        if (refus == null) {
+            return null;
+        }
+        // 05/12/2026 (membre 51300001095) : la correction porte sous-prefecture 201 + district 323,
+        // coherents, mais SAF garde la sous-prefecture 209 que digi ne lui transmet pas. Le refus
+        // reste du (SAF n'accepterait pas ce district), mais il doit dire quoi faire.
+        try {
+            String cantonDigi = correctionService.findPersonnePhysiqueByCodClientes(dto.getCodCliente())
+                    .map(PersonnePhysique::getCodCanton).orElse(null);
+            if (cantonDigi != null && !cantonDigi.isBlank() && canton != null
+                    && !cantonDigi.trim().equals(canton.trim())) {
+                String divergence = refusSousPrefectureDivergente(code, cantonDigi.trim(), canton.trim(),
+                        districtsSafValides(cantonDigi, province), valides);
+                if (divergence != null) {
+                    return divergence;
+                }
+            }
+        } catch (Exception e) {
+            log.warn("Sous-prefecture de la correction illisible pour {}, message general conserve : {}",
+                    dto.getCodCliente(), e.getMessage());
+        }
+        return refus;
+    }
+
+    /**
+     * Le district refuse est-il valide dans la sous-prefecture choisie dans la correction ? Si oui,
+     * la cause n'est pas le district mais la sous-prefecture restee differente dans SAF : le message
+     * le dit. Rend {@code null} quand ce n'est pas le cas (le message general s'applique).
+     */
+    static String refusSousPrefectureDivergente(String district, String cantonDigi, String cantonSaf,
+                                                List<Map.Entry<String, String>> districtsDigi,
+                                                List<Map.Entry<String, String>> districtsSaf) {
+        if (districtsDigi == null) {
+            return null;
+        }
+        String libelle = districtsDigi.stream().filter(v -> v.getKey().equals(district))
+                .map(Map.Entry::getValue).findFirst().orElse(null);
+        if (libelle == null) {
+            return null;
+        }
+        String liste = (districtsSaf == null ? List.<Map.Entry<String, String>>of() : districtsSaf).stream()
+                .map(v -> v.getKey() + " " + v.getValue())
+                .collect(java.util.stream.Collectors.joining(", "));
+        return "Validation refusee avant SAF : le district '" + district + " " + libelle + "' appartient a la "
+                + "sous-prefecture " + cantonDigi + " choisie dans la correction, mais la fiche SAF du membre est "
+                + "encore rattachee a la sous-prefecture " + cantonSaf + ". digi ne transmet pas la sous-prefecture "
+                + "a SAF : faites-la corriger dans SAF (" + cantonDigi + " au lieu de " + cantonSaf + "), puis "
+                + "validez a nouveau. Si le membre habite bien la sous-prefecture " + cantonSaf + ", rejetez la "
+                + "fiche et choisissez un de ses districts : " + liste + ".";
     }
 
     /** Lit la fiche SAF seulement si un controle en a besoin (referentiel non vide). */
