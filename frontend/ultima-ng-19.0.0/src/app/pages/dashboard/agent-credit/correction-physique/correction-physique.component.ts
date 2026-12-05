@@ -79,10 +79,15 @@ export class CorrectionPhysiqueComponent {
         });
     }
 
+    /** Ce que la BI reproche à la fiche, transmis par « Corrections à faire » et rappelé dans le formulaire. */
+    aCorriger: string | null = null;
+
     ngOnInit(): void {
         this.loadUser();
         // V230 : ouvert depuis « Corrections à faire », l'écran arrive avec le numéro du membre et lance la recherche.
-        const codCliente = new URLSearchParams(window.location.search).get('codCliente');
+        const parametres = new URLSearchParams(window.location.search);
+        const codCliente = parametres.get('codCliente');
+        this.aCorriger = parametres.get('aCorriger');
         if (codCliente && /^\d{9,11}$/.test(codCliente)) {
             this.searchForm.patchValue({ codCliente });
             this.searchFicheSignaletique();

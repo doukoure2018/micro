@@ -19,6 +19,7 @@ import { ReferenceData } from '@/interface/reference-data.interface';
 import { FicheSignaletique } from '@/interface/ficheSignaletique';
 import { PersonnePhysique } from '@/interface/personnePhysique';
 import { TextareaModule } from 'primeng/textarea';
+import { activiteAutorisee, messageRegleMembre, naissancePlausible, telephoneMembre } from '@/service/fiche-membre.validators';
 
 @Component({
     selector: 'app-add-personne-physique',
@@ -34,13 +35,10 @@ export class AddPersonnePhysiqueComponent implements OnInit {
     private _ficheData?: FicheSignaletique;
     @Input()
     set ficheData(value: FicheSignaletique | undefined) {
-        console.log('=== FicheData setter called ===');
-        console.log('Received value:', value);
         this._ficheData = value;
 
         // Only populate if we have both data and form
         if (value && this.personneForm) {
-            console.log('Both data and form exist, populating now');
             setTimeout(() => {
                 this.populateFormFromFiche();
             }, 0);
@@ -49,6 +47,9 @@ export class AddPersonnePhysiqueComponent implements OnInit {
     get ficheData(): FicheSignaletique | undefined {
         return this._ficheData;
     }
+
+    /** Ce que la BI reproche à la fiche (« Corrections à faire ») : rappelé en tête du formulaire. */
+    @Input() aCorriger?: string | null;
 
     @Output() onSave = new EventEmitter<PersonnePhysique>();
     @Output() onCancel = new EventEmitter<void>();
@@ -79,6 +80,7 @@ export class AddPersonnePhysiqueComponent implements OnInit {
     etatCivilOptions = [
         { label: 'Célibataire', value: 'S' },
         { label: 'Marié(e)', value: 'C' },
+        { label: 'Veuf(ve)', value: 'V' },
         { label: 'Autre', value: 'O' }
     ];
 
@@ -128,16 +130,12 @@ export class AddPersonnePhysiqueComponent implements OnInit {
     ngOnInit(): void {
         this.chargerSecteursSaf();
         this.chargerActivitesSaf();
-        console.log('=== Component ngOnInit ===');
-        console.log('ficheData at init:', this.ficheData);
-        console.log('userId at init:', this.userId);
 
         this.initializeForm();
         this.surveillerCodeClientExistant();
 
         // Try to populate if we already have data
         if (this.ficheData) {
-            console.log('Data exists at init, populating form');
             this.populateFormFromFiche();
         }
 
@@ -239,12 +237,14 @@ export class AddPersonnePhysiqueComponent implements OnInit {
             prenomClient: ['', Validators.required],
 
             // Contacts
-            telPrincipal: ['', [Validators.required, Validators.pattern(/^\d{9,10}$/)]],
+            // 9 chiffres, comme le contrôle de la BI : un numéro à 10 chiffres resterait en anomalie.
+            telPrincipal: ['', [Validators.required, telephoneMembre]],
             telOtro: [''],
 
             // Dates
-            fecVencim: [null],
-            fechNacimiento: [null, Validators.required],
+            // Exigée par la BI : une pièce sans date d'expiration reste une anomalie.
+            fecVencim: [null, Validators.required],
+            fechNacimiento: [null, [Validators.required, naissancePlausible]],
             dateAttente: [null],
 
             // Lieu et nationalité
@@ -267,8 +267,9 @@ export class AddPersonnePhysiqueComponent implements OnInit {
             codeAgence: [''],
 
             // Professionnel
-            codActividad: [''],
-            codProfesion: [''],
+            // Activité et profession : vides (ou activité 199), la fiche reste en anomalie dans la BI.
+            codActividad: ['', [Validators.required, activiteAutorisee]],
+            codProfesion: ['', Validators.required],
             codSector: ['', Validators.required],
             typeEntre: [''],
             nbrAnnee2: [null],
@@ -291,21 +292,17 @@ export class AddPersonnePhysiqueComponent implements OnInit {
     }
 
     populateFormFromFiche(): void {
-        console.log('=== populateFormFromFiche called ===');
 
         if (!this.ficheData) {
-            console.log('No fiche data available');
             return;
         }
 
         if (!this.personneForm) {
-            console.log('Form not initialized yet');
             return;
         }
 
         this.isPopulatingFromFiche = true;
 
-        console.log('Fiche data to use:', this.ficheData);
 
         // Map the data according to the actual response structure
         const formData = {
@@ -366,7 +363,6 @@ export class AddPersonnePhysiqueComponent implements OnInit {
             provServDestino: this.ficheData.provServDestino || ''
         };
 
-        console.log('Mapped form data:', formData);
 
         // Load cantons and districts if province is set
         if (formData.codProvincia) {
@@ -382,7 +378,6 @@ export class AddPersonnePhysiqueComponent implements OnInit {
             // Set canton after options are loaded
             if (codCanton) {
                 setTimeout(() => {
-                    console.log('Setting canton value:', codCanton);
                     this.personneForm.patchValue({ codCanton: codCanton });
 
                     // Load districts for the canton
@@ -392,9 +387,7 @@ export class AddPersonnePhysiqueComponent implements OnInit {
                     // Set district after district options are loaded
                     if (district) {
                         setTimeout(() => {
-                            console.log('Setting district value:', district);
                             this.personneForm.patchValue({ district: district });
-                            console.log('District set, form value:', this.personneForm.get('district')?.value);
                             this.isPopulatingFromFiche = false;
                         }, 100);
                     } else {
@@ -409,7 +402,6 @@ export class AddPersonnePhysiqueComponent implements OnInit {
             this.isPopulatingFromFiche = false;
         }
 
-        console.log('Form values after patching:', this.personneForm.value);
     }
 
     // Helper method to map PR to PO (since your data uses PR for Propriétaire)
@@ -451,7 +443,6 @@ export class AddPersonnePhysiqueComponent implements OnInit {
             correctionStatut: 'EN_ATTENTE'
         };
 
-        console.log('Submitting personne physique:', personnePhysique);
 
         this.userService
             .addPersonnePhysique$(personnePhysique)
@@ -462,7 +453,7 @@ export class AddPersonnePhysiqueComponent implements OnInit {
                     this.messageService.add({
                         severity: 'success',
                         summary: 'Succès',
-                        detail: 'Personne physique créée avec succès'
+                        detail: 'Correction enregistrée : elle attend maintenant la validation'
                     });
                     this.onSave.emit(response.data.personnePhysique as PersonnePhysique);
                 },
@@ -498,10 +489,10 @@ export class AddPersonnePhysiqueComponent implements OnInit {
 
     /** Libellés des champs pour le message de validation (listés quand le formulaire est refusé). */
     private readonly LIBELLES_CHAMPS: { [k: string]: string } = {
-        codCliente: 'Code client', numId: 'Numéro de pièce', typePiece: 'Type de pièce', nomCliente: 'Nom complet',
+        codCliente: 'Numéro de membre', numId: 'Numéro de pièce', typePiece: 'Type de pièce', nomCliente: 'Nom complet',
         nomClient: 'Nom', prenomClient: 'Prénom', telPrincipal: 'Téléphone principal', telOtro: 'Autre téléphone',
         fechNacimiento: 'Date de naissance', fecVencim: "Date d'expiration de la pièce", lieuxNaiss: 'Lieu de naissance',
-        nationalite: 'Nationalité', pays: 'Pays', codProvincia: 'Province', codCanton: 'Canton', district: 'District',
+        nationalite: 'Nationalité', pays: 'Pays', codProvincia: 'Préfecture', codCanton: 'Sous-préfecture', district: 'District',
         codSector: 'Secteur', codActividad: 'Activité', codProfesion: 'Profession', indSexo: 'Sexe', estCivil: 'État civil',
         conjoint: 'Conjoint', nomBeneficiario: 'Nom du bénéficiaire', relacBeneficiario: 'Relation avec le bénéficiaire',
         detDireccion: 'Adresse', typeHabit: "Type d'habitation", typeEntre: "Type d'entreprise"
@@ -514,12 +505,15 @@ export class AddPersonnePhysiqueComponent implements OnInit {
             const c = this.personneForm.get(k);
             if (!c || !c.invalid) return;
             const libelle = this.LIBELLES_CHAMPS[k] || k;
-            if (c.errors?.['maxlength']) {
+            const regle = messageRegleMembre(c);
+            if (regle) {
+                details.push(`${libelle} : ${regle}`);
+            } else if (c.errors?.['maxlength']) {
                 details.push(`${libelle} : ${c.errors['maxlength'].actualLength} caractères, maximum ${c.errors['maxlength'].requiredLength} (limite de la fiche SAF)`);
             } else if (c.errors?.['required']) {
                 details.push(`${libelle} : obligatoire`);
             } else if (c.errors?.['pattern']) {
-                details.push(`${libelle} : format invalide`);
+                details.push(k === 'telPrincipal' ? `${libelle} : 9 chiffres attendus, sans indicatif` : `${libelle} : format invalide`);
             } else {
                 details.push(`${libelle} : invalide`);
             }

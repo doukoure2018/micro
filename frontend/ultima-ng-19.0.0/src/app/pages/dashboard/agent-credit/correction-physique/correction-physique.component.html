@@ -279,7 +279,7 @@
     <p-dialog [(visible)]="state().showAddDialog" [modal]="true" [style]="{width: '90vw', maxWidth: '1000px'}"
         [draggable]="false" [resizable]="false" header="Corriger la personne Physique">
 
-        <app-add-personne-physique [userId]="state().user?.userId" [ficheData]="state().ficheSignaletique"
+        <app-add-personne-physique [userId]="state().user?.userId" [ficheData]="state().ficheSignaletique" [aCorriger]="aCorriger"
             (onSave)="onPersonnePhysiqueAdded($event)" (onCancel)="closeAddDialog()">
         </app-add-personne-physique>
     </p-dialog>

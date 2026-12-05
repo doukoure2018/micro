@@ -2,6 +2,11 @@
     <p-toast></p-toast>
 
     <form [formGroup]="personneForm" (ngSubmit)="onSubmit()">
+        <!-- Ce que la BI reproche à la fiche : l'agent sait d'emblée ce qu'il vient corriger -->
+        <div *ngIf="aCorriger" class="mb-3 p-3 border-round border-1 border-orange-300 bg-orange-50 text-orange-900">
+            <i class="pi pi-exclamation-triangle mr-2"></i><strong>À corriger sur cette fiche :</strong> {{ aCorriger }}
+        </div>
+        <p class="text-sm text-gray-600 mb-3">Les champs marqués d'un * sont obligatoires. Le bouton « Enregistrer » indique ceux qui manquent.</p>
         <!-- Section: Identification -->
         <div class="card mb-3">
             <div class="card-header">
@@ -10,14 +15,14 @@
             <div class="card-body">
                 <div class="grid">
                     <div class="col-12 md:col-4">
-                        <label for="codCliente">Code Client *</label>
+                        <label for="codCliente">Numéro de membre *</label>
                         <input id="codCliente" type="text" pInputText formControlName="codCliente"
                             [readonly]="ficheData" class="w-full" />
                         <small class="p-error" *ngIf="f['codCliente'].touched && f['codCliente'].errors?.['required']">
-                            Code client requis
+                            Numéro de membre requis
                         </small>
                         <small class="p-error" *ngIf="f['codCliente'].touched && f['codCliente'].errors?.['pattern']">
-                            Le code doit contenir 9 à 11 chiffres
+                            Le numéro de membre contient 9 à 11 chiffres
                         </small>
                     </div>
 
@@ -43,10 +48,13 @@
 
                 <div class="grid mt-3">
                     <div class="col-12 md:col-4">
-                        <label for="fecVencim">Date Expiration Pièce</label>
+                        <label for="fecVencim">Date Expiration Pièce *</label>
                         <p-calendar id="fecVencim" formControlName="fecVencim" dateFormat="dd/mm/yy" [showIcon]="true"
                             appendTo="body" styleClass="w-full">
                         </p-calendar>
+                        <small class="p-error" *ngIf="f['fecVencim'].touched && f['fecVencim'].errors?.['required']">
+                            Date d'expiration requise : sans elle, la fiche reste en anomalie
+                        </small>
                     </div>
                 </div>
             </div>
@@ -106,12 +114,15 @@
                     <div class="col-12 md:col-3">
                         <label for="fechNacimiento">Date Naissance *</label>
                         <p-calendar id="fechNacimiento" formControlName="fechNacimiento" dateFormat="dd/mm/yy"
-                            [showIcon]="true" [yearNavigator]="true" [yearRange]="'1920:2020'" appendTo="body"
+                            [showIcon]="true" [yearNavigator]="true" [yearRange]="'1920:2030'" appendTo="body"
                             styleClass="w-full">
                         </p-calendar>
                         <small class="p-error"
                             *ngIf="f['fechNacimiento'].touched && f['fechNacimiento'].errors?.['required']">
                             Date de naissance requise
+                        </small>
+                        <small class="p-error" *ngIf="f['fechNacimiento'].errors?.['naissance']">
+                            Date de naissance invraisemblable : vérifiez l'année
                         </small>
                     </div>
 
@@ -169,14 +180,14 @@
                 <div class="grid">
                     <div class="col-12 md:col-6">
                         <label for="telPrincipal">Téléphone Principal *</label>
-                        <input id="telPrincipal" type="text" pInputText formControlName="telPrincipal" class="w-full" />
+                        <input id="telPrincipal" type="text" inputmode="numeric" maxlength="9" placeholder="9 chiffres" pInputText formControlName="telPrincipal" class="w-full" />
                         <small class="p-error"
                             *ngIf="f['telPrincipal'].touched && f['telPrincipal'].errors?.['required']">
                             Téléphone requis
                         </small>
                         <small class="p-error"
                             *ngIf="f['telPrincipal'].touched && f['telPrincipal'].errors?.['pattern']">
-                            Format invalide (9-10 chiffres)
+                            9 chiffres attendus, sans indicatif ni espace
                         </small>
                     </div>
 
@@ -202,31 +213,31 @@
                     </div>
 
                     <div class="col-12 md:col-3">
-                        <label for="codProvincia">Province *</label>
+                        <label for="codProvincia">Préfecture *</label>
                         <p-dropdown id="codProvincia" [options]="provinceOptions" formControlName="codProvincia"
                             placeholder="Sélectionner" [filter]="true" filterPlaceholder="Rechercher..."
                             styleClass="w-full">
                         </p-dropdown>
                         <small class="p-error" *ngIf="f['codProvincia'].touched && f['codProvincia'].errors?.['required']">
-                            Province requise
+                            Préfecture requise
                         </small>
                     </div>
 
                     <div class="col-12 md:col-3">
-                        <label for="codCanton">Canton *</label>
+                        <label for="codCanton">Sous-préfecture *</label>
                         <p-dropdown id="codCanton" [options]="cantonOptions" formControlName="codCanton"
-                            placeholder="Sélectionner d'abord une province" [filter]="true" 
+                            placeholder="Sélectionner d'abord une préfecture" [filter]="true" 
                             filterPlaceholder="Rechercher..." styleClass="w-full">
                         </p-dropdown>
                         <small class="p-error" *ngIf="f['codCanton'].touched && f['codCanton'].errors?.['required']">
-                            Canton requis
+                            Sous-préfecture requise
                         </small>
                     </div>
 
                     <div class="col-12 md:col-3">
                         <label for="district">District *</label>
                         <p-dropdown id="district" [options]="districtOptions" formControlName="district"
-                            placeholder="Sélectionner d'abord un canton" [filter]="true" 
+                            placeholder="Sélectionner d'abord une sous-préfecture" [filter]="true" 
                             filterPlaceholder="Rechercher..." styleClass="w-full">
                         </p-dropdown>
                         <small class="p-error" *ngIf="f['district'].touched && f['district'].errors?.['required']">
@@ -272,23 +283,32 @@
                     </div>
 
                     <div class="col-12 md:col-3">
-                        <label for="codActividad">Activité</label>
+                        <label for="codActividad">Activité *</label>
                         <p-dropdown id="codActividad" [options]="activityOptions" formControlName="codActividad"
                             placeholder="Sélectionner" [filter]="true" filterPlaceholder="Rechercher..."
                             styleClass="w-full">
                         </p-dropdown>
+                        <small class="p-error" *ngIf="f['codActividad'].touched && f['codActividad'].errors?.['required']">
+                            Activité requise
+                        </small>
+                        <small class="p-error" *ngIf="f['codActividad'].errors?.['activiteInterdite']">
+                            « À ne pas utiliser » n'est pas une activité : choisissez l'activité réelle du membre
+                        </small>
                     </div>
 
                     <div class="col-12 md:col-3">
-                        <label for="codProfesion">Profession</label>
+                        <label for="codProfesion">Profession *</label>
                         <p-dropdown id="codProfesion" [options]="professionOptions" formControlName="codProfesion"
                             placeholder="Sélectionner" [filter]="true" filterPlaceholder="Rechercher..."
                             styleClass="w-full">
                         </p-dropdown>
+                        <small class="p-error" *ngIf="f['codProfesion'].touched && f['codProfesion'].errors?.['required']">
+                            Profession requise
+                        </small>
                     </div>
 
                     <div class="col-12 md:col-3">
-                        <label for="typeEntre">Type Entreprise</label>
+                        <label for="typeEntre">Local de l'activité</label>
                         <p-dropdown id="typeEntre" [options]="typeEntreOptions" formControlName="typeEntre"
                             placeholder="Sélectionner" styleClass="w-full">
                         </p-dropdown>
@@ -375,12 +395,11 @@
             <p-button label="Annuler" severity="secondary" (click)="cancel()" [disabled]="loading()">
             </p-button>
             <p-button label="Enregistrer" type="submit" [loading]="loading()"
-                [disabled]="personneForm.invalid || loading()">
+                [disabled]="loading()">
             </p-button>
         </div>
     </form>
 
-    <p-toast></p-toast>
 </div>
 <!-- Client deja existant : proposition de bascule vers la mise a jour de la fiche -->
 <p-dialog header="Client déjà existant" [visible]="clientExistant() !== null" (visibleChange)="!$event && fermerDialogClientExistant()" [modal]="true" [style]="{ width: '440px' }" [closable]="true">
