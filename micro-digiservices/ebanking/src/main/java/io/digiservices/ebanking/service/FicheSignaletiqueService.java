@@ -9,6 +9,9 @@ import java.util.Map;
 
 public interface FicheSignaletiqueService {
      Map<String, Object> updateFicheSignaletique(UpdateFicheSignaletiqueDTO dto);
+
+     /** La procedure SAF de mise a jour de la fiche recoit-elle la sous-prefecture (@p_cod_canton) ? */
+     boolean sousPrefectureTransmise();
      FicheSignaletiqueResponseDTO getFicheSignaletique(String codCliente);
 
      /**

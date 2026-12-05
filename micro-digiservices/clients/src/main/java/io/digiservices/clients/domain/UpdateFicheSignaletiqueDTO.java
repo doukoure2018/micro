@@ -58,6 +58,8 @@ public class UpdateFicheSignaletiqueDTO {
     private Integer nbrAnnee2;
     private Integer nbrEnfant;
     private String district;
+    /** Sous-prefecture (COD_CANTON). Renseignee par ecredit seulement quand SAF sait la recevoir. */
+    private String codCanton;
     private String agence;
     private String pays;
 

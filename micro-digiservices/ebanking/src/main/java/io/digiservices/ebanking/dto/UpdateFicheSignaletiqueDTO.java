@@ -87,6 +87,10 @@ public class UpdateFicheSignaletiqueDTO {
     @Size(max = 5, message = "Le district ne doit pas dépasser 5 caractères")
     private String district;
 
+    /** Sous-prefecture (COD_CANTON) ; nulle = la procedure SAF garde celle de la fiche. */
+    @Size(max = 5, message = "La sous-préfecture ne doit pas dépasser 5 caractères")
+    private String codCanton;
+
     @Size(max = 80, message = "L'agence ne doit pas dépasser 80 caractères")
     private String agence;
 

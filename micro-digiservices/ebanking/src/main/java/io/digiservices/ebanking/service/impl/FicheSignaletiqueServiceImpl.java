@@ -57,6 +57,11 @@ public class FicheSignaletiqueServiceImpl implements FicheSignaletiqueService {
     private static final int WARNING_THRESHOLD_MS = 30000; // 30 seconds
 
     @Override
+    public boolean sousPrefectureTransmise() {
+        return repository.sousPrefectureTransmise();
+    }
+
+    @Override
     @Transactional(timeout = 60) // Add transaction timeout
     public Map<String, Object> updateFicheSignaletique(UpdateFicheSignaletiqueDTO dto) {
         log.info("Mise à jour de la fiche signalétique pour le client: {}", dto.getCodCliente());
@@ -251,6 +256,7 @@ public class FicheSignaletiqueServiceImpl implements FicheSignaletiqueService {
         cleaned.setRelacBeneficiario(dataCleaner.cleanName(dto.getRelacBeneficiario(), 20));
         cleaned.setDetDireccion(dataCleaner.cleanAddress(dto.getDetDireccion(), 80));
         cleaned.setDistrict(dataCleaner.cleanCode(dto.getDistrict(), 5));
+        cleaned.setCodCanton(dataCleaner.cleanCode(dto.getCodCanton(), 5));
         cleaned.setAgence(dataCleaner.cleanName(dto.getAgence(), 80));
         cleaned.setPays(dataCleaner.cleanCode(dto.getPays(), 5));
         cleaned.setNumId(dataCleaner.cleanIdentificationNumber(dto.getNumId(), 30));

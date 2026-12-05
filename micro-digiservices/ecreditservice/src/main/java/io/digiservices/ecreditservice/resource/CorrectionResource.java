@@ -818,6 +818,8 @@ public class CorrectionResource {
      * figure pas dans le DTO de correction : il est lu dans la fiche SAF.</p>
      */
     private String controlerDistrictContreSaf(UpdateFicheSignaletiqueDTO dto, List<String> avertissements) {
+        // Jamais la sous-prefecture venue du navigateur : seule celle de la correction enregistree compte.
+        dto.setCodCanton(null);
         String code = dto.getDistrict() == null ? null : dto.getDistrict().trim();
         if (code == null || code.isEmpty()) {
             return null;
@@ -827,6 +829,25 @@ public class CorrectionResource {
         String province = dto.getCodProvincia() != null && !dto.getCodProvincia().isBlank()
                 ? dto.getCodProvincia()
                 : (ficheSaf == null ? null : valeurCle(ficheSaf, "codProvincia"));
+
+        // La sous-prefecture de la correction part vers SAF quand la procedure SAF sait la recevoir :
+        // le district se juge alors dans CETTE sous-prefecture, et non plus dans celle que SAF porte.
+        String cantonCorrige = null;
+        try {
+            cantonCorrige = correctionService.findPersonnePhysiqueByCodClientes(dto.getCodCliente())
+                    .map(PersonnePhysique::getCodCanton).map(String::trim).filter(c -> !c.isEmpty()).orElse(null);
+            if (cantonCorrige != null && !cantonCorrige.equals(canton == null ? null : canton.trim())
+                    && sousPrefectureATransmettre(code, districtsSafValides(cantonCorrige, province),
+                            Boolean.TRUE.equals(ebankingClient.sousPrefectureTransmise().get("transmise")))) {
+                dto.setCodCanton(cantonCorrige);
+                log.info("Correction PP {} : sous-prefecture {} transmise a SAF (SAF portait {})",
+                        dto.getCodCliente(), sousPrefecture(province, cantonCorrige), sousPrefecture(province, canton));
+                return null;
+            }
+        } catch (Exception e) {
+            log.warn("Sous-prefecture de la correction non transmise pour {} : {}", dto.getCodCliente(), e.getMessage());
+            dto.setCodCanton(null);
+        }
 
         List<Map.Entry<String, String>> valides;
         try {
@@ -843,23 +864,31 @@ public class CorrectionResource {
         // 05/12/2026 (membre 51300001095) : la correction porte sous-prefecture 201 + district 323,
         // coherents, mais SAF garde la sous-prefecture 209 que digi ne lui transmet pas. Le refus
         // reste du (SAF n'accepterait pas ce district), mais il doit dire quoi faire.
-        try {
-            String cantonDigi = correctionService.findPersonnePhysiqueByCodClientes(dto.getCodCliente())
-                    .map(PersonnePhysique::getCodCanton).orElse(null);
-            if (cantonDigi != null && !cantonDigi.isBlank() && canton != null
-                    && !cantonDigi.trim().equals(canton.trim())) {
+        if (cantonCorrige != null && canton != null && !cantonCorrige.equals(canton.trim())) {
+            try {
                 String divergence = refusSousPrefectureDivergente(code,
-                        sousPrefecture(province, cantonDigi), sousPrefecture(province, canton),
-                        districtsSafValides(cantonDigi, province), valides);
+                        sousPrefecture(province, cantonCorrige), sousPrefecture(province, canton),
+                        districtsSafValides(cantonCorrige, province), valides);
                 if (divergence != null) {
                     return divergence;
                 }
+            } catch (Exception e) {
+                log.warn("Districts de la sous-prefecture corrigee illisibles pour {}, message general conserve : {}",
+                        dto.getCodCliente(), e.getMessage());
             }
-        } catch (Exception e) {
-            log.warn("Sous-prefecture de la correction illisible pour {}, message general conserve : {}",
-                    dto.getCodCliente(), e.getMessage());
         }
         return refus;
+    }
+
+    /**
+     * Faut-il envoyer a SAF la sous-prefecture de la correction ? Oui si SAF sait la recevoir et si
+     * le district saisi lui appartient. Sinon rien ne change : SAF garde sa sous-prefecture et le
+     * district est juge contre elle, comme avant.
+     */
+    static boolean sousPrefectureATransmettre(String district, List<Map.Entry<String, String>> districtsCorriges,
+                                              boolean safLaRecoit) {
+        return safLaRecoit && district != null && districtsCorriges != null
+                && districtsCorriges.stream().anyMatch(v -> v.getKey().equals(district.trim()));
     }
 
     /** Noms des sous-prefectures de SAF (PA.PA_CANTONES), cle « prefecture;sous-prefecture ». */
@@ -1879,7 +1908,11 @@ public class CorrectionResource {
     private static void affecterChamp(UpdateFicheSignaletiqueDTO dto, String champ, String valeur) {
         switch (champ) {
             case "codSector" -> dto.setCodSector(valeur);
-            case "district" -> dto.setDistrict(valeur);
+            case "district" -> {
+                // Le district reprend la valeur de SAF : la sous-prefecture de la correction ne part plus avec.
+                dto.setDistrict(valeur);
+                dto.setCodCanton(null);
+            }
             case "codProvincia" -> dto.setCodProvincia(valeur);
             case "codActividad" -> dto.setCodActividad(valeur);
             case "codProfesion" -> dto.setCodProfesion(valeur);
