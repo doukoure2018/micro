@@ -128,6 +128,10 @@ public interface EbankingClient {
     @PutMapping(path = "/ebanking/fiche-signaletique")
     Map<String, Object> updateFicheSignaletique(@RequestBody UpdateFicheSignaletiqueDTO dto);
 
+    /** {transmise: true} quand la procedure SAF de mise a jour de la fiche recoit la sous-prefecture. */
+    @GetMapping(path = "/ebanking/fiche-signaletique-solde/capacites/sous-prefecture")
+    Map<String, Object> sousPrefectureTransmise();
+
     /** Référentiel SAF des secteurs économiques (CL.CL_SECTOR_ECONOMICO) : {sectorEconomicoPKId:{COD_EMPRESA, COD_SECTOR}, DES_SECTOR}. */
     @GetMapping(path = "/ebanking/ecredit/sector")
     List<Map<String, Object>> getSecteursEconomiques();

@@ -56,6 +56,17 @@ public class FicheSignaletiqueRepository {
         // Définir les valeurs avec troncation préventive
         setParameterValues(storedProcedure, dto);
 
+        // Sous-prefecture : transmise seulement si la procedure SAF a recu le parametre @p_cod_canton.
+        // L'envoyer a une procedure qui ne le connait pas ferait echouer TOUTES les validations.
+        if (dto.getCodCanton() != null && !dto.getCodCanton().isBlank()) {
+            if (!sousPrefectureTransmise() && !lireSousPrefectureTransmise()) {
+                throw new ApiException("La procédure SAF de mise à jour de la fiche ne reçoit pas encore la "
+                        + "sous-préfecture (@p_cod_canton) : la correction n'a pas été envoyée.");
+            }
+            storedProcedure.registerStoredProcedureParameter("p_cod_canton", String.class, ParameterMode.IN);
+            storedProcedure.setParameter("p_cod_canton", truncate(dto.getCodCanton().trim(), 5));
+        }
+
         // Exécuter la procédure
         storedProcedure.execute();
 
@@ -68,6 +79,40 @@ public class FicheSignaletiqueRepository {
         result.put("message", resultMessage);
 
         return result;
+    }
+
+    private static final long VALIDITE_CAPACITE_MS = 5 * 60 * 1000L;
+    private volatile Boolean sousPrefectureTransmise;
+    private volatile long sousPrefectureLueA;
+
+    /**
+     * La procedure CL.SP_UPDATE_FICHE_SIGNALETIQUE_CLIENT recoit-elle @p_cod_canton ? Lu dans le
+     * catalogue SAF et garde cinq minutes : le jour ou la procedure est modifiee dans SAF, digi
+     * transmet la sous-prefecture sans redeploiement ; si elle est retablie, il cesse de meme.
+     */
+    @Transactional(readOnly = true)
+    public boolean sousPrefectureTransmise() {
+        Boolean connu = sousPrefectureTransmise;
+        if (connu != null && System.currentTimeMillis() - sousPrefectureLueA < VALIDITE_CAPACITE_MS) {
+            return connu;
+        }
+        return lireSousPrefectureTransmise();
+    }
+
+    private boolean lireSousPrefectureTransmise() {
+        boolean oui = false;
+        try {
+            Object n = entityManager.createNativeQuery(
+                    "SELECT COUNT(*) FROM sys.parameters "
+                            + "WHERE object_id = OBJECT_ID('CL.SP_UPDATE_FICHE_SIGNALETIQUE_CLIENT') "
+                            + "AND name = '@p_cod_canton'").getSingleResult();
+            oui = n instanceof Number nombre && nombre.intValue() > 0;
+        } catch (Exception e) {
+            log.warn("Capacite « sous-prefecture » de la procedure SAF illisible, consideree absente : {}", e.getMessage());
+        }
+        sousPrefectureTransmise = oui;
+        sousPrefectureLueA = System.currentTimeMillis();
+        return oui;
     }
 
     private void validateCriticalLengths(UpdateFicheSignaletiqueDTO dto) {

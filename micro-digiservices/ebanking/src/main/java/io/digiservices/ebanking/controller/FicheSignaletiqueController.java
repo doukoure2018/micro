@@ -230,6 +230,16 @@ public class FicheSignaletiqueController {
     }
 
     /**
+     * digi peut-il envoyer la sous-prefecture a SAF ? Vrai des que la procedure
+     * CL.SP_UPDATE_FICHE_SIGNALETIQUE_CLIENT a recu le parametre @p_cod_canton.
+     * Sous /fiche-signaletique-solde/** : perimetre ouvert a Feign, et lu en production.
+     */
+    @GetMapping("/fiche-signaletique-solde/capacites/sous-prefecture")
+    public Map<String, Object> sousPrefectureTransmise() {
+        return Map.of("transmise", ficheSignaletiqueService.sousPrefectureTransmise());
+    }
+
+    /**
      * Derniers mouvements d'un compte du client, Production et Middleware cote a cote.
      * Sous /fiche-signaletique-solde/** pour rester dans le perimetre deja ouvert a Feign.
      */

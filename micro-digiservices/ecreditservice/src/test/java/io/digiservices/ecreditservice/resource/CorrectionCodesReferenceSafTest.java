@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -242,5 +243,17 @@ class CorrectionCodesReferenceSafTest {
         List<Map.Entry<String, String>> faranah = List.of(Map.entry("301", "CENTRE"));
         assertNull(CorrectionResource.refusSousPrefectureDivergente("323", "201", "209", faranah, List.of()));
         assertNull(CorrectionResource.refusSousPrefectureDivergente("323", "201", "209", null, List.of()));
+    }
+
+    @Test
+    @DisplayName("la sous-prefecture corrigee n est transmise que si SAF la recoit ET que le district lui appartient")
+    void sousPrefectureATransmettre() {
+        List<Map.Entry<String, String>> faranah = List.of(Map.entry("323", "TONKOLONKO I"));
+
+        assertTrue(CorrectionResource.sousPrefectureATransmettre("323", faranah, true));
+        assertFalse(CorrectionResource.sousPrefectureATransmettre("323", faranah, false), "procedure SAF pas encore modifiee");
+        assertFalse(CorrectionResource.sousPrefectureATransmettre("311", faranah, true), "district etranger a la sous-prefecture");
+        assertFalse(CorrectionResource.sousPrefectureATransmettre("323", List.of(), true), "referentiel injoignable");
+        assertFalse(CorrectionResource.sousPrefectureATransmettre(null, faranah, true));
     }
 }
