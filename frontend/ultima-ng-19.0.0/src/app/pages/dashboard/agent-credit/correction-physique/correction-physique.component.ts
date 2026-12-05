@@ -230,7 +230,7 @@ export class CorrectionPhysiqueComponent {
     }
 
     getCantonLabel(provinceCode: string, cantonCode: string): string {
-        return ReferenceData.getCantonName(cantonCode);
+        return ReferenceData.getCantonName(cantonCode, provinceCode);
     }
 
     getDistrictLabel(code: string, provinceCode: string, cantonCode: string): string {
