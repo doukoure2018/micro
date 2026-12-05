@@ -225,11 +225,14 @@ class CorrectionCodesReferenceSafTest {
         List<Map.Entry<String, String>> faranah = List.of(Map.entry("323", "TONKOLONKO I"), Map.entry("399", "AUTRES LOCALITES"));
         List<Map.Entry<String, String>> passayah = List.of(Map.entry("301", "C.R DE PASSAYAH"), Map.entry("399", "AUTRES LOCALITES"));
 
-        String refus = CorrectionResource.refusSousPrefectureDivergente("323", "201", "209", faranah, passayah);
+        String refus = CorrectionResource.refusSousPrefectureDivergente("323",
+                CorrectionResource.sousPrefecture("110", "201"), CorrectionResource.sousPrefecture("110", "209"),
+                faranah, passayah);
 
         assertNotNull(refus);
         assertTrue(refus.contains("323 TONKOLONKO I"), refus);
-        assertTrue(refus.contains("201 au lieu de 209"), "dire la correction a faire dans SAF : " + refus);
+        assertTrue(refus.contains("201 FARANAH au lieu de 209 PASSAYAH"), "dire la correction a faire dans SAF, par son nom : " + refus);
+        assertEquals("999", CorrectionResource.sousPrefecture("110", "999"), "nom inconnu : le code seul");
         assertTrue(refus.contains("301 C.R DE PASSAYAH"), "et garder les districts de la sous-prefecture SAF : " + refus);
     }
 

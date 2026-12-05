@@ -848,7 +848,8 @@ public class CorrectionResource {
                     .map(PersonnePhysique::getCodCanton).orElse(null);
             if (cantonDigi != null && !cantonDigi.isBlank() && canton != null
                     && !cantonDigi.trim().equals(canton.trim())) {
-                String divergence = refusSousPrefectureDivergente(code, cantonDigi.trim(), canton.trim(),
+                String divergence = refusSousPrefectureDivergente(code,
+                        sousPrefecture(province, cantonDigi), sousPrefecture(province, canton),
                         districtsSafValides(cantonDigi, province), valides);
                 if (divergence != null) {
                     return divergence;
@@ -859,6 +860,33 @@ public class CorrectionResource {
                     dto.getCodCliente(), e.getMessage());
         }
         return refus;
+    }
+
+    /** Noms des sous-prefectures de SAF (PA.PA_CANTONES), cle « prefecture;sous-prefecture ». */
+    private static final Map<String, String> SOUS_PREFECTURES = chargerSousPrefectures();
+
+    private static Map<String, String> chargerSousPrefectures() {
+        Map<String, String> noms = new java.util.HashMap<>();
+        try (var flux = CorrectionResource.class.getResourceAsStream("/saf/sous-prefectures.csv")) {
+            if (flux != null) {
+                for (String ligne : new String(flux.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8).split("\\R")) {
+                    String[] c = ligne.split(";", 3);
+                    if (c.length == 3 && !ligne.startsWith("#")) {
+                        noms.put(c[0].trim() + ";" + c[1].trim(), c[2].trim());
+                    }
+                }
+            }
+        } catch (Exception e) {
+            log.warn("Noms des sous-prefectures illisibles, les codes seront affiches seuls : {}", e.getMessage());
+        }
+        return noms;
+    }
+
+    /** « 201 FARANAH », ou le code seul quand le nom est inconnu. */
+    static String sousPrefecture(String province, String canton) {
+        String code = canton == null ? "" : canton.trim();
+        String nom = province == null ? null : SOUS_PREFECTURES.get(province.trim() + ";" + code);
+        return nom == null ? code : code + " " + nom;
     }
 
     /**
