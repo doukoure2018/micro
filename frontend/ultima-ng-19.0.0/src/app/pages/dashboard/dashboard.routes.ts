@@ -205,6 +205,12 @@ export default [
         loadComponent: () => import('./comptes-hors-agence/comptes-hors-agence.component').then((c) => c.ComptesHorsAgenceComponent)
     },
     {
+        path: 'membres-anomalie',
+        canActivate: [HabilitationGuard],
+        data: { breadcrumb: 'Membres en anomalie', rubriques: ['ANOMALIES_MEMBRES', 'ANOMALIES_MEMBRES_SUIVI', 'AUDIT_CLIENTELE'] },
+        loadComponent: () => import('./membres-anomalie/membres-anomalie.component').then((c) => c.MembresAnomalieComponent)
+    },
+    {
         path: 'evolution-ecarts',
         canActivate: [HabilitationGuard],
         data: { breadcrumb: 'Évolution des écarts', rubriques: ['EVOLUTION_ECARTS', 'AUDIT_CAISSE'] },

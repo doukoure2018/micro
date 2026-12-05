@@ -1,3 +1,4 @@
+import { FiltresMembresAnomalie } from '@/interface/membre-anomalie';
 import { inject, Injectable } from '@angular/core';
 import { StorageService } from './storage.service';
 import { HttpClient, HttpErrorResponse, HttpHeaders, HttpParams } from '@angular/common/http';
@@ -2308,6 +2309,21 @@ export class UserService {
         return p;
     }
 
+
+    // ==================== Membres en anomalie (V233, lot 2) ====================
+    getMembresAnomalie$ = (f: FiltresMembresAnomalie) =>
+        <Observable<IResponse>>this.http.get<IResponse>(`${this.server}/ecredit/membres-anomalie`, { params: this.paramsMembresAnomalie(f) }).pipe(catchError(this.handleError));
+    exportMembresAnomalie$ = (f: FiltresMembresAnomalie) =>
+        this.http.get(`${this.server}/ecredit/membres-anomalie/export`, { params: this.paramsMembresAnomalie(f), responseType: 'blob', observe: 'response' });
+    private paramsMembresAnomalie(f: FiltresMembresAnomalie): Record<string, string | boolean> {
+        const p: Record<string, string | boolean> = { tout: f.tout };
+        if (f.etat) p['etat'] = f.etat;
+        if (f.agence) p['agence'] = f.agence;
+        if (f.creePar) p['creePar'] = f.creePar;
+        if (f.anomalie) p['anomalie'] = f.anomalie;
+        if (f.recherche) p['recherche'] = f.recherche;
+        return p;
+    }
 
     // Habilitations par departement (V178) : le porte-cles du compte connecte.
     getHabilitations$ = () => <Observable<IResponse>>this.http.get<IResponse>(`${this.server}/ecredit/habilitations/moi`).pipe(catchError(this.handleError));
