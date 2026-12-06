@@ -1,6 +1,7 @@
 import { IResponse } from '@/interface/response';
 import { UserService } from '@/service/user.service';
-import { CommonModule } from '@angular/common';
+import { CommonModule, registerLocaleData } from '@angular/common';
+import localeFr from '@angular/common/locales/fr';
 import { Component, DestroyRef, OnInit, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
@@ -16,6 +17,30 @@ import { ToastModule } from 'primeng/toast';
 import { ToggleSwitchModule } from 'primeng/toggleswitch';
 import { TooltipModule } from 'primeng/tooltip';
 import { LIBELLES_FICHE, LIBELLES_LOT, dateFr, severiteFiche, severiteLot } from './outils-lots';
+
+registerLocaleData(localeFr);
+
+/** Les cinq états d'une fiche, dans l'ordre de la barre : du pas commencé au terminé. */
+const PARTS = [
+    { cle: 'aCorriger', libelle: 'Pas commencées', couleur: '#c9ced6', min: 0 },
+    { cle: 'aValider', libelle: 'Saisies, à valider', couleur: '#f59e0b', min: 12 },
+    { cle: 'rejetees', libelle: 'Rejetées', couleur: '#d92d20', min: 8 },
+    { cle: 'validees', libelle: 'Validées dans SAF', couleur: '#16a34a', min: 10 },
+    { cle: 'ecartees', libelle: 'Écartées', couleur: '#6b7280', min: 6 }
+];
+
+/** Le verdict d'une ligne (calculé par le serveur sur le rythme) : libellé, couleur, et rang du plus en retard au plus avancé. */
+const VERDICTS: { [k: string]: { libelle: string; severite: 'success' | 'info' | 'warn' | 'danger' | 'secondary'; rang: number } } = {
+    DELAI_DEPASSE: { libelle: 'Délai dépassé', severite: 'danger', rang: 0 },
+    PAS_DEMARRE: { libelle: 'Pas démarré', severite: 'danger', rang: 1 },
+    TRES_EN_RETARD: { libelle: 'Très en retard', severite: 'danger', rang: 2 },
+    EN_RETARD: { libelle: 'En retard', severite: 'warn', rang: 3 },
+    IMPORTE_AUJOURDHUI: { libelle: "Importé aujourd'hui", severite: 'info', rang: 4 },
+    DANS_LES_TEMPS: { libelle: 'Dans les temps', severite: 'success', rang: 5 },
+    TERMINE: { libelle: 'Terminé', severite: 'secondary', rang: 6 }
+};
+
+const nombre = (n: number, decimales = 0) => new Intl.NumberFormat('fr-FR', { maximumFractionDigits: decimales }).format(n || 0);
 
 interface Etape {
     libelle: string;
@@ -68,35 +93,74 @@ interface Etape {
             }
 
             @if (suivi(); as s) {
-            <!-- Les tuiles du niveau affiché -->
-            <div class="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-7 gap-3 mb-4">
-                <div class="p-3 rounded-lg border"><div class="text-2xl font-bold">{{ s.total.importees }}</div><div class="text-sm text-gray-600">Importées</div></div>
-                <div class="p-3 rounded-lg border"><div class="text-2xl font-bold text-orange-600">{{ s.total.restantes }}</div><div class="text-sm text-gray-600">Restantes</div></div>
-                <div class="p-3 rounded-lg border"><div class="text-2xl font-bold text-green-700">{{ s.total.validees }}</div><div class="text-sm text-gray-600">Validées dans SAF</div></div>
-                <div class="p-3 rounded-lg border"><div class="text-2xl font-bold">{{ s.total.avancement }} %</div><div class="text-sm text-gray-600">Avancement</div></div>
-                <div class="p-3 rounded-lg border"><div class="text-2xl font-bold">{{ s.total.jours != null ? 'J+' + s.total.jours : '—' }}</div><div class="text-sm text-gray-600">Lot ouvert le plus ancien</div></div>
-                <div class="p-3 rounded-lg border"><div class="text-2xl font-bold">{{ s.total.rythme }}</div><div class="text-sm text-gray-600">Validées par jour (7 j)</div></div>
-                <div class="p-3 rounded-lg border"><div class="text-lg font-bold">{{ finPrevue(s.total) }}</div><div class="text-sm text-gray-600">Fin prévue à ce rythme</div></div>
+            <!-- Le verdict du niveau affiché, en une phrase : c'est ce qu'on lit en premier -->
+            @if (vue(); as v) {
+            <div class="flex flex-wrap items-center gap-4 p-4 rounded-xl border mb-4" [ngClass]="v.bandeau.classe">
+                <i class="pi text-3xl" [ngClass]="v.bandeau.icone"></i>
+                <div class="flex-1" style="min-width: 260px">
+                    <div class="text-xs font-semibold uppercase tracking-wide">{{ v.bandeau.titre }}</div>
+                    <div class="text-xl font-bold leading-snug">{{ v.bandeau.phrase }}</div>
+                    @if (v.bandeau.detail) {<div class="text-sm mt-1 text-gray-700">{{ v.bandeau.detail }}</div>}
+                </div>
             </div>
+
+            <div class="grid grid-cols-1 xl:grid-cols-3 gap-4 mb-4">
+                <!-- Où en sont les fiches : une seule barre -->
+                <div class="xl:col-span-2 p-4 rounded-xl border">
+                    <div class="font-semibold">Où en sont les {{ s.total.importees | number: '1.0-0' : 'fr' }} fiches importées</div>
+                    <div class="flex h-8 rounded-lg overflow-hidden mt-3" style="gap: 2px">
+                        @for (part of v.parts; track part.cle) {
+                        <div [style.flex]="part.n + ' 1 0'" [style.min-width.px]="part.min" [style.background]="part.couleur" [pTooltip]="part.libelle + ' : ' + part.n"></div>
+                        }
+                    </div>
+                    <div class="grid grid-cols-2 md:grid-cols-5 gap-3 mt-4">
+                        @for (part of v.legende; track part.cle) {
+                        <div>
+                            <div class="flex items-center gap-2 text-sm text-gray-600"><span class="inline-block rounded-sm" style="width: 10px; height: 10px" [style.background]="part.couleur"></span>{{ part.libelle }}</div>
+                            <div class="text-2xl font-bold" [class.text-green-700]="part.cle === 'validees'">{{ part.n | number: '1.0-0' : 'fr' }}</div>
+                            <div class="text-xs text-gray-500">{{ part.pct }}</div>
+                        </div>
+                        }
+                    </div>
+                </div>
+
+                <!-- Le rythme réel face au rythme nécessaire -->
+                <div class="p-4 rounded-xl border">
+                    <div class="font-semibold">Rythme : validations par jour</div>
+                    @if (v.rythme; as ry) {
+                    <div class="mt-4">
+                        <div class="flex justify-between text-sm text-gray-600"><span>Nécessaire pour finir en {{ s.parametres.joursRetard }} jours</span><b class="text-gray-900">{{ ry.necessaireTexte }}</b></div>
+                        <div class="h-3 rounded-full bg-gray-800 mt-1"></div>
+                    </div>
+                    <div class="mt-4">
+                        <div class="flex justify-between text-sm text-gray-600"><span>Réalisé ces derniers jours</span><b [ngClass]="ry.couleurTexte">{{ s.total.rythme | number: '1.0-1' : 'fr' }}</b></div>
+                        <div class="h-3 rounded-full bg-gray-200 mt-1"><div class="h-3 rounded-full" [ngClass]="ry.couleurBarre" [style.width.%]="ry.pct" style="min-width: 6px"></div></div>
+                    </div>
+                    <div class="text-sm text-gray-700 mt-4">{{ ry.phrase }}</div>
+                    } @else {
+                    <div class="text-sm text-gray-600 mt-4">Aucun lot en cours dans ce périmètre.</div>
+                    }
+                    <div class="flex justify-between text-sm text-gray-600 mt-4 pt-3 border-t"><span>Lot ouvert le plus ancien</span><b class="text-gray-900">{{ s.total.jours != null ? 'J+' + s.total.jours : '—' }}</b></div>
+                    <div class="flex justify-between text-sm text-gray-600 mt-1"><span>Fin prévue à ce rythme</span><b class="text-gray-900">{{ finPrevue(s.total) }}</b></div>
+                </div>
+            </div>
+            }
 
             <!-- 1. L'avancement, ligne par ligne -->
             <h3 class="text-base font-semibold">{{ titreNiveau() }}</h3>
-            <p-table [value]="s.lignes" styleClass="p-datatable-sm mb-4" [rowHover]="true" sortMode="single">
+            <p-table [value]="s.lignes" styleClass="p-datatable-sm mb-4" [rowHover]="true" sortMode="single" sortField="_rang" [sortOrder]="1">
                 <ng-template pTemplate="header">
                     <tr>
                         <th pSortableColumn="libelle">{{ enteteNiveau() }} <p-sortIcon field="libelle"></p-sortIcon></th>
-                        <th class="text-right" pSortableColumn="importees">Importées <p-sortIcon field="importees"></p-sortIcon></th>
-                        <th class="text-right">À corriger</th>
+                        <th style="min-width: 180px">Avancement des fiches</th>
+                        <th class="text-right" pTooltip="Fiches qu'aucun agent n'a encore saisies">Pas commencées</th>
                         <th class="text-right" pTooltip="Correction saisie, pas encore validée dans SAF">À valider</th>
                         <th class="text-right">Rejetées</th>
                         <th class="text-right">Validées SAF</th>
-                        <th class="text-right">Écartées</th>
                         <th class="text-right" pSortableColumn="restantes">Restantes <p-sortIcon field="restantes"></p-sortIcon></th>
-                        <th pSortableColumn="avancement">Avancement <p-sortIcon field="avancement"></p-sortIcon></th>
-                        <th class="text-right" pSortableColumn="jours" pTooltip="Jours depuis l'import du lot ouvert le plus ancien">Jours <p-sortIcon field="jours"></p-sortIcon></th>
-                        <th class="text-right" pTooltip="Fiches validées par jour sur les 7 derniers jours">Rythme</th>
+                        <th pTooltip="Validations par jour : ce qui se fait, face à ce qu'il faut pour finir dans le délai">Rythme réel / nécessaire</th>
                         <th>Fin prévue</th>
-                        <th>État</th>
+                        <th pSortableColumn="_rang">Verdict <p-sortIcon field="_rang"></p-sortIcon></th>
                     </tr>
                 </ng-template>
                 <ng-template pTemplate="body" let-l>
@@ -104,29 +168,62 @@ interface Etape {
                         <td>
                             <b class="text-blue-700">{{ l.libelle || '(non rattaché)' }}</b>
                             @if (s.niveau === 'PS') {<span class="text-gray-500"> ({{ l.cle }})</span>}
-                            @if (l.importePar) {<div class="text-xs text-gray-600">DA : {{ l.importePar }}</div>}
+                            <div class="text-xs text-gray-600">{{ l.importees | number: '1.0-0' : 'fr' }} fiches{{ l.jours != null ? ' · J+' + l.jours : '' }}@if (l.importePar) { · DA : {{ l.importePar }}}</div>
                         </td>
-                        <td class="text-right">{{ l.importees }}</td>
+                        <td>
+                            <div class="flex h-4 rounded overflow-hidden" style="gap: 1px">
+                                @for (part of l._parts; track part.cle) {
+                                <div [style.flex]="part.n + ' 1 0'" [style.min-width.px]="part.min / 2" [style.background]="part.couleur" [pTooltip]="part.libelle + ' : ' + part.n"></div>
+                                }
+                            </div>
+                        </td>
                         <td class="text-right">{{ l.aCorriger }}</td>
                         <td class="text-right">{{ l.aValider }}</td>
                         <td class="text-right" [class.text-red-600]="l.rejetees > 0">{{ l.rejetees }}</td>
                         <td class="text-right text-green-700">{{ l.validees }}</td>
-                        <td class="text-right">{{ l.ecartees }}</td>
                         <td class="text-right font-semibold">{{ l.restantes }}</td>
-                        <td style="min-width: 120px"><p-progressBar [value]="l.avancement" [style]="{ height: '14px' }"></p-progressBar></td>
-                        <td class="text-right">{{ l.jours != null ? 'J+' + l.jours : '' }}</td>
-                        <td class="text-right">{{ l.rythme }}</td>
+                        <td class="whitespace-nowrap"><b [ngClass]="l._couleurRythme">{{ l.rythme | number: '1.0-1' : 'fr' }}</b> / {{ l._necessaire }}</td>
                         <td>{{ finPrevue(l) }}</td>
-                        <td><p-tag [value]="libelleLot(l.etat)" [severity]="severiteLot(l.etat)"></p-tag></td>
+                        <td><p-tag [value]="l._verdict" [severity]="l._severite"></p-tag></td>
                     </tr>
                 </ng-template>
                 <ng-template pTemplate="emptymessage">
-                    <tr><td colspan="13" class="text-center text-gray-500 py-4">Aucun lot {{ tous ? '' : 'ouvert ' }}dans ce périmètre.</td></tr>
+                    <tr><td colspan="10" class="text-center text-gray-500 py-4">Aucun lot {{ tous ? '' : 'ouvert ' }}dans ce périmètre.</td></tr>
                 </ng-template>
             </p-table>
 
-            <!-- 3. L'évolution : restantes face à la trajectoire attendue -->
-            @if (courbe(); as c) {
+            <!-- 2. Ce qui bouge chaque jour, et où agir en premier -->
+            @if (vue(); as v) {
+            <div class="grid grid-cols-1 xl:grid-cols-2 gap-4 mb-4">
+                <div class="p-4 rounded-xl border">
+                    <div class="font-semibold">Activité de chaque jour</div>
+                    <p class="text-sm text-gray-600 mt-0 mb-2">Corrections saisies et fiches validées dans SAF, jour par jour. La ligne pointillée est le rythme nécessaire.</p>
+                    @if (v.activite) {
+                    <div style="height: 230px"><p-chart type="bar" [data]="v.activite" [options]="optionsActivite" height="230px"></p-chart></div>
+                    } @else {
+                    <div class="text-sm text-gray-500 py-6 text-center">Aucune saisie ni validation sur les quatorze derniers jours.</div>
+                    }
+                </div>
+                <div class="p-4 rounded-xl border">
+                    <div class="font-semibold">Où agir en premier</div>
+                    @if (v.actions.length) {
+                    <div class="flex flex-col gap-3 mt-3">
+                        @for (a of v.actions; track $index) {
+                        <div class="flex gap-3 items-start">
+                            <span class="flex items-center justify-center rounded-full font-bold text-sm" style="flex: none; width: 26px; height: 26px" [ngClass]="a.classe">{{ $index + 1 }}</span>
+                            <div class="text-sm"><b>{{ a.titre }}</b>{{ a.suite }}</div>
+                        </div>
+                        }
+                    </div>
+                    } @else {
+                    <div class="text-sm text-gray-500 py-6 text-center">Rien à signaler dans ce périmètre.</div>
+                    }
+                </div>
+            </div>
+            }
+
+            <!-- 3. L'évolution : restantes face à la trajectoire attendue (quand les lots ont assez d'âge pour la lire) -->
+            @if (s.total.jours > 14 && courbe(); as c) {
             <h3 class="text-base font-semibold">Évolution sur douze semaines</h3>
             <p class="text-sm text-gray-600 mt-0">Fiches restantes, face à la trajectoire qui terminerait chaque lot en {{ s.parametres.joursRetard }} jours. Une courbe au-dessus de la trajectoire est un retard qui se creuse.</p>
             <div style="height: 260px" class="mb-4"><p-chart type="line" [data]="c" [options]="optionsCourbe" height="260px"></p-chart></div>
@@ -287,6 +384,14 @@ export class SuiviCorrectionsComponent implements OnInit {
     suivi = signal<any | null>(null);
     chemin = signal<Etape[]>([]);
     courbe = signal<any | null>(null);
+    /** Ce que l'écran montre d'un coup d'œil, calculé une fois à la réception (jamais dans le gabarit). */
+    vue = signal<any | null>(null);
+
+    readonly optionsActivite = {
+        maintainAspectRatio: false,
+        plugins: { legend: { position: 'bottom' } },
+        scales: { y: { beginAtZero: true, ticks: { precision: 0 } }, x: { grid: { display: false } } }
+    };
     titreNiveau = signal('');
     enteteNiveau = signal('');
     peutRegler = signal(false);
@@ -389,6 +494,7 @@ export class SuiviCorrectionsComponent implements OnInit {
                     // Le serveur a pu ramener le niveau au périmètre du compte : on s'aligne sur lui.
                     this.delegationId = s.delegationId ?? null;
                     this.agenceId = s.agenceId ?? null;
+                    this.construireVue(s);
                     this.suivi.set(s);
                     this.titreNiveau.set(s.niveau === 'PS' ? "Avancement par point de service de l'agence" : s.niveau === 'AGENCE' ? 'Avancement par agence et par DA' : 'Avancement par délégation');
                     this.enteteNiveau.set(s.niveau === 'PS' ? 'Point de service' : s.niveau === 'AGENCE' ? 'Agence' : 'Délégation');
@@ -400,6 +506,130 @@ export class SuiviCorrectionsComponent implements OnInit {
                     this.erreur.set(typeof e === 'string' ? e : e?.message || 'Impossible de lire le suivi des corrections');
                 }
             });
+    }
+
+    /** Parts de la barre d'une ligne : seuls les états non vides, dans l'ordre. */
+    private parts(l: any): any[] {
+        return PARTS.filter((p) => (l[p.cle] || 0) > 0).map((p) => ({ ...p, n: l[p.cle] }));
+    }
+
+    /** Tout ce que le haut de l'écran affiche : verdict, répartition, rythme, activité, priorités. */
+    private construireVue(s: any): void {
+        const t = s.total || {};
+        const delai = s.parametres?.joursRetard ?? 30;
+        const lieu = s.niveau === 'PS' ? "L'agence" : s.niveau === 'AGENCE' ? 'La délégation' : 'Le réseau';
+        for (const l of s.lignes || []) {
+            const v = VERDICTS[l.verdict] || VERDICTS['TERMINE'];
+            l._parts = this.parts(l);
+            l._verdict = v.libelle;
+            l._severite = v.severite;
+            l._rang = v.rang * 1e7 - (l.restantes || 0);
+            l._necessaire = l.rythmeNecessaire == null ? 'délai dépassé' : nombre(l.rythmeNecessaire, 1) + ' par jour';
+            l._couleurRythme = v.severite === 'danger' ? 'text-red-700' : v.severite === 'warn' ? 'text-orange-700' : 'text-gray-900';
+        }
+
+        const importees = t.importees || 0;
+        const legende = PARTS.map((p) => ({ ...p, n: t[p.cle] || 0, pct: importees ? nombre((100 * (t[p.cle] || 0)) / importees, 1) + ' %' : '' }));
+
+        // Le bandeau : une phrase, selon le verdict du niveau
+        const fin = this.finPrevue(t);
+        const faits = `${nombre(t.avancement, 1)} % des fiches traitées` + (t.jours != null ? ` en ${t.jours} jour${t.jours > 1 ? 's' : ''}` : '');
+        const besoin = t.rythmeNecessaire == null ? '' : `Pour terminer chaque lot en ${delai} jours, il faut ${nombre(Math.ceil(t.rythmeNecessaire))} validations par jour ; il s'en fait ${nombre(t.rythme, 1)}.`;
+        const rouge = { classe: 'bg-red-50 border-red-300 text-red-900', icone: 'pi-exclamation-triangle text-red-600' };
+        const orange = { classe: 'bg-orange-50 border-orange-300 text-orange-900', icone: 'pi-exclamation-circle text-orange-600' };
+        const vert = { classe: 'bg-green-50 border-green-300 text-green-900', icone: 'pi-check-circle text-green-600' };
+        const gris = { classe: 'bg-gray-50 border-gray-300 text-gray-900', icone: 'pi-info-circle text-gray-500' };
+        let bandeau: any;
+        switch (t.verdict) {
+            case 'DELAI_DEPASSE':
+                bandeau = { ...rouge, titre: `${lieu} a dépassé le délai`, phrase: `${nombre(t.restantes)} fiches restent à traiter, au-delà des ${delai} jours.`, detail: fin === 'Rien validé en 7 j' ? 'Aucune validation ces sept derniers jours.' : `À ce rythme, fin le ${fin}.` };
+                break;
+            case 'PAS_DEMARRE':
+                bandeau = { ...rouge, titre: `${lieu} n'a pas démarré`, phrase: `${nombre(importees)} fiches importées, aucune correction saisie.`, detail: besoin };
+                break;
+            case 'TRES_EN_RETARD':
+                bandeau = { ...rouge, titre: `${lieu} n'est pas dans les temps`, phrase: `${faits}.` + (fin !== 'Rien validé en 7 j' ? ` À ce rythme, fin le ${fin}.` : ' Aucune validation ces derniers jours.'), detail: besoin };
+                break;
+            case 'EN_RETARD':
+                bandeau = { ...orange, titre: `${lieu} prend du retard`, phrase: `${faits}. À ce rythme, fin le ${fin}.`, detail: besoin };
+                break;
+            case 'DANS_LES_TEMPS':
+                bandeau = { ...vert, titre: `${lieu} est dans les temps`, phrase: `${faits}. À ce rythme, fin le ${fin}.`, detail: besoin };
+                break;
+            case 'IMPORTE_AUJOURDHUI':
+                bandeau = { ...gris, titre: "Lots importés aujourd'hui", phrase: `${nombre(importees)} fiches viennent d'être importées.`, detail: 'Le rythme se lira à partir de demain.' };
+                break;
+            default:
+                bandeau = importees ? { ...vert, titre: 'Terminé', phrase: `Les ${nombre(importees)} fiches sont traitées.`, detail: '' } : { ...gris, titre: 'Aucun lot', phrase: 'Aucun lot en cours dans ce périmètre.', detail: '' };
+        }
+
+        // Le rythme réel face au nécessaire
+        let rythme: any = null;
+        if (t.rythmeNecessaire > 0) {
+            const ratio = t.rythme / t.rythmeNecessaire;
+            rythme = {
+                necessaireTexte: nombre(Math.ceil(t.rythmeNecessaire)),
+                pct: Math.min(100, Math.round(ratio * 100)),
+                couleurBarre: ratio >= 1 ? 'bg-green-600' : ratio >= 0.5 ? 'bg-orange-500' : 'bg-red-600',
+                couleurTexte: ratio >= 1 ? 'text-green-700' : ratio >= 0.5 ? 'text-orange-700' : 'text-red-700',
+                phrase: ratio >= 1 ? 'Le rythme suffit pour finir dans le délai.' : t.rythme > 0 ? `Il faut aller ${nombre(1 / ratio, ratio > 0.5 ? 1 : 0)} fois plus vite.` : 'Aucune validation ces derniers jours.'
+            };
+        } else if (t.verdict === 'DELAI_DEPASSE') {
+            rythme = { necessaireTexte: 'délai dépassé', pct: 0, couleurBarre: 'bg-red-600', couleurTexte: 'text-red-700', phrase: 'Le délai est dépassé : chaque jour compte.' };
+        }
+
+        // L'activité par jour, depuis le premier jour où il s'est passé quelque chose
+        const jours: any[] = s.activite || [];
+        const debut = jours.findIndex((j) => j.saisies > 0 || j.validees > 0);
+        const utiles = debut < 0 ? [] : jours.slice(Math.max(0, debut - 1));
+        const activite = utiles.length
+            ? {
+                  labels: utiles.map((j) => dateFr(j.jour).substring(0, 5)),
+                  datasets: [
+                      { type: 'bar', label: 'Saisies', data: utiles.map((j) => j.saisies), backgroundColor: '#f59e0b', borderRadius: 3 },
+                      { type: 'bar', label: 'Validées dans SAF', data: utiles.map((j) => j.validees), backgroundColor: '#16a34a', borderRadius: 3 },
+                      ...(t.rythmeNecessaire > 0
+                          ? [{ type: 'line', label: 'Rythme nécessaire', data: utiles.map(() => Math.ceil(t.rythmeNecessaire)), borderColor: '#1f2937', borderDash: [6, 4], borderWidth: 2, pointRadius: 0, fill: false }]
+                          : [])
+                  ]
+              }
+            : null;
+
+        // Où agir en premier : des phrases tirées des chiffres du niveau
+        const lignes: any[] = s.lignes || [];
+        const nom = (l: any) => l.libelle || '(non rattaché)';
+        const rougeRond = 'bg-red-100 text-red-700', orangeRond = 'bg-orange-100 text-orange-700', grisRond = 'bg-gray-100 text-gray-700';
+        const actions: any[] = [];
+        const nonDemarres = lignes.filter((l) => l.verdict === 'PAS_DEMARRE').sort((a, b) => b.restantes - a.restantes);
+        if (nonDemarres.length) {
+            actions.push({
+                classe: rougeRond,
+                titre: nonDemarres.length === 1 ? `${nom(nonDemarres[0])} n'a rien commencé` : `${nonDemarres.length} n'ont rien commencé`,
+                suite: nonDemarres.length === 1 ? ` : ${nombre(nonDemarres[0].importees)} fiches importées, aucune saisie.` : ` : ${nonDemarres.slice(0, 3).map((l) => `${nom(l)} (${nombre(l.importees)})`).join(', ')}${nonDemarres.length > 3 ? '…' : ''}.`
+            });
+        }
+        const depasses = lignes.filter((l) => l.verdict === 'DELAI_DEPASSE').sort((a, b) => b.restantes - a.restantes);
+        if (depasses.length) {
+            actions.push({ classe: rougeRond, titre: `${depasses.length} au-delà du délai de ${delai} jours`, suite: ` : ${depasses.slice(0, 3).map((l) => `${nom(l)} (${nombre(l.restantes)} restantes)`).join(', ')}${depasses.length > 3 ? '…' : ''}.` });
+        }
+        if (t.aValider > 0) {
+            const premier = [...lignes].sort((a, b) => (b.aValider || 0) - (a.aValider || 0))[0];
+            actions.push({
+                classe: orangeRond,
+                titre: `${nombre(t.aValider)} fiche${t.aValider > 1 ? 's' : ''} saisie${t.aValider > 1 ? 's attendent' : ' attend'} une validation`,
+                suite: (premier?.aValider > 0 && lignes.length > 1 ? `, dont ${nombre(premier.aValider)} à ${nom(premier)}` : '') + ' : le travail est fait, il manque le valideur.'
+            });
+        }
+        if (t.rejetees > 0) {
+            const premier = [...lignes].sort((a, b) => (b.rejetees || 0) - (a.rejetees || 0))[0];
+            actions.push({ classe: orangeRond, titre: `${nombre(t.rejetees)} fiche${t.rejetees > 1 ? 's rejetées' : ' rejetée'} à reprendre`, suite: premier?.rejetees > 0 && lignes.length > 1 ? `, dont ${nombre(premier.rejetees)} à ${nom(premier)}.` : '.' });
+        }
+        const sansImport = (s.agencesSansImport || []).length;
+        if (sansImport > 0) {
+            actions.push({ classe: grisRond, titre: `${sansImport} agence${sansImport > 1 ? 's' : ''} sans import`, suite: ` : ni lot ouvert, ni import depuis ${s.parametres?.joursSansImport} jours (liste plus bas).` });
+        }
+
+        this.vue.set({ bandeau, parts: this.parts(t), legende, rythme, activite, actions });
     }
 
     /** Le chemin ne remonte jamais au-dessus du périmètre : un DA commence à son agence, un DR à sa délégation. */
