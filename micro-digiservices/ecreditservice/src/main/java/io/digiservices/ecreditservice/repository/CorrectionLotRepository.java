@@ -476,6 +476,33 @@ public class CorrectionLotRepository {
                 .query().listOfRows();
     }
 
+    /**
+     * Ce qui s'est fait chaque jour depuis quatorze jours : corrections saisies et fiches validees
+     * dans SAF. La saisie est datee par la creation de la correction, ou par sa derniere
+     * modification quand la fiche existait avant le lot (une reprise).
+     */
+    public List<Map<String, Object>> activiteParJour(Long delegationId, Long agenceId) {
+        return jdbcClient.sql("""
+                WITH jours AS (
+                    SELECT g.j::date AS jour
+                      FROM generate_series(CURRENT_DATE - INTERVAL '13 days', CURRENT_DATE, INTERVAL '1 day') AS g(j)),
+                fiches AS (
+                    SELECT f.etat_final, f.date_fin, l.date_import, pp.id AS pp_id, pp.created_at, pp.updated_at
+                      FROM correction_lot_fiche f
+                      JOIN correction_lot l ON l.id = f.lot_id
+                      LEFT JOIN personne_physique pp ON pp.cod_cliente = f.cod_cliente
+                     WHERE (CAST(:delegationId AS BIGINT) IS NULL OR l.delegation_id = CAST(:delegationId AS BIGINT))
+                       AND (CAST(:agenceId AS BIGINT) IS NULL OR l.agence_id = CAST(:agenceId AS BIGINT)))
+                SELECT j.jour AS "jour",
+                       (SELECT COUNT(*) FROM fiches x
+                         WHERE x.pp_id IS NOT NULL AND x.updated_at >= x.date_import
+                           AND (CASE WHEN x.created_at >= x.date_import THEN x.created_at ELSE x.updated_at END)::date = j.jour) AS "saisies",
+                       (SELECT COUNT(*) FROM fiches x
+                         WHERE x.etat_final = 'VALIDEE' AND x.date_fin::date = j.jour) AS "validees"
+                  FROM jours j ORDER BY j.jour
+                """).param("delegationId", delegationId).param("agenceId", agenceId).query().listOfRows();
+    }
+
     /** Les agents d'un point de service et ce qu'ils ont fait sur les lots ouverts. */
     public List<Map<String, Object>> activiteDesAgents(String codePs) {
         return jdbcClient.sql("""
