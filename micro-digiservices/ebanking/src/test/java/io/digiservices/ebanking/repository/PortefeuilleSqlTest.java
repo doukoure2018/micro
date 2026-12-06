@@ -75,4 +75,15 @@ class PortefeuilleSqlTest {
                 "l'alias « t » doit etre separe de ce qui suit");
         assertTrue(!sql.contains(") tWHERE"), "l'alias ne doit pas etre colle au WHERE");
     }
+
+    @Test
+    @DisplayName("la lecture des membres par numeros garde les colonnes du releve et ne change que le filtre")
+    void membresParCodes() {
+        String sql = PortefeuilleRepository.SQL_MEMBRES_PAR_CODES;
+        assertTrue(sql.contains("WHERE c.IND_PERSONA = 'F'\n  AND c.COD_CLIENTE IN (:codes)\n"), sql);
+        assertTrue(!sql.contains(":depuis"), "le filtre sur la date d'adhesion ne doit plus y etre");
+        assertTrue(sql.contains("NB_SANS_DATE") && sql.contains("COD_TIPO_ID <> '108'"),
+                "memes colonnes et memes regles de pieces que l'alerte quotidienne");
+        assertTrue(sql.startsWith(PortefeuilleRepository.SQL_MEMBRES_ANOMALIE.substring(0, 200)));
+    }
 }

@@ -279,6 +279,13 @@ public class PortefeuilleController {
         return ResponseEntity.ok(repository.findMembresAnomalie(jour));
     }
 
+    /** Les fiches d'une liste de membres, lues dans la SAUVEGARDE : controle d'un lot de corrections a l'import. */
+    @org.springframework.web.bind.annotation.PostMapping("/membres-anomalie/par-codes")
+    public ResponseEntity<io.digiservices.clients.portefeuille.MembresAnomalieReleveDto> getMembresParCodes(
+            @org.springframework.web.bind.annotation.RequestBody java.util.List<String> codes) {
+        return ResponseEntity.ok(repository.findMembresParCodes(codes));
+    }
+
     /** Un compte tel que SAF le porte a l'instant, pour la verification a l'unite ; 404 s'il a disparu. */
     @GetMapping("/comptes/{numCuenta}/hors-agence")
     public ResponseEntity<io.digiservices.clients.portefeuille.CompteHorsAgenceDto> getCompteHorsAgence(

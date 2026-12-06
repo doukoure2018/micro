@@ -51,6 +51,10 @@ public final class CorrectionLotFichier {
         LIBELLES_ANOMALIES.put("EXPIRATION", "date d'expiration de la pièce d'identité");
         LIBELLES_ANOMALIES.put("PROFESSION", "profession");
         LIBELLES_ANOMALIES.put("SECTEUR", "secteur d'activité");
+        // Anomalies que seul le controle SAF sait voir (une cellule pleine mais fausse).
+        LIBELLES_ANOMALIES.put("AGE", "date de naissance invraisemblable");
+        LIBELLES_ANOMALIES.put("NOM", "nom");
+        LIBELLES_ANOMALIES.put("NOM_CHIFFRES", "chiffres dans le nom");
     }
 
     /** « date d'expiration de la pièce d'identité, secteur d'activité » ; nul s'il n'y a rien a dire. */

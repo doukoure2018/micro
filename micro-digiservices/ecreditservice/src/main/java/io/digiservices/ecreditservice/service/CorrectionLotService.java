@@ -1,6 +1,9 @@
 package io.digiservices.ecreditservice.service;
 
+import io.digiservices.clients.EbankingPortefeuilleClient;
 import io.digiservices.clients.UserClient;
+import io.digiservices.clients.portefeuille.MembreAnomalieDto;
+import io.digiservices.clients.portefeuille.MembresAnomalieReleveDto;
 import io.digiservices.clients.domain.User;
 import io.digiservices.ecreditservice.dto.VerificationMembreDto;
 import io.digiservices.ecreditservice.exception.ApiException;
@@ -11,13 +14,18 @@ import io.digiservices.ecreditservice.repository.CorrectionLotRepository;
 import io.digiservices.ecreditservice.utils.CorrectionLotFichier;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DuplicateKeyException;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.io.InputStream;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -56,6 +64,17 @@ public class CorrectionLotService {
     private final HabilitationService habilitations;
     private final PerimetreCorrectionService perimetres;
     private final NotificationMobileService notifications;
+    private final EbankingPortefeuilleClient portefeuilleClient;
+
+    /** Les memes criteres et le meme age limite que l'alerte quotidienne des membres en anomalie. */
+    @Value("${membre.anomalie.criteres:" + MembreAnomalieVerdict.CRITERES_PAR_DEFAUT + "}")
+    private String criteres;
+
+    @Value("${membre.anomalie.age-max:93}")
+    private int ageMax;
+
+    @Value("${corrections.lots.controle-saf.actif:true}")
+    private boolean controleSafActif;
 
     /** Verifications SAF gardees vingt minutes : l'analyse puis la confirmation relisent le meme fichier. */
     private final Map<String, Object[]> cacheSaf = new ConcurrentHashMap<>();
@@ -70,8 +89,14 @@ public class CorrectionLotService {
     public record Refusee(int ligne, String valeur, String motif) {
     }
 
+    /**
+     * @param nbConformes   membres du fichier que SAF montre sans anomalie, donc ecartes
+     * @param controleSaf   vrai quand chaque membre a ete juge sur sa fiche SAF, faux en repli sur le fichier
+     * @param avertissement ce que le DA doit savoir avant de confirmer (fichier non filtre, SAF injoignable)
+     */
     public record Rapport(String nomFichier, int nbLignes, int nbDoublons, List<Acceptee> acceptees,
-                          List<Refusee> refusees, int plafond, String blocage) {
+                          List<Refusee> refusees, int plafond, String blocage,
+                          int nbConformes, boolean controleSaf, String avertissement) {
         public boolean importable() {
             return blocage == null && !acceptees.isEmpty();
         }
@@ -168,12 +193,30 @@ public class CorrectionLotService {
         Map<String, VerificationMembreDto> saf = verifierDansSaf(retenues.keySet());
         Set<String> enCours = new LinkedHashSet<>(repository.correctionsEnCours(retenues.keySet()));
         Map<String, LocalDate> dejaValidees = repository.dejaValidees(retenues.keySet());
+        // 06/12/2026 : le fichier n'est plus cru sur parole. Chaque membre est juge sur sa fiche SAF,
+        // avec les criteres de la BI ; un DA qui oublie le filtre « au moins un critere en anomalie »
+        // n'envoie plus de fiches conformes aux agents.
+        Map<String, MembreAnomalieDto> fichesSaf = fichesSaf(retenues.keySet());
+        Set<String> actifs = criteresActifs();
+        int conformes = 0, juges = 0;
         List<Acceptee> acceptees = new ArrayList<>();
         for (Map.Entry<String, CorrectionLotFichier.Ligne> e : retenues.entrySet()) {
             String numero = e.getKey();
-            CorrectionLotFichier.Ligne l = e.getValue();
-            // V231 : deja corrige mais encore en anomalie dans le fichier = une reprise, pas un refus.
+            CorrectionLotFichier.Ligne brute = e.getValue();
             boolean reprise = dejaValidees.containsKey(numero);
+            MembreAnomalieDto ficheSaf = fichesSaf == null ? null : fichesSaf.get(numero);
+            if (ficheSaf != null) {
+                juges++;
+                List<String> vues = MembreAnomalieVerdict.anomalies(ficheSaf, actifs, ageMax);
+                if (vues.isEmpty()) {
+                    conformes++;
+                    refusees.add(new Refusee(brute.numero(), brute.membre(), refusConforme(reprise ? dejaValidees.get(numero) : null)));
+                    continue;
+                }
+                brute = new CorrectionLotFichier.Ligne(brute.numero(), brute.membre(), brute.nom(), null, vues);
+            }
+            CorrectionLotFichier.Ligne l = brute;
+            // V231 : deja corrige mais encore en anomalie dans le fichier = une reprise, pas un refus.
             if (reprise && (l.anomalies() == null || l.anomalies().isEmpty())) {
                 refusees.add(new Refusee(l.numero(), l.membre(),
                         refusDejaCorrige(dejaValidees.get(numero), l.anomalies() != null)));
@@ -204,7 +247,156 @@ public class CorrectionLotService {
         } else if (acceptees.isEmpty()) {
             blocage = "Aucune ligne du fichier n'est acceptée.";
         }
-        return new Rapport(nomFichier, lues.size(), doublons, acceptees, refusees, plafond, blocage);
+        return new Rapport(nomFichier, lues.size(), doublons, acceptees, refusees, plafond, blocage,
+                conformes, fichesSaf != null, avertissement(fichesSaf != null, juges, conformes));
+    }
+
+    /** Le motif d'ecart d'un membre que SAF montre sans anomalie. */
+    static String refusConforme(LocalDate corrigeLe) {
+        return "Membre conforme dans SAF : aucune anomalie à corriger" + (corrigeLe == null ? ""
+                : " (corrigé et validé le " + corrigeLe.format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy")) + ")");
+    }
+
+    /** Ce que le DA doit lire avant de confirmer ; nul quand il n'y a rien a signaler. */
+    static String avertissement(boolean controleSaf, int juges, int conformes) {
+        if (!controleSaf) {
+            return "La sauvegarde SAF n'a pas pu être lue : les anomalies sont celles que montre le fichier, sans contrôle. "
+                    + "Vérifiez que le fichier est bien filtré sur « Au moins un critère en anomalie ».";
+        }
+        if (juges > 0 && conformes * 2 > juges) {
+            return conformes + " membre(s) sur " + juges + " sont conformes dans SAF : ce fichier ne semble pas filtré sur "
+                    + "« Au moins un critère en anomalie ». Ils sont écartés ; seuls les membres réellement en anomalie sont retenus.";
+        }
+        return null;
+    }
+
+    Set<String> criteresActifs() {
+        Set<String> set = new HashSet<>();
+        String brut = criteres == null || criteres.isBlank() ? MembreAnomalieVerdict.CRITERES_PAR_DEFAUT : criteres;
+        for (String v : brut.toUpperCase().split(",")) {
+            if (!v.isBlank()) {
+                set.add(v.trim());
+            }
+        }
+        return set;
+    }
+
+    /** Les fiches SAF de ces membres (sauvegarde), par numero ; nul si la lecture echoue : repli sur le fichier. */
+    private Map<String, MembreAnomalieDto> fichesSaf(Collection<String> numeros) {
+        try {
+            MembresAnomalieReleveDto lu = portefeuilleClient.getMembresParCodes(new ArrayList<>(numeros));
+            Map<String, MembreAnomalieDto> parNumero = new HashMap<>();
+            if (lu != null && lu.getMembres() != null) {
+                for (MembreAnomalieDto m : lu.getMembres()) {
+                    if (m.getCodCliente() != null) {
+                        parNumero.put(m.getCodCliente().trim(), m);
+                    }
+                }
+            }
+            return parNumero;
+        } catch (Exception e) {
+            log.warn("[LOT CORRECTIONS] fiches SAF illisibles ({} membres), repli sur le fichier : {}", numeros.size(), e.getMessage());
+            return null;
+        }
+    }
+
+    // ==================== Le rattrapage des lots ouverts ====================
+
+    /** Du lundi au samedi a 10h15 GMT, apres le renouvellement de la sauvegarde SAF. */
+    @Scheduled(cron = "${corrections.lots.controle-saf.cron:0 15 10 * * MON-SAT}", zone = "GMT")
+    public void controleQuotidien() {
+        if (!controleSafActif) {
+            return;
+        }
+        try {
+            Map<String, Object> bilan = controlerLesLotsOuverts(true);
+            log.info("[LOT CORRECTIONS] controle SAF des lots ouverts : {}", bilan.get("resume"));
+        } catch (Exception e) {
+            log.warn("[LOT CORRECTIONS] controle SAF des lots ouverts en echec : {}", e.getMessage());
+        }
+    }
+
+    /** A la demande, pour la DSIG : {@code appliquer = false} compte sans rien modifier. */
+    public Map<String, Object> controlerLesLotsOuverts(String uuid, boolean appliquer) {
+        if (!estDsig(userClient.getUserByUuid(uuid))) {
+            throw new ApiException("Le contrôle des lots ouverts est réservé à la DSIG");
+        }
+        return controlerLesLotsOuverts(appliquer);
+    }
+
+    /**
+     * Repasse au controle SAF les fiches « a corriger » des lots ouverts — celles qu'aucun agent n'a
+     * encore saisies. Une fiche que SAF montre conforme est cloturee (motif « deja conforme ») : le
+     * DA n'a pas a l'ecarter a la main. Les autres recoivent la liste exacte de leurs anomalies.
+     * Une fiche deja saisie, rejetee ou validee n'est jamais touchee.
+     */
+    @Transactional
+    public Map<String, Object> controlerLesLotsOuverts(boolean appliquer) {
+        repository.synchroniser();
+        List<Map<String, Object>> aCorriger = repository.fiches(null, null, true).stream()
+                .filter(f -> "A_CORRIGER".equals(f.get("etat"))).toList();
+        List<String> numeros = aCorriger.stream().map(f -> String.valueOf(f.get("codCliente")).trim()).distinct().toList();
+        Map<String, MembreAnomalieDto> fichesSaf = numeros.isEmpty() ? Map.of() : fichesSaf(numeros);
+        if (fichesSaf == null) {
+            throw new ApiException("La sauvegarde SAF n'a pas pu être lue : aucun lot n'a été modifié");
+        }
+        Set<String> actifs = criteresActifs();
+        String jour = LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy"));
+        Map<String, Map<String, Object>> parPs = new java.util.TreeMap<>();
+        int conformes = 0, ajustees = 0, nonLues = 0;
+        for (Map<String, Object> f : aCorriger) {
+            String codePs = String.valueOf(f.get("codePs"));
+            Map<String, Object> ligne = parPs.computeIfAbsent(codePs, k -> {
+                Map<String, Object> l = new LinkedHashMap<>();
+                l.put("codePs", k);
+                l.put("pointVente", f.get("pointVente"));
+                l.put("aCorriger", 0);
+                l.put("conformes", 0);
+                return l;
+            });
+            ligne.merge("aCorriger", 1, (a, b) -> (Integer) a + (Integer) b);
+            MembreAnomalieDto ficheSaf = fichesSaf.get(String.valueOf(f.get("codCliente")).trim());
+            if (ficheSaf == null) {
+                nonLues++;
+                continue;
+            }
+            List<String> vues = MembreAnomalieVerdict.anomalies(ficheSaf, actifs, ageMax);
+            Long id = nombre(f.get("id"));
+            if (vues.isEmpty()) {
+                conformes++;
+                ligne.merge("conformes", 1, (a, b) -> (Integer) a + (Integer) b);
+                if (appliquer) {
+                    repository.ecarter(id, "DEJA_CONFORME", "Conforme dans SAF — contrôle automatique du " + jour, null);
+                }
+            } else {
+                String codes = String.join(",", vues);
+                if (!codes.equals(f.get("anomalies") == null ? "" : String.valueOf(f.get("anomalies")))) {
+                    ajustees++;
+                    if (appliquer) {
+                        repository.reglerAnomalies(id, codes, observation(null, vues));
+                    }
+                }
+            }
+        }
+        if (appliquer && conformes > 0) {
+            repository.synchroniser();
+        }
+        Map<String, Object> bilan = new LinkedHashMap<>();
+        bilan.put("applique", appliquer);
+        bilan.put("aCorriger", aCorriger.size());
+        bilan.put("conformes", conformes);
+        bilan.put("ajustees", ajustees);
+        bilan.put("nonLues", nonLues);
+        bilan.put("parPointDeService", new ArrayList<>(parPs.values()));
+        bilan.put("resume", aCorriger.size() + " fiche(s) à corriger contrôlée(s), " + conformes + " conforme(s) "
+                + (appliquer ? "clôturée(s)" : "à clôturer") + ", " + ajustees + " liste(s) d'anomalies "
+                + (appliquer ? "ajustée(s)" : "à ajuster") + ", " + nonLues + " absente(s) de la sauvegarde SAF");
+        return bilan;
+    }
+
+    private static boolean estDsig(User user) {
+        return user != null && ("SUPER_ADMIN".equals(user.getRole())
+                || ("MANAGER".equals(user.getRole()) && "DSIG".equalsIgnoreCase(user.getService())));
     }
 
     /**
