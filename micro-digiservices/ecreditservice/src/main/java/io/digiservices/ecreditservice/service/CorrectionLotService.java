@@ -732,6 +732,7 @@ public class CorrectionLotService {
                 (int) entier(parametres.get("joursSansImport"))));
         resultat.put("horsLot", repository.horsLot(niveau, delegationId, agenceId));
         resultat.put("evolution", repository.evolution(delegationId, agenceId, (int) entier(parametres.get("joursRetard"))));
+        resultat.put("activite", repository.activiteParJour(delegationId, agenceId));
         resultat.put("parametres", parametres);
         return resultat;
     }
@@ -829,11 +830,18 @@ public class CorrectionLotService {
                     : LocalDate.parse(String.valueOf(import_).substring(0, 10));
             jours = java.time.temporal.ChronoUnit.DAYS.between(d, aujourdhui);
         }
-        double rythme = entier(l.get("validees7j")) / 7.0;
+        // Un lot de trois jours se juge sur trois jours : diviser ses validations par sept le ferait
+        // paraitre deux fois plus lent qu'il n'est.
+        long fenetre = jours == null ? 7 : Math.max(1, Math.min(7, jours));
+        double rythme = entier(l.get("validees7j")) / (double) fenetre;
+        Double necessaire = rythmeNecessaire(restantes, jours, entier(parametres.get("joursRetard")));
         l.put("restantes", restantes);
         l.put("avancement", importees == 0 ? 0 : Math.round(1000.0 * terminees / importees) / 10.0);
         l.put("jours", jours);
         l.put("rythme", Math.round(rythme * 10) / 10.0);
+        l.put("rythmeNecessaire", necessaire == null ? null : Math.round(necessaire * 10) / 10.0);
+        l.put("verdict", verdict(lotsOuverts, restantes, jours, entier(parametres.get("joursRetard")),
+                entier(l.get("aValider")) + entier(l.get("rejetees")) + entier(l.get("validees")), rythme, necessaire));
         l.put("finPrevue", finPrevue(restantes, rythme, aujourdhui));
         l.put("etat", etat(jours == null ? 0 : jours, ouvertes == 0 ? 100 : 100.0 * ouvertesTerminees / ouvertes,
                 lotsOuverts, parametres));
@@ -862,6 +870,44 @@ public class CorrectionLotService {
             return null;
         }
         return aujourdhui.plusDays((long) Math.ceil(restantes / rythmeParJour));
+    }
+
+    /**
+     * Les validations par jour qu'il faut tenir pour finir dans le delai du palier « en retard »
+     * (30 jours par defaut), compte depuis l'import du lot ouvert le plus ancien. Nul quand le
+     * delai est deja depasse : il n'y a plus de rythme qui rattrape.
+     */
+    static Double rythmeNecessaire(long restantes, Long jours, long delai) {
+        if (restantes <= 0) {
+            return 0.0;
+        }
+        long reste = delai - (jours == null ? 0 : jours);
+        return reste <= 0 ? null : restantes / (double) reste;
+    }
+
+    /**
+     * Le verdict d'une ligne, fonde sur le RYTHME et non sur l'age du lot : un lot de trois jours
+     * qui n'avance pas est en retard, meme s'il est loin du palier. C'est ce que l'ecran affiche ;
+     * {@code etat} (paliers d'age) reste la base des relances.
+     */
+    static String verdict(long lotsOuverts, long restantes, Long jours, long delai, long entamees,
+                          double rythme, Double necessaire) {
+        if (lotsOuverts == 0 || restantes <= 0) {
+            return "TERMINE";
+        }
+        if (jours == null || jours == 0) {
+            return "IMPORTE_AUJOURDHUI";
+        }
+        if (jours >= delai || necessaire == null) {
+            return "DELAI_DEPASSE";
+        }
+        if (entamees == 0) {
+            return "PAS_DEMARRE";
+        }
+        if (rythme >= necessaire) {
+            return "DANS_LES_TEMPS";
+        }
+        return rythme >= necessaire / 2 ? "EN_RETARD" : "TRES_EN_RETARD";
     }
 
     /** A l'heure, a surveiller (J+15 sous 50 %), en retard (J+30), critique (J+45) ; termine sans lot ouvert. */

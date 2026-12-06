@@ -238,4 +238,35 @@ class CorrectionLotTest {
         assertEquals("À corriger : téléphone, date de naissance invraisemblable",
                 CorrectionLotService.observation(null, List.of("AGE", "TELEPHONE")));
     }
+
+    @Test
+    @DisplayName("verdict : un lot jeune qui n avance pas est en retard, meme loin du palier d age")
+    void verdictFondeSurLeRythme() {
+        // Reseau au 06/12/2026 : 4 437 restantes a J+3, 29 validees -> il en faut 164 par jour
+        Double necessaire = CorrectionLotService.rythmeNecessaire(4437, 3L, 30);
+        assertEquals(164.3, Math.round(necessaire * 10) / 10.0);
+        assertEquals("TRES_EN_RETARD", CorrectionLotService.verdict(5, 4437, 3L, 30, 190, 9.7, necessaire));
+        assertEquals("EN_RETARD", CorrectionLotService.verdict(5, 4437, 3L, 30, 190, 90, necessaire));
+        assertEquals("DANS_LES_TEMPS", CorrectionLotService.verdict(5, 4437, 3L, 30, 190, 170, necessaire));
+        // Basse Guinee : 1 023 fiches importees la veille, aucune saisie
+        assertEquals("PAS_DEMARRE", CorrectionLotService.verdict(1, 1023, 1L, 30, 0, 0, 35.3));
+        assertEquals("IMPORTE_AUJOURDHUI", CorrectionLotService.verdict(1, 500, 0L, 30, 0, 0, 16.7));
+        assertEquals("DELAI_DEPASSE", CorrectionLotService.verdict(1, 40, 31L, 30, 300, 5, CorrectionLotService.rythmeNecessaire(40, 31L, 30)));
+        assertEquals("TERMINE", CorrectionLotService.verdict(0, 0, 12L, 30, 100, 3, 0.0));
+        assertNull(CorrectionLotService.rythmeNecessaire(40, 30L, 30), "delai atteint : plus de rythme qui rattrape");
+    }
+
+    @Test
+    @DisplayName("rythme : les validations d un lot de trois jours se divisent par trois, pas par sept")
+    void rythmeSurLAgeDuLot() {
+        Map<String, Object> parametres = Map.of("joursSurveiller", 15, "pctSurveiller", 50, "joursRetard", 30, "joursCritique", 45);
+        Map<String, Object> l = new LinkedHashMap<>(Map.of("importees", 4467L, "validees", 29L, "ecartees", 1L, "aValider", 145L,
+                "rejetees", 16L, "validees7j", 29L, "ouvertes", 4467L, "ouvertesTerminees", 30L, "lotsOuverts", 5L));
+        l.put("plusAncienImport", "2026-12-03 09:00:00");
+        Map<String, Object> r = CorrectionLotService.completer(l, parametres, LocalDate.of(2026, 12, 6));
+        assertEquals(9.7, r.get("rythme"));
+        assertEquals(164.3, r.get("rythmeNecessaire"));
+        assertEquals("TRES_EN_RETARD", r.get("verdict"));
+        assertEquals("A_L_HEURE", r.get("etat"), "les paliers d age, base des relances, ne changent pas");
+    }
 }
