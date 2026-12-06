@@ -675,6 +675,9 @@ export class UserService {
     }
 
     // ── Lots de corrections importés par le DA (V230) ──
+    /** DSIG : repasse les fiches « à corriger » des lots ouverts au contrôle SAF ; sans appliquer, simulation. */
+    controleSafLotsCorrections$ = (appliquer: boolean) =>
+        <Observable<IResponse>>this.http.post<IResponse>(`${this.server}/ecredit/corrections/lots/controle-saf?appliquer=${appliquer}`, {}).pipe(catchError(this.handleError));
     monLotCorrections$ = () => <Observable<IResponse>>this.http.get<IResponse>(`${this.server}/ecredit/corrections/lots/mon-lot`).pipe(catchError(this.handleError));
     analyserLotCorrections$ = (file: File) => {
         const fd = new FormData();
