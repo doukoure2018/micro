@@ -209,4 +209,33 @@ class CorrectionLotTest {
         assertTrue(m.startsWith("137 fiche(s) restent à traiter sur 500, dont 92 à SAMAYAH"), m);
         assertNull(CorrectionLotService.messageBlocage(List.of(Map.of("libelle", "X", "importees", 10L, "restantes", 0L))));
     }
+
+    @Test
+    @DisplayName("fichier non filtre : le compte rendu le dit des que plus de la moitie des membres sont conformes")
+    void avertissementFichierNonFiltre() {
+        // Cas de MALEYAH : le DA exporte toute la liste, sans le filtre « au moins un critere en anomalie »
+        String a = CorrectionLotService.avertissement(true, 500, 420);
+        assertNotNull(a);
+        assertTrue(a.startsWith("420 membre(s) sur 500 sont conformes dans SAF"), a);
+        assertTrue(a.contains("Au moins un critère en anomalie"), a);
+
+        assertNull(CorrectionLotService.avertissement(true, 500, 30), "quelques conformes : rien a signaler");
+        assertNull(CorrectionLotService.avertissement(true, 0, 0));
+        String repli = CorrectionLotService.avertissement(false, 0, 0);
+        assertTrue(repli.contains("n'a pas pu être lue"), "SAF illisible : le DA sait que rien n'a ete controle : " + repli);
+    }
+
+    @Test
+    @DisplayName("membre conforme dans SAF : ecarte, avec la date de sa correction s'il avait deja ete corrige")
+    void refusConforme() {
+        assertEquals("Membre conforme dans SAF : aucune anomalie à corriger", CorrectionLotService.refusConforme(null));
+        assertTrue(CorrectionLotService.refusConforme(LocalDate.of(2026, 12, 3)).endsWith("(corrigé et validé le 03/12/2026)"));
+    }
+
+    @Test
+    @DisplayName("les anomalies que seul SAF montre ont un libelle pour l'agent")
+    void libellesDesAnomaliesSaf() {
+        assertEquals("À corriger : téléphone, date de naissance invraisemblable",
+                CorrectionLotService.observation(null, List.of("AGE", "TELEPHONE")));
+    }
 }

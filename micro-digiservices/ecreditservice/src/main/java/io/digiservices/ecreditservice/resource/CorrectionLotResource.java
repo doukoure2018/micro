@@ -63,6 +63,9 @@ public class CorrectionLotResource {
             corps.put("plafond", rapport.plafond());
             corps.put("blocage", rapport.blocage());
             corps.put("importable", rapport.importable());
+            corps.put("nbConformes", rapport.nbConformes());
+            corps.put("controleSaf", rapport.controleSaf());
+            corps.put("avertissement", rapport.avertissement());
             return ResponseEntity.ok(getResponse(request, Map.of("rapport", corps),
                     rapport.acceptees().size() + " fiche(s) acceptée(s), " + rapport.refusees().size() + " refusée(s)", OK));
         } catch (IOException e) {
@@ -143,6 +146,15 @@ public class CorrectionLotResource {
                                                    HttpServletRequest request) {
         return ResponseEntity.ok(getResponse(request,
                 Map.of("pointDeService", service.pointDeService(authentication.getName(), codePs)), "Point de service", OK));
+    }
+
+    /** DSIG : repasse les fiches « a corriger » des lots ouverts au controle SAF ; sans {@code appliquer}, compte seulement. */
+    @PostMapping("/controle-saf")
+    public ResponseEntity<Response> controleSaf(@NotNull Authentication authentication,
+                                                @RequestParam(name = "appliquer", defaultValue = "false") boolean appliquer,
+                                                HttpServletRequest request) {
+        Map<String, Object> bilan = service.controlerLesLotsOuverts(authentication.getName(), appliquer);
+        return ResponseEntity.ok(getResponse(request, Map.of("bilan", bilan), String.valueOf(bilan.get("resume")), OK));
     }
 
     @GetMapping("/parametres")

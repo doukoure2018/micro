@@ -308,6 +308,14 @@ public class CorrectionLotRepository {
                 """).param("m", motif).param("c", tronquer(commentaire, 300)).param("u", userId).param("id", ficheId).update();
     }
 
+    /** Remplace les anomalies d'une fiche encore ouverte par celles que SAF montre reellement. */
+    public int reglerAnomalies(Long ficheId, String anomalies, String observation) {
+        return jdbcClient.sql("""
+                UPDATE correction_lot_fiche SET anomalies = :a, observation = :o
+                 WHERE id = :id AND etat_final IS NULL
+                """).param("a", anomalies).param("o", tronquer(observation, 300)).param("id", ficheId).update();
+    }
+
     /** La fiche d'un lot ouvert qui porte ce membre, avec l'auteur de sa correction : pour la regle des deux personnes. */
     public Map<String, Object> ficheOuverteDuMembre(String codCliente) {
         return premier(jdbcClient.sql("""

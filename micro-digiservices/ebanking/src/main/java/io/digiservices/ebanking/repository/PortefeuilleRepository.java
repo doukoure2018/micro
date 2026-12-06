@@ -1259,22 +1259,58 @@ public class PortefeuilleRepository {
         });
     }
 
+    private static final org.springframework.jdbc.core.RowMapper<io.digiservices.clients.portefeuille.MembreAnomalieDto>
+            MEMBRE_ANOMALIE = (rs, n) -> new io.digiservices.clients.portefeuille.MembreAnomalieDto(
+                    str(rs, "COD_CLIENTE"), str(rs, "NOM_CLIENTE"),
+                    str(rs, "COD_AGENCIA"), str(rs, "DES_AGENCIA"),
+                    dt(rs, "DATE_ADHESION"), str(rs, "TEL_PRINCIPAL"),
+                    str(rs, "COD_PROFESION"), str(rs, "COD_ACTIVIDAD"),
+                    dt(rs, "DATE_NAISSANCE"),
+                    rs.getInt("NB_PIECES"), rs.getInt("NB_SANS_DATE"), rs.getInt("NB_SANS_NUMERO"),
+                    str(rs, "NUM_CUENTA"), str(rs, "CREE_PAR"), str(rs, "NOM_CREE_PAR"),
+                    dt(rs, "DATE_OUVERTURE_COMPTE"), rs.getInt("NB_COMPTES"),
+                    str(rs, "PIECE_CREEE_PAR"), str(rs, "NOM_PIECE_CREEE_PAR"));
+
     /** Le releve et la date de la copie, lus sur la meme base l'un apres l'autre. */
     public io.digiservices.clients.portefeuille.MembresAnomalieReleveDto findMembresAnomalie(LocalDate depuis) {
         java.time.LocalDateTime copie = dateCopieSauvegarde();
         List<io.digiservices.clients.portefeuille.MembreAnomalieDto> membres = surLaSauvegarde(() ->
                 execute("portefeuille.membresAnomalie", () -> primary.query(SQL_MEMBRES_ANOMALIE,
-                        new MapSqlParameterSource("depuis", java.sql.Date.valueOf(depuis)),
-                        (rs, n) -> new io.digiservices.clients.portefeuille.MembreAnomalieDto(
-                                str(rs, "COD_CLIENTE"), str(rs, "NOM_CLIENTE"),
-                                str(rs, "COD_AGENCIA"), str(rs, "DES_AGENCIA"),
-                                dt(rs, "DATE_ADHESION"), str(rs, "TEL_PRINCIPAL"),
-                                str(rs, "COD_PROFESION"), str(rs, "COD_ACTIVIDAD"),
-                                dt(rs, "DATE_NAISSANCE"),
-                                rs.getInt("NB_PIECES"), rs.getInt("NB_SANS_DATE"), rs.getInt("NB_SANS_NUMERO"),
-                                str(rs, "NUM_CUENTA"), str(rs, "CREE_PAR"), str(rs, "NOM_CREE_PAR"),
-                                dt(rs, "DATE_OUVERTURE_COMPTE"), rs.getInt("NB_COMPTES"),
-                                str(rs, "PIECE_CREEE_PAR"), str(rs, "NOM_PIECE_CREEE_PAR")))));
+                        new MapSqlParameterSource("depuis", java.sql.Date.valueOf(depuis)), MEMBRE_ANOMALIE)));
+        return new io.digiservices.clients.portefeuille.MembresAnomalieReleveDto(
+                copie == null ? null : copie.toString(), membres);
+    }
+
+    /**
+     * La meme lecture, pour une liste de membres : memes colonnes, memes jointures, seul le filtre
+     * change. Construite a partir de {@link #SQL_MEMBRES_ANOMALIE} pour que l'import des lots et
+     * l'alerte quotidienne jugent un membre sur exactement les memes donnees.
+     */
+    static final String SQL_MEMBRES_PAR_CODES = membresParCodes(SQL_MEMBRES_ANOMALIE);
+
+    static String membresParCodes(String sqlDuReleve) {
+        String repere = "WHERE c.IND_PERSONA = 'F'";
+        int i = sqlDuReleve.indexOf(repere);
+        if (i < 0) {
+            throw new IllegalStateException("SQL_MEMBRES_ANOMALIE ne porte plus son filtre IND_PERSONA");
+        }
+        return sqlDuReleve.substring(0, i) + repere + "\n  AND c.COD_CLIENTE IN (:codes)\nORDER BY c.COD_CLIENTE\n";
+    }
+
+    /** SQL Server refuse plus de 2 100 parametres : les numeros partent par paquets. */
+    private static final int PAQUET_CODES = 500;
+
+    /** Les fiches de ces membres, lues dans la SAUVEGARDE ; un numero absent de SAF n'est pas rendu. */
+    public io.digiservices.clients.portefeuille.MembresAnomalieReleveDto findMembresParCodes(List<String> codes) {
+        List<String> propres = codes == null ? List.of() : codes.stream()
+                .filter(c -> c != null && c.matches("\\d{6,15}")).distinct().toList();
+        java.time.LocalDateTime copie = dateCopieSauvegarde();
+        List<io.digiservices.clients.portefeuille.MembreAnomalieDto> membres = new ArrayList<>();
+        for (int i = 0; i < propres.size(); i += PAQUET_CODES) {
+            List<String> paquet = propres.subList(i, Math.min(i + PAQUET_CODES, propres.size()));
+            membres.addAll(surLaSauvegarde(() -> execute("portefeuille.membresParCodes",
+                    () -> primary.query(SQL_MEMBRES_PAR_CODES, new MapSqlParameterSource("codes", paquet), MEMBRE_ANOMALIE))));
+        }
         return new io.digiservices.clients.portefeuille.MembresAnomalieReleveDto(
                 copie == null ? null : copie.toString(), membres);
     }
