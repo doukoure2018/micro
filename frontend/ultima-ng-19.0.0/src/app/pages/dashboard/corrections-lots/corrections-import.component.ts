@@ -197,10 +197,21 @@ import { LIBELLES_FICHE, LIBELLES_LOT, dateFr, severiteFiche, severiteLot, telec
             @if (rapport(); as r) {
             <div class="p-4 rounded-lg border border-gray-200 mb-4">
                 <h3 class="text-base font-semibold mt-0">Compte rendu de « {{ r.nomFichier }} »</h3>
+                <!-- digi juge chaque membre sur sa fiche SAF : fichier non filtré ou SAF illisible, le DA le lit ici -->
+                @if (r.avertissement) {
+                <div class="mb-3 p-3 rounded border border-orange-300 bg-orange-50 text-orange-900">
+                    <i class="pi pi-exclamation-triangle mr-2"></i>{{ r.avertissement }}
+                </div>
+                } @else if (r.controleSaf) {
+                <p class="text-sm text-gray-600 mb-3"><i class="pi pi-check-circle mr-1 text-green-600"></i>Chaque membre a été contrôlé sur sa fiche SAF : seuls ceux réellement en anomalie sont retenus.</p>
+                }
                 <div class="flex flex-wrap gap-x-8 gap-y-2 mb-3">
                     <div><b>{{ r.nbLignes }}</b> ligne(s) lues</div>
                     <div class="text-green-700"><b>{{ r.acceptees.length }}</b> acceptée(s)</div>
                     <div [class.text-red-600]="r.refusees.length > 0"><b>{{ r.refusees.length }}</b> refusée(s)</div>
+                    @if (r.controleSaf) {
+                    <div [class.text-orange-700]="r.nbConformes > 0"><b>{{ r.nbConformes }}</b> conforme(s) dans SAF, écartée(s)</div>
+                    }
                     <div><b>{{ r.nbDoublons }}</b> doublon(s) ignoré(s)</div>
                     <div><b>{{ sousReserve() }}</b> acceptée(s) sous réserve (SAF n'a pas répondu)</div>
                     <div><b>{{ dejaEnCours() }}</b> déjà en cours de correction dans digi</div>
