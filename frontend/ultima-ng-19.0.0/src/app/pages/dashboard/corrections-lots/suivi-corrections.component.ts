@@ -45,6 +45,8 @@ interface Etape {
                     <button pButton type="button" icon="pi pi-file-excel" label="Exporter" class="p-button-outlined p-button-success" [loading]="exportEnCours()" (click)="exporter()"></button>
                     @if (peutRegler()) {
                     <button pButton type="button" icon="pi pi-sliders-h" label="Paliers" class="p-button-outlined" (click)="ouvrirParametres()"></button>
+                    <button pButton type="button" icon="pi pi-verified" label="Contrôle SAF" class="p-button-outlined" [loading]="controleEnCours() && !controleVisible" (click)="simulerControleSaf()"
+                        pTooltip="Vérifie dans SAF les fiches encore à corriger : celles qui sont conformes peuvent être clôturées."></button>
                     }
                     <button pButton type="button" icon="pi pi-refresh" class="p-button-text" [loading]="chargement()" (click)="charger()" pTooltip="Actualiser"></button>
                 </div>
@@ -220,6 +222,45 @@ interface Etape {
         </p-dialog>
 
         <!-- Les paliers, réglés par la DSIG -->
+        <!-- Contrôle SAF des lots ouverts : simulation d'abord, application sur confirmation -->
+        <p-dialog header="Contrôle SAF des lots en cours" [(visible)]="controleVisible" [modal]="true" [style]="{ width: '52rem' }">
+            @if (controle(); as c) {
+            <p class="mt-0">
+                digi a relu dans la sauvegarde SAF les <b>{{ c.aCorriger }}</b> fiche(s) encore à corriger, avec les critères de la BI.
+            </p>
+            <div class="flex flex-wrap gap-x-8 gap-y-2 mb-3">
+                <div [class.text-orange-700]="c.conformes > 0"><b>{{ c.conformes }}</b> conforme(s) dans SAF {{ c.applique ? ': clôturée(s)' : ': à clôturer' }}</div>
+                <div><b>{{ c.ajustees }}</b> liste(s) d'anomalies {{ c.applique ? 'ajustée(s)' : 'à ajuster' }}</div>
+                <div><b>{{ c.nonLues }}</b> absente(s) de la sauvegarde SAF</div>
+            </div>
+            <p-table [value]="c.parPointDeService" styleClass="p-datatable-sm" [paginator]="c.parPointDeService.length > 10" [rows]="10" sortField="conformes" [sortOrder]="-1">
+                <ng-template pTemplate="header">
+                    <tr><th pSortableColumn="codePs">Point de service</th><th pSortableColumn="aCorriger" class="text-right">À corriger</th><th pSortableColumn="conformes" class="text-right">Dont conformes</th></tr>
+                </ng-template>
+                <ng-template pTemplate="body" let-l>
+                    <tr>
+                        <td>{{ l.codePs }} — {{ l.pointVente || '—' }}</td>
+                        <td class="text-right">{{ l.aCorriger }}</td>
+                        <td class="text-right" [class.text-orange-700]="l.conformes > 0" [class.font-semibold]="l.conformes > 0">{{ l.conformes }}</td>
+                    </tr>
+                </ng-template>
+                <ng-template pTemplate="emptymessage"><tr><td colspan="3" class="text-center text-gray-500 py-3">Aucune fiche à corriger dans les lots en cours</td></tr></ng-template>
+            </p-table>
+            @if (!c.applique) {
+            <p class="text-sm text-gray-600 mb-0 mt-3">
+                Rien n'est encore modifié. « Appliquer » clôture les fiches conformes (motif « Fiche déjà conforme dans SAF ») et met à jour les anomalies des autres.
+                Les fiches déjà saisies, rejetées ou validées ne sont pas touchées. Ce contrôle passe aussi tout seul chaque matin.
+            </p>
+            }
+            }
+            <ng-template pTemplate="footer">
+                <button pButton type="button" label="Fermer" class="p-button-text" (click)="controleVisible = false"></button>
+                @if (controle() && !controle().applique && (controle().conformes > 0 || controle().ajustees > 0)) {
+                <button pButton type="button" label="Appliquer" icon="pi pi-check" [loading]="controleEnCours()" (click)="appliquerControleSaf()"></button>
+                }
+            </ng-template>
+        </p-dialog>
+
         <p-dialog header="Paliers de suivi" [(visible)]="parametresVisible" [modal]="true" [style]="{ width: '32rem' }">
             <div class="grid grid-cols-2 gap-3 items-center">
                 <label>À surveiller à partir de J+</label><p-inputNumber [(ngModel)]="reglage.joursSurveiller" [min]="1" [max]="365"></p-inputNumber>
@@ -265,6 +306,41 @@ export class SuiviCorrectionsComponent implements OnInit {
     parametresVisible = false;
     reglage: any = {};
     reglageEnCours = signal(false);
+
+    /** Contrôle SAF des lots ouverts (DSIG) : le bilan de la simulation, puis celui de l'application. */
+    controleVisible = false;
+    controle = signal<any>(null);
+    controleEnCours = signal(false);
+
+    simulerControleSaf(): void {
+        this.lancerControleSaf(false);
+    }
+
+    appliquerControleSaf(): void {
+        this.lancerControleSaf(true);
+    }
+
+    private lancerControleSaf(appliquer: boolean): void {
+        this.controleEnCours.set(true);
+        this.userService
+            .controleSafLotsCorrections$(appliquer)
+            .pipe(takeUntilDestroyed(this.destroyRef))
+            .subscribe({
+                next: (r) => {
+                    this.controleEnCours.set(false);
+                    this.controle.set((r.data as any)?.bilan || null);
+                    this.controleVisible = true;
+                    if (appliquer) {
+                        this.messageService.add({ severity: 'success', summary: 'Contrôle SAF appliqué', detail: r.message, life: 8000 });
+                        this.charger();
+                    }
+                },
+                error: (e) => {
+                    this.controleEnCours.set(false);
+                    this.messageService.add({ severity: 'error', summary: 'Contrôle SAF', detail: typeof e === 'string' ? e : e?.error?.message || 'Le contrôle a échoué', life: 8000 });
+                }
+            });
+    }
 
     readonly optionsCourbe = {
         maintainAspectRatio: false,
