@@ -1066,12 +1066,19 @@ public class CorrectionResource {
 
     @PutMapping("/updatePersonnePhysique")
     public ResponseEntity<Response> updatePersonnePhysique(
+            Authentication authentication,
             @Valid @RequestBody PersonnePhysique personnePhysique,
             HttpServletRequest request) {
 
         log.info("Endpoint - Mise à jour personne physique: {}", personnePhysique.getCodCliente());
 
         try {
+            // Celui qui reprend la fiche en devient l'auteur : jamais l'identifiant envoye par le navigateur.
+            personnePhysique.setIdUser(null);
+            if (authentication != null) {
+                User auteur = userClient.getUserByUuid(authentication.getName());
+                personnePhysique.setIdUser(auteur == null || auteur.getUserId() == null ? null : auteur.getUserId().intValue());
+            }
             exigerCodesReference(personnePhysique);
             exigerAnomaliesLevees(personnePhysique);
             PersonnePhysique updated = correctionService.updatePersonnePhysique(personnePhysique);

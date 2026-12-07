@@ -219,6 +219,8 @@ public class CorrectionRepositoryImpl implements CorrectionRepository {
 
         try {
             PersonnePhysique result = jdbcClient.sql(UPDATE_BY_COD_CLIENTES)
+                    .param("codCanton", personnePhysique.getCodCanton())
+                    .param("idUser", personnePhysique.getIdUser())
                     .param("codCliente", personnePhysique.getCodCliente())
                     .param("numId", personnePhysique.getNumId())
                     .param("typePiece", personnePhysique.getTypePiece())
