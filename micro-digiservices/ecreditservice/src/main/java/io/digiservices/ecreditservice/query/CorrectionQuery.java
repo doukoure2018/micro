@@ -72,7 +72,12 @@ public class CorrectionQuery {
             statut_clt = :statutClt,
             nature = :nature,
             prov_serv_destino = :provServDestino,
-            correction_statut = :correctionStatut
+            correction_statut = :correctionStatut,
+            -- 07/12/2026 : la reprise d'une fiche est une nouvelle saisie — sa sous-prefecture, son
+            -- auteur et sa date suivent (la regle des deux personnes et le suivi lisent ces colonnes).
+            cod_canton = COALESCE(NULLIF(CAST(:codCanton AS VARCHAR), ''), cod_canton),
+            id_user = COALESCE(CAST(:idUser AS BIGINT), id_user),
+            updated_at = CURRENT_TIMESTAMP
         WHERE cod_cliente = :codCliente
         RETURNING *
         """;
