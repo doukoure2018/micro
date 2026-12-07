@@ -64,7 +64,8 @@ export class AddPersonnePhysiqueComponent implements OnInit {
         const code = this.clientExistant();
         this.clientExistant.set(null);
         if (code) {
-            this.router.navigate(['/dashboards/correction-en-attente/detail', code]);
+            // L'écran qui MODIFIE la correction existante (et la resoumet à validation), pas celui qui la valide.
+            this.router.navigate(['/dashboards/update-correction-rejet', code], { queryParams: { aCorriger: this.aCorriger || null, reprise: 1 } });
         }
     }
 

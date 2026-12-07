@@ -113,6 +113,12 @@ export class UpdateCorrectionRejetComponent implements OnInit {
     private messageService = inject(MessageService);
     private fb = inject(FormBuilder);
     private route = inject(ActivatedRoute);
+
+    /** Ouvert depuis « Corrections à faire » : ce que la BI reproche à la fiche, et où revenir. */
+    aCorriger: string | null = null;
+    retour: string | null = null;
+    /** Vrai pour une fiche déjà corrigée qu'on reprend (elle n'a pas été rejetée) : pas de motif de rejet à montrer. */
+    reprise = false;
     private router = inject(Router);
 
     ngOnInit(): void {
@@ -151,6 +157,11 @@ export class UpdateCorrectionRejetComponent implements OnInit {
             });
 
         // Get code client from route params
+        const q = this.route.snapshot.queryParamMap;
+        this.aCorriger = q.get('aCorriger');
+        this.retour = q.get('retour');
+        this.reprise = q.get('reprise') === '1';
+
         this.route.params.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => {
             if (params['codCliente']) {
                 const codCliente = params['codCliente'];
@@ -478,7 +489,7 @@ export class UpdateCorrectionRejetComponent implements OnInit {
                     });
 
                     setTimeout(() => {
-                        this.router.navigate(['/dashboards']);
+                        this.router.navigate([this.retour === 'a-faire' ? '/dashboards/corrections-a-faire' : '/dashboards']);
                     }, 2000);
                 },
                 error: (error) => {

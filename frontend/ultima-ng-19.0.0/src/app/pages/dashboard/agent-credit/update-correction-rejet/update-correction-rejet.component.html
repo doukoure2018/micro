@@ -7,7 +7,7 @@
             <div>
                 <h2 class="m-0">
                     <i class="pi pi-pencil"></i>
-                    Mise à jour de Correction Rejetée
+                    {{ reprise ? 'Reprise de la correction' : 'Mise à jour de Correction Rejetée' }}
                 </h2>
                 @if (state().user) {
                 <p class="text-500 mt-2">
@@ -22,8 +22,16 @@
         </div>
     </p-card>
 
+    <!-- Ce que la BI reproche à la fiche (ouvert depuis « Corrections à faire ») -->
+    @if (aCorriger) {
+    <div class="mb-3 p-3 border-round border-1 border-orange-300 bg-orange-50 text-orange-900">
+        <i class="pi pi-exclamation-triangle mr-2"></i><strong>À corriger sur cette fiche :</strong> {{ aCorriger }}
+        @if (reprise) {<div class="text-sm mt-1">Ce membre a déjà été corrigé, mais il est encore en anomalie : modifiez les champs concernés puis enregistrez, la correction repartira en validation.</div>}
+    </div>
+    }
+
     <!-- Motif de Rejet Section - NOUVEAU -->
-    @if (motifData() && !isLoading()) {
+    @if (motifData() && !isLoading() && !reprise) {
     <p-card styleClass="mb-3 motif-rejet-card">
         <div class="motif-container">
             <div class="flex align-items-start gap-3">
