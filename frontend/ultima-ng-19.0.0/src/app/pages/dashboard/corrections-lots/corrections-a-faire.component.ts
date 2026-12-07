@@ -174,10 +174,14 @@ export class CorrectionsAFaireComponent implements OnInit {
 
     /** L'écran existant qui convient à l'état de la fiche. */
     ouvrir(f: any): void {
-        if (f.etat === 'A_CORRIGER') {
+        if (f.etat === 'A_CORRIGER' && (f.reprise || f.saisiParUserId != null)) {
+            // Reprise : le membre a déjà une correction dans digi. On rouvre CETTE correction pour la modifier ;
+            // l'écran de création refuserait (« client déjà existant »).
+            this.router.navigate(['/dashboards/update-correction-rejet', f.codCliente], { queryParams: { aCorriger: f.observation || null, retour: 'a-faire', reprise: 1 } });
+        } else if (f.etat === 'A_CORRIGER') {
             this.router.navigate(['/dashboards/correction-physique'], { queryParams: { codCliente: f.codCliente, aCorriger: f.observation || null } });
         } else if (f.etat === 'REJETEE') {
-            this.router.navigate(['/dashboards/update-correction-rejet', f.codCliente]);
+            this.router.navigate(['/dashboards/update-correction-rejet', f.codCliente], { queryParams: { aCorriger: f.observation || null, retour: 'a-faire' } });
         } else {
             this.router.navigate(['/dashboards/correction-en-attente/detail', f.codCliente], { queryParams: { retour: 'a-faire' } });
         }
