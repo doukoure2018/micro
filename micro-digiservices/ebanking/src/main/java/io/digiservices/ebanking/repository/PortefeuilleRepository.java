@@ -1316,6 +1316,37 @@ public class PortefeuilleRepository {
     }
 
     /**
+     * Les memes fiches, lues dans la PRODUCTION : le bouton « Verifier dans SAF » de l'ecran des
+     * membres en anomalie. La sauvegarde a un jour de retard ; une fiche corrigee ce matin n'y
+     * apparait que demain, la production la montre tout de suite. Meme requete que le releve,
+     * pour que la verification et le releve jugent un membre sur les memes donnees.
+     */
+    public io.digiservices.clients.portefeuille.MembresAnomalieReleveDto findMembresParCodesProduction(List<String> codes) {
+        List<String> propres = codes == null ? List.of() : codes.stream()
+                .filter(c -> c != null && c.matches("\\d{6,15}")).distinct().toList();
+        java.time.LocalDateTime lecture = java.time.LocalDateTime.now();
+        List<io.digiservices.clients.portefeuille.MembreAnomalieDto> membres = new ArrayList<>();
+        io.digiservices.ebanking.config.SafRoutage.Cible avant =
+                io.digiservices.ebanking.config.SafRoutage.courante();
+        io.digiservices.ebanking.config.SafRoutage.forcer(
+                io.digiservices.ebanking.config.SafRoutage.Cible.PRODUCTION);
+        try {
+            for (int i = 0; i < propres.size(); i += PAQUET_CODES) {
+                List<String> paquet = propres.subList(i, Math.min(i + PAQUET_CODES, propres.size()));
+                membres.addAll(execute("portefeuille.membresParCodesProduction",
+                        () -> primary.query(SQL_MEMBRES_PAR_CODES, new MapSqlParameterSource("codes", paquet), MEMBRE_ANOMALIE)));
+            }
+        } finally {
+            if (avant == null) {
+                io.digiservices.ebanking.config.SafRoutage.effacer();
+            } else {
+                io.digiservices.ebanking.config.SafRoutage.forcer(avant);
+            }
+        }
+        return new io.digiservices.clients.portefeuille.MembresAnomalieReleveDto(lecture.toString(), membres);
+    }
+
+    /**
      * La liste des types autorises, mise en forme pour un {@code IN} SQL. Le format est verifie
      * avant d'etre inline : trois chiffres par type, separes par des virgules. Un type se lit
      * par position dans le numero de compte et ne peut pas etre passe en parametre nomme sans

@@ -81,6 +81,20 @@ class MembreAnomalieServiceTest {
     }
 
     @Test
+    @DisplayName("V234 : un membre corrige en production apres la sauvegarde n'est pas rouvert par elle")
+    void corrigeEnProductionNonRouvert() {
+        when(repository.ouvertes()).thenReturn(List.of());
+        when(repository.fermesParVerificationApres(COPIE)).thenReturn(java.util.Set.of("A"));
+        when(repository.ouvrir(any(), eq(COPIE))).thenReturn(10L);
+
+        service.enregistrer(List.of(membre("A", 1, "U1"), membre("B", 1, "U2")), COPIE);
+
+        ArgumentCaptor<Nouvelle> ouverts = ArgumentCaptor.forClass(Nouvelle.class);
+        verify(repository, times(1)).ouvrir(ouverts.capture(), eq(COPIE));
+        assertEquals("B", ouverts.getValue().codCliente());
+    }
+
+    @Test
     @DisplayName("un nouveau s'ouvre, un connu se rafraichit, un corrige et un disparu se ferment avec leur motif")
     void rapprochement() {
         when(repository.ouvertes()).thenReturn(List.of(

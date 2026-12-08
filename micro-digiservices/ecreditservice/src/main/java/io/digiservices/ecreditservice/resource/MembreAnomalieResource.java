@@ -4,6 +4,7 @@ import io.digiservices.ecreditservice.domain.Response;
 import io.digiservices.ecreditservice.service.MembreAnomalieService;
 import io.digiservices.ecreditservice.service.MembreAnomalieSuiviService;
 import io.digiservices.ecreditservice.service.MembreAnomalieSuiviService.Filtres;
+import io.digiservices.ecreditservice.service.MembreAnomalieVerificationService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.constraints.NotNull;
 import lombok.RequiredArgsConstructor;
@@ -12,6 +13,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -35,6 +37,25 @@ public class MembreAnomalieResource {
 
     private final MembreAnomalieService service;
     private final MembreAnomalieSuiviService suivi;
+    private final MembreAnomalieVerificationService verification;
+
+    /**
+     * Relit dans SAF PRODUCTION toutes les fiches ouvertes du perimetre du compte et ferme celles
+     * qui sont devenues conformes, sans attendre la sauvegarde du lendemain (V234).
+     */
+    @PostMapping("/verifier")
+    public ResponseEntity<Response> verifierTout(@NotNull Authentication authentication, HttpServletRequest request) {
+        var r = verification.verifierTout(authentication.getName());
+        return ResponseEntity.ok(getResponse(request, Map.of("verification", r), r.message(), OK));
+    }
+
+    /** La meme verification, pour une seule fiche. */
+    @PostMapping("/{id}/verifier")
+    public ResponseEntity<Response> verifierUne(@NotNull Authentication authentication,
+                                                @PathVariable("id") Long id, HttpServletRequest request) {
+        var r = verification.verifierUne(authentication.getName(), id);
+        return ResponseEntity.ok(getResponse(request, Map.of("verification", r), r.message(), OK));
+    }
 
     /** L'ecran : tuiles et syntheses sur tout le perimetre du compte, liste selon les filtres. */
     @GetMapping

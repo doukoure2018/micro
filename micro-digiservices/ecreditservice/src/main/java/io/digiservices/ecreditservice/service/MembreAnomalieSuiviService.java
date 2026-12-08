@@ -75,7 +75,7 @@ public class MembreAnomalieSuiviService {
                              String anomaliesInitiales, String creePar, String nomCreePar, String sourceCreateur,
                              String agenceUsager, boolean usagerAutrePointService, String numCuenta,
                              OffsetDateTime detecteAt, OffsetDateTime corrigeAt, String fermetureMotif,
-                             long jours, boolean nouveau) {
+                             long jours, boolean nouveau, OffsetDateTime verifieProdAt, String verifiePar) {
     }
 
     public record Groupe(String cle, String libelle, long nb, long nbNouveaux, long plusAncienJours) {
@@ -222,7 +222,8 @@ public class MembreAnomalieSuiviService {
                 x.dateAdhesion(), x.anomalies(), libelles, x.anomaliesInitiales(), x.creePar(), x.nomCreePar(),
                 x.sourceCreateur(), agenceUsager,
                 agenceUsager != null && !agenceUsager.equals(texte(x.codAgence())),
-                x.numCuenta(), x.detecteAt(), x.corrigeAt(), x.fermetureMotif(), jours, nouveau);
+                x.numCuenta(), x.detecteAt(), x.corrigeAt(), x.fermetureMotif(), jours, nouveau,
+                x.verifieProdAt(), x.verifiePar());
     }
 
     /** {@code axe} 0 : par point de service ; 1 : par usager. Du plus charge au moins charge. */
