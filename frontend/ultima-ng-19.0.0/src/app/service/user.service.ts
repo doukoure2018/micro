@@ -2318,6 +2318,9 @@ export class UserService {
         <Observable<IResponse>>this.http.get<IResponse>(`${this.server}/ecredit/membres-anomalie`, { params: this.paramsMembresAnomalie(f) }).pipe(catchError(this.handleError));
     exportMembresAnomalie$ = (f: FiltresMembresAnomalie) =>
         this.http.get(`${this.server}/ecredit/membres-anomalie/export`, { params: this.paramsMembresAnomalie(f), responseType: 'blob', observe: 'response' });
+    // V234 : relit dans SAF production les fiches ouvertes du périmètre (ou une seule) et ferme les corrigées.
+    verifierMembresAnomalie$ = () => <Observable<IResponse>>this.http.post<IResponse>(`${this.server}/ecredit/membres-anomalie/verifier`, {}).pipe(catchError(this.handleError));
+    verifierMembreAnomalie$ = (id: number) => <Observable<IResponse>>this.http.post<IResponse>(`${this.server}/ecredit/membres-anomalie/${id}/verifier`, {}).pipe(catchError(this.handleError));
     private paramsMembresAnomalie(f: FiltresMembresAnomalie): Record<string, string | boolean> {
         const p: Record<string, string | boolean> = { tout: f.tout };
         if (f.etat) p['etat'] = f.etat;
