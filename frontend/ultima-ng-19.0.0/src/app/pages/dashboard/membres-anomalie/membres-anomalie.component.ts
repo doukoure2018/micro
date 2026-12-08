@@ -1,4 +1,4 @@
-import { FiltresMembresAnomalie, GroupeMembreAnomalie, LigneMembreAnomalie, SituationMembresAnomalie } from '@/interface/membre-anomalie';
+import { FiltresMembresAnomalie, GroupeMembreAnomalie, LigneMembreAnomalie, SituationMembresAnomalie, VerificationMembresAnomalie } from '@/interface/membre-anomalie';
 import { IResponse } from '@/interface/response';
 import { UserService } from '@/service/user.service';
 import { CommonModule } from '@angular/common';
@@ -40,15 +40,32 @@ import { TooltipModule } from 'primeng/tooltip';
                 <h2 class="text-xl font-bold m-0">Membres en anomalie</h2>
                 <div class="flex items-center gap-2">
                     <button pButton icon="pi pi-refresh" class="p-button-text" (click)="charger()" [loading]="loading()"></button>
+                    <button
+                        pButton
+                        icon="pi pi-database"
+                        label="Vérifier dans SAF"
+                        class="p-button-outlined"
+                        [loading]="verificationEnCours()"
+                        [disabled]="!d()?.nbOuvertes"
+                        (click)="verifierTout()"
+                        pTooltip="Relit maintenant dans SAF production toutes les fiches en anomalie de votre périmètre : celles qui ont été corrigées sortent tout de suite de la liste, sans attendre la sauvegarde de demain"
+                        tooltipPosition="bottom"
+                    ></button>
                     <button pButton icon="pi pi-file-excel" label="Exporter" class="p-button-success p-button-outlined" [loading]="exportEnCours()" (click)="exporter()"></button>
                 </div>
             </div>
             <p class="text-sm text-gray-500 mb-3">
-                Personnes physiques créées dans SAF depuis le {{ d()?.depuis | date: 'dd/MM/yyyy' }} dont la fiche est incomplète ou incohérente, avec l'usager qui a créé le
-                membre. La correction se fait dans SAF — digi lit la sauvegarde, il n'y écrit pas : une fiche corrigée aujourd'hui quitte la liste demain.
+                Personnes physiques créées dans SAF depuis le {{ d()?.depuis | date: 'dd/MM/yyyy' }} dont la fiche est incomplète ou incohérente, avec l'usager qui a créé le membre. La correction se fait dans SAF — digi lit la sauvegarde, il n'y
+                écrit pas : une fiche corrigée aujourd'hui quitte la liste demain, ou tout de suite avec « Vérifier dans SAF » (lecture de la production).
                 @if (d(); as x) {
-                    <span>Périmètre : <b>{{ x.portee }}</b>.</span>
-                    <span *ngIf="x.dernierReleveAt"> Dernier relevé le {{ x.dernierReleveAt | date: 'dd/MM/yyyy à HH:mm' }}<span *ngIf="x.dateCopie">, données SAF du {{ x.dateCopie | date: 'dd/MM/yyyy à HH:mm' }}</span>.</span>
+                    <span
+                        >Périmètre : <b>{{ x.portee }}</b
+                        >.</span
+                    >
+                    <span *ngIf="x.dernierReleveAt">
+                        Dernier relevé le {{ x.dernierReleveAt | date: 'dd/MM/yyyy à HH:mm' }}<span *ngIf="x.dateCopie">, données SAF du {{ x.dateCopie | date: 'dd/MM/yyyy à HH:mm' }}</span
+                        >.</span
+                    >
                 }
             </p>
 
@@ -182,6 +199,11 @@ import { TooltipModule } from 'primeng/tooltip';
                     </div>
                 </div>
 
+                <div *ngIf="derniereVerification() as v" class="p-3 mb-3 rounded text-sm" [ngClass]="v.corrigees > 0 ? 'bg-green-50 text-green-800' : 'bg-blue-50 text-blue-800'">
+                    <i class="pi pi-database mr-2"></i>{{ v.message }}
+                    <span *ngIf="v.dateLecture"> Lecture de SAF production le {{ v.dateLecture | date: 'dd/MM/yyyy à HH:mm' }}.</span>
+                </div>
+
                 <p class="text-sm mb-2">{{ x.message }}</p>
 
                 <p-table
@@ -204,6 +226,7 @@ import { TooltipModule } from 'primeng/tooltip';
                             <th>Créé par</th>
                             <th>Signalé le</th>
                             <th>État</th>
+                            <th></th>
                         </tr>
                     </ng-template>
                     <ng-template pTemplate="body" let-l>
@@ -236,20 +259,36 @@ import { TooltipModule } from 'primeng/tooltip';
                             </td>
                             <td>
                                 <span *ngIf="!l.corrigeAt" class="font-semibold" [class.text-red-600]="l.jours >= 7">{{ l.jours === 0 ? "aujourd'hui" : 'depuis ' + l.jours + ' j' }}</span>
+                                <span *ngIf="!l.corrigeAt && l.verifieProdAt" class="block text-xs text-gray-500" [pTooltip]="l.verifiePar ? 'Vérifié par ' + l.verifiePar : ''"
+                                    >toujours en anomalie dans SAF le {{ l.verifieProdAt | date: 'dd/MM HH:mm' }}</span
+                                >
                                 <span *ngIf="l.corrigeAt && l.fermetureMotif === 'CORRIGE'" class="text-green-700">
                                     Corrigé le {{ l.corrigeAt | date: 'dd/MM/yyyy' }}
                                     <span class="block text-xs">en {{ l.jours }} j</span>
+                                    <span *ngIf="l.verifieProdAt && l.verifieProdAt === l.corrigeAt" class="block text-xs" [pTooltip]="l.verifiePar ? 'Vérifié par ' + l.verifiePar : ''">constaté dans SAF production</span>
                                 </span>
                                 <span *ngIf="l.corrigeAt && l.fermetureMotif !== 'CORRIGE'" pTooltip="SAF ne rend plus ce membre : supprimé ou sorti du périmètre">
                                     N'est plus lu dans SAF
                                     <span class="block text-xs">depuis le {{ l.corrigeAt | date: 'dd/MM/yyyy' }}</span>
                                 </span>
                             </td>
+                            <td>
+                                <button
+                                    *ngIf="!l.corrigeAt"
+                                    pButton
+                                    icon="pi pi-database"
+                                    class="p-button-text p-button-sm"
+                                    [loading]="verificationLigne() === l.id"
+                                    [disabled]="verificationEnCours() || verificationLigne() !== null"
+                                    (click)="verifierUne(l)"
+                                    pTooltip="Vérifier cette fiche dans SAF production"
+                                ></button>
+                            </td>
                         </tr>
                     </ng-template>
                     <ng-template pTemplate="emptymessage">
                         <tr>
-                            <td colspan="7" class="text-center text-gray-500 py-4">Aucune fiche pour ces critères.</td>
+                            <td colspan="8" class="text-center text-gray-500 py-4">Aucune fiche pour ces critères.</td>
                         </tr>
                     </ng-template>
                 </p-table>
@@ -265,6 +304,9 @@ export class MembresAnomalieComponent implements OnInit {
     readonly d = signal<SituationMembresAnomalie | null>(null);
     readonly loading = signal(false);
     readonly exportEnCours = signal(false);
+    readonly verificationEnCours = signal(false);
+    readonly verificationLigne = signal<number | null>(null);
+    readonly derniereVerification = signal<VerificationMembresAnomalie | null>(null);
 
     etat: string = 'OUVERTES';
     agence: string | null = null;
@@ -364,6 +406,50 @@ export class MembresAnomalieComponent implements OnInit {
                     this.messageService.add({ severity: 'error', summary: 'Export', detail: "Échec de l'export", life: 6000 });
                 }
             });
+    }
+
+    /** Toutes les fiches ouvertes du périmètre, relues dans SAF production (V234). */
+    verifierTout(): void {
+        this.verificationEnCours.set(true);
+        this.userService
+            .verifierMembresAnomalie$()
+            .pipe(takeUntilDestroyed(this.destroyRef))
+            .subscribe({
+                next: (r: IResponse) => {
+                    this.verificationEnCours.set(false);
+                    this.apresVerification(r);
+                },
+                error: (err) => {
+                    this.verificationEnCours.set(false);
+                    this.messageService.add({ severity: 'error', summary: 'Vérification dans SAF', detail: err || 'Vérification impossible', life: 8000 });
+                }
+            });
+    }
+
+    verifierUne(l: LigneMembreAnomalie): void {
+        this.verificationLigne.set(l.id);
+        this.userService
+            .verifierMembreAnomalie$(l.id)
+            .pipe(takeUntilDestroyed(this.destroyRef))
+            .subscribe({
+                next: (r: IResponse) => {
+                    this.verificationLigne.set(null);
+                    this.apresVerification(r);
+                },
+                error: (err) => {
+                    this.verificationLigne.set(null);
+                    this.messageService.add({ severity: 'error', summary: 'Vérification dans SAF', detail: err || 'Vérification impossible', life: 8000 });
+                }
+            });
+    }
+
+    private apresVerification(r: IResponse): void {
+        const v = (r.data as any)?.verification as VerificationMembresAnomalie | undefined;
+        if (v) {
+            this.derniereVerification.set(v);
+            this.messageService.add({ severity: v.corrigees > 0 ? 'success' : 'info', summary: 'Vérification dans SAF', detail: v.message, life: 8000 });
+        }
+        this.charger();
     }
 
     private filtres(): FiltresMembresAnomalie {

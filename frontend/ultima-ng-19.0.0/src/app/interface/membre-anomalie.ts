@@ -33,6 +33,19 @@ export interface LigneMembreAnomalie {
     jours: number;
     /** Entré au journal par le dernier relevé. */
     nouveau: boolean;
+    /** Dernière vérification dans SAF production (bouton « Vérifier dans SAF », V234). */
+    verifieProdAt: string | null;
+    verifiePar: string | null;
+}
+
+/** Ce qu'une vérification dans SAF production a constaté. */
+export interface VerificationMembresAnomalie {
+    verifiees: number;
+    corrigees: number;
+    toujoursEnAnomalie: number;
+    introuvables: number;
+    dateLecture: string | null;
+    message: string;
 }
 
 export interface GroupeMembreAnomalie {
