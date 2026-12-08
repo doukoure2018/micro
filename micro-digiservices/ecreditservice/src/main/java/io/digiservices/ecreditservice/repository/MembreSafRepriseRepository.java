@@ -19,6 +19,17 @@ public class MembreSafRepriseRepository {
             " COALESCE(d.statut_demande, '') NOT IN ('REJET', 'REJECTED', 'ANNULE')"
             + " AND COALESCE(d.validation_state, '') NOT IN ('VALIDATED_FINAL', 'VALIDATION') ";
 
+    /**
+     * A presenter a SAF : les jamais confirmes, et les « inconnus » une fois par jour. Un membre
+     * est souvent cree dans SAF apres la saisie du dossier ; sans cette relecture, la marque
+     * « inconnu » restait pour toujours (14 dossiers le 08/12/2026, dont le 10366). Fragment
+     * borde d'espaces : il est concatene a un bloc de texte.
+     */
+    static final String A_REVERIFIER =
+            " (d.membre_verifie_saf = FALSE AND NOT d.membre_inconnu_saf)"
+            + " OR (d.membre_inconnu_saf AND (d.membre_reverifie_at IS NULL"
+            + " OR d.membre_reverifie_at < CURRENT_TIMESTAMP - INTERVAL '1 day')) ";
+
     private final JdbcClient jdbcClient;
 
     /** Un dossier a confronter a SAF. */
@@ -47,8 +58,7 @@ public class MembreSafRepriseRepository {
                 FROM demandeindividuel d
                 LEFT JOIN agence a ON a.id = d.agence
                 LEFT JOIN pointvente pv ON pv.id = d.pos
-                WHERE d.membre_verifie_saf = FALSE AND NOT d.membre_inconnu_saf
-                  AND""" + EN_COURS + """
+                WHERE""" + " (" + A_REVERIFIER + ") AND" + EN_COURS + """
                 -- Les dossiers du jour d'abord : une demande acceptee pendant une coupure de SAF ne doit pas
                 -- attendre derriere les deux mille dossiers du stock (constat du 26/10 : trois dossiers de
                 -- 13h toujours non verifies a 15h30). Puis les jamais reverifies, puis les plus anciens.
@@ -235,7 +245,7 @@ public class MembreSafRepriseRepository {
     public int resteAReverifier() {
         Integer n = jdbcClient.sql("""
                 SELECT count(*) FROM demandeindividuel d
-                WHERE d.membre_verifie_saf = FALSE AND NOT d.membre_inconnu_saf AND""" + EN_COURS)
+                WHERE""" + " (" + A_REVERIFIER + ") AND" + EN_COURS)
                 .query(Integer.class).single();
         return n == null ? 0 : n;
     }

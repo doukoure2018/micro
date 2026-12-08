@@ -69,13 +69,23 @@ public class CorrectionNumeroMembreService {
         exiger(user, dossier);
 
         String nouveau = MembreSafService.normaliser(numeroBrut);
-        if (nouveau.equals(MembreSafService.normaliser(dossier.numeroMembre()))) {
+        // Meme numero : on ne refuse plus d'emblee. Un membre cree dans SAF apres la saisie du
+        // dossier rend le numero bon apres coup ; le ressaisir le RECONFIRME (dossier 10366, 08/12).
+        boolean reconfirmation = nouveau.equals(MembreSafService.normaliser(dossier.numeroMembre()));
+        if (reconfirmation && !dossier.membreInconnuSaf()) {
             throw new ApiException("C'est déjà le numéro enregistré sur ce dossier");
         }
 
         // Le nouveau numero doit exister dans SAF : remplacer un mauvais numero par un autre
         // mauvais numero ne corrigerait rien.
         VerificationMembreDto v = membreSaf.verifier(nouveau);
+        if (reconfirmation && !v.trouve() && !VerificationMembreDto.SAF_INDISPONIBLE.equals(v.getEtat())) {
+            throw new ApiException("Numéro " + nouveau + " : toujours inconnu de SAF. Vérifiez le numéro auprès du client, "
+                    + "ou créez d'abord le membre dans SAF");
+        }
+        if (reconfirmation && v.trouve() && (motif == null || motif.isBlank())) {
+            motif = "Numéro reconfirmé : désormais connu de SAF";
+        }
         if (VerificationMembreDto.SAF_INDISPONIBLE.equals(v.getEtat())) {
             throw new ApiException("SAF ne répond pas pour l'instant : la correction attend, "
                     + "pour ne pas enregistrer un numéro que personne n'a pu vérifier");

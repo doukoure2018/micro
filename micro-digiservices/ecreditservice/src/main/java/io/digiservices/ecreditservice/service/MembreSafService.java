@@ -176,7 +176,12 @@ public class MembreSafService {
         jdbcClient.sql("""
                 UPDATE demandeindividuel
                 SET membre_verifie_saf = :verifie, membre_verifie_at = CURRENT_TIMESTAMP,
-                    membre_nom_saf = :nom, membre_agence_saf = :agence
+                    membre_nom_saf = :nom, membre_agence_saf = :agence,
+                    -- Trouve dans SAF : la marque « inconnu » d'une reprise anterieure tombe. Sans cela
+                    -- le dossier restait a la fois verifie et inconnu, donc dans la liste a corriger,
+                    -- et le bouton Corriger refusait le bon numero (dossier 10366, 08/12/2026).
+                    membre_inconnu_saf = CASE WHEN :verifie THEN FALSE ELSE membre_inconnu_saf END,
+                    membre_signale_at = CASE WHEN :verifie THEN NULL ELSE membre_signale_at END
                 WHERE demandeindividuel_id = :id
                 """)
                 .param("verifie", p.trouve())
@@ -187,7 +192,8 @@ public class MembreSafService {
         for (VerificationMembreDto m : v.membres()) {
             jdbcClient.sql("""
                     UPDATE membre_groupe
-                    SET membre_verifie_saf = :verifie, membre_nom_saf = :nom
+                    SET membre_verifie_saf = :verifie, membre_nom_saf = :nom,
+                        membre_inconnu_saf = CASE WHEN :verifie THEN FALSE ELSE membre_inconnu_saf END
                     WHERE demandeindividuel_id = :id AND numero_membre = :numero
                     """)
                     .param("verifie", m.trouve())
