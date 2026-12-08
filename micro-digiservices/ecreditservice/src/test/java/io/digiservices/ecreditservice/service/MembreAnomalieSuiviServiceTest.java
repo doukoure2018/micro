@@ -43,7 +43,7 @@ class MembreAnomalieSuiviServiceTest {
         return new Fiche(id, membre, "NOM " + membre, ps, "CAISSE " + ps, LocalDate.of(2026, 12, 4), anomalies,
                 anomalies, usager, usager == null ? null : "AGENT " + usager, usager == null ? null : "COMPTE",
                 null, OffsetDateTime.parse(detecte), copie,
-                corrige == null ? null : OffsetDateTime.parse(corrige), null, motif);
+                corrige == null ? null : OffsetDateTime.parse(corrige), null, motif, null, null);
     }
 
     private static List<Fiche> journal() {

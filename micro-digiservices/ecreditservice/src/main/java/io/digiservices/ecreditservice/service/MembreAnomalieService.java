@@ -271,6 +271,9 @@ public class MembreAnomalieService {
         Set<String> vus = new HashSet<>();
         Set<Long> nouveauxIds = new HashSet<>();
         List<Ligne> corriges = new ArrayList<>();
+        // V234 : fermes par une verification en production apres la prise de cette sauvegarde. La
+        // sauvegarde montre encore leur ancienne fiche ; les rouvrir annulerait la verification.
+        Set<String> verifiesApres = repository.fermesParVerificationApres(copie);
 
         for (MembreAnomalieDto m : membres) {
             String cle = m.getCodCliente() == null ? "" : m.getCodCliente().trim();
@@ -292,6 +295,9 @@ public class MembreAnomalieService {
                     "COMPTE".equals(c.source()) ? m.getNumCuenta() : null);
             if (id != null) {
                 repository.rafraichir(id, n);
+            } else if (verifiesApres.contains(cle)) {
+                log.info("[MEMBRES EN ANOMALIE] {} : corrige en production apres la sauvegarde du {}, non rouvert",
+                        cle, copie);
             } else {
                 nouveauxIds.add(repository.ouvrir(n, copie));
             }
@@ -360,6 +366,11 @@ public class MembreAnomalieService {
         Map<String, String> r = portefeuilleClient.getDateCopieSauvegarde();
         String v = r == null ? null : r.get("dateCopie");
         return v == null || v.isBlank() ? null : LocalDateTime.parse(v);
+    }
+
+    /** Les defauts d'un membre selon les reglages du releve : la verification en production juge pareil. */
+    List<String> anomaliesDe(MembreAnomalieDto m) {
+        return MembreAnomalieVerdict.anomalies(m, criteresActifs(), ageMax);
     }
 
     Set<String> criteresActifs() {

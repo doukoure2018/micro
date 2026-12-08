@@ -95,6 +95,11 @@ public interface EbankingPortefeuilleClient {
     io.digiservices.clients.portefeuille.MembresAnomalieReleveDto getMembresParCodes(
             @org.springframework.web.bind.annotation.RequestBody java.util.List<String> codes);
 
+    /** Les fiches de ces membres, lues dans la PRODUCTION (verification a la demande) ; dateCopie = instant de lecture. */
+    @org.springframework.web.bind.annotation.PostMapping("/ebanking/portefeuille/membres-anomalie/par-codes/production")
+    io.digiservices.clients.portefeuille.MembresAnomalieReleveDto getMembresParCodesProduction(
+            @org.springframework.web.bind.annotation.RequestBody java.util.List<String> codes);
+
     /** UN compte, tel que SAF le porte a l'instant (PRODUCTION forcee) ; 404 s'il n'existe plus. */
     @GetMapping("/ebanking/portefeuille/comptes/{numCuenta}/hors-agence")
     io.digiservices.clients.portefeuille.CompteHorsAgenceDto getCompteHorsAgence(

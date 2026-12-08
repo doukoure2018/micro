@@ -50,7 +50,8 @@ public class MembreAnomalieRepository {
                         LocalDate dateAdhesion, String anomalies, String anomaliesInitiales, String creePar,
                         String nomCreePar, String sourceCreateur, String numCuenta,
                         OffsetDateTime detecteAt, LocalDateTime copieDetection,
-                        OffsetDateTime corrigeAt, LocalDateTime copieCorrection, String fermetureMotif) {
+                        OffsetDateTime corrigeAt, LocalDateTime copieCorrection, String fermetureMotif,
+                        OffsetDateTime verifieProdAt, String verifiePar) {
     }
 
     /** Un releve tel que l'ecran le rappelle : quand, sur quelle sauvegarde, avec quel resultat. */
@@ -148,7 +149,8 @@ public class MembreAnomalieRepository {
     static final String SQL_FICHES = """
             SELECT id, cod_cliente, nom_cliente, cod_agence, des_agence, date_adhesion, anomalies,
                    anomalies_initiales, cree_par, nom_cree_par, source_createur, num_cuenta,
-                   detecte_at, copie_detection, corrige_at, copie_correction, fermeture_motif
+                   detecte_at, copie_detection, corrige_at, copie_correction, fermeture_motif,
+                   verifie_prod_at, verifie_par
               FROM membre_anomalie
              WHERE corrige_at IS NULL
                 OR corrige_at >= :depuis
@@ -161,6 +163,80 @@ public class MembreAnomalieRepository {
              ORDER BY releve_at DESC
              LIMIT :limite
             """;
+
+    // ==================== Verification dans SAF production (V234) ====================
+
+    /** Une ligne ouverte, avec ce qu'il faut pour la borner au perimetre du compte. */
+    public record OuverteAgence(Long id, String codCliente, String codAgence) {
+    }
+
+    static final String SQL_OUVERTES_AGENCE = """
+            SELECT id, cod_cliente, cod_agence
+              FROM membre_anomalie
+             WHERE corrige_at IS NULL
+            """;
+
+    /** La fiche est conforme en production : la ligne se ferme, la preuve est l'instant de lecture. */
+    static final String SQL_CLORE_PRODUCTION = """
+            UPDATE membre_anomalie
+               SET corrige_at = CURRENT_TIMESTAMP,
+                   fermeture_motif = 'CORRIGE',
+                   copie_correction = :lecture,
+                   verifie_prod_at = CURRENT_TIMESTAMP,
+                   verifie_par = :par
+             WHERE id = :id
+               AND corrige_at IS NULL
+            """;
+
+    /** Toujours en anomalie en production : les defauts d'aujourd'hui remplacent ceux de la sauvegarde. */
+    static final String SQL_MARQUER_VERIFIEE = """
+            UPDATE membre_anomalie
+               SET anomalies = :anomalies,
+                   verifie_prod_at = CURRENT_TIMESTAMP,
+                   verifie_par = :par
+             WHERE id = :id
+               AND corrige_at IS NULL
+            """;
+
+    /**
+     * Les membres fermes par une verification en production APRES l'instant ou la sauvegarde a
+     * ete prise : cette sauvegarde montre encore leur ancienne fiche, le releve ne doit pas les
+     * rouvrir. La date de copie est l'heure de SAF (GMT, celle de Conakry).
+     */
+    static final String SQL_FERMES_APRES_COPIE = """
+            SELECT DISTINCT cod_cliente
+              FROM membre_anomalie
+             WHERE fermeture_motif = 'CORRIGE'
+               AND verifie_par IS NOT NULL
+               AND corrige_at > (CAST(:copie AS TIMESTAMP) AT TIME ZONE 'UTC')
+            """;
+
+    public List<OuverteAgence> ouvertesAvecAgence() {
+        return jdbcClient.sql(SQL_OUVERTES_AGENCE)
+                .query((rs, n) -> new OuverteAgence(rs.getLong("id"), rs.getString("cod_cliente"),
+                        rs.getString("cod_agence")))
+                .list();
+    }
+
+    public int cloreApresVerification(Long id, LocalDateTime lecture, String par) {
+        return jdbcClient.sql(SQL_CLORE_PRODUCTION)
+                .param("id", id).param("lecture", horodatage(lecture)).param("par", par)
+                .update();
+    }
+
+    public int marquerVerifiee(Long id, String anomalies, String par) {
+        return jdbcClient.sql(SQL_MARQUER_VERIFIEE)
+                .param("id", id).param("anomalies", anomalies).param("par", par)
+                .update();
+    }
+
+    /** {@code copie} nulle (date de sauvegarde illisible) : on se garde sur les dernieres 24 heures. */
+    public java.util.Set<String> fermesParVerificationApres(LocalDateTime copie) {
+        LocalDateTime borne = copie != null ? copie : LocalDateTime.now(java.time.ZoneOffset.UTC).minusDays(1);
+        return new java.util.HashSet<>(jdbcClient.sql(SQL_FERMES_APRES_COPIE)
+                .param("copie", horodatage(borne))
+                .query(String.class).list());
+    }
 
     private final JdbcClient jdbcClient;
 
@@ -179,7 +255,9 @@ public class MembreAnomalieRepository {
                             dateHeure(rs.getTimestamp("copie_detection")),
                             rs.getObject("corrige_at", OffsetDateTime.class),
                             dateHeure(rs.getTimestamp("copie_correction")),
-                            rs.getString("fermeture_motif"));
+                            rs.getString("fermeture_motif"),
+                            rs.getObject("verifie_prod_at", OffsetDateTime.class),
+                            rs.getString("verifie_par"));
                 })
                 .list();
     }
