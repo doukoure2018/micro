@@ -259,29 +259,33 @@ class PortefeuilleRisqueCalculateurTest {
         jeu.add(credit(6L, 3L, "CREDIT COMMERCIAL", 400, JOUR.minusDays(400), 400, 90));  // 180 a 711 j
         jeu.add(credit(7L, 10L, "CREDIT AGRICOLE", 70, JOUR.minusDays(712), 70, 10));     // 712 j et plus (borne comprise)
         jeu.add(credit(8L, 10L, "CREDIT AGRICOLE", 5, JOUR.minusDays(29), 1, 0));         // 1 a 29 j (borne comprise)
+        jeu.add(credit(9L, 3L, "CREDIT COMMERCIAL", 60, JOUR.minusDays(75), 20, 5));      // 30 a 89 j, au-dela de 60
         Resultat r = PortefeuilleRisqueCalculateur.calculer(jeu, affectations, Set.of(), PS, JOUR, null);
         LigneRisqueDto t = r.total();
-        assertEquals(new BigDecimal("1855"), t.getEncours());
+        assertEquals(new BigDecimal("1915"), t.getEncours());
 
         List<TrancheDto> v = t.getVentilation();
-        assertEquals(8, v.size(), "a jour + sept tranches de retard");
-        assertEquals(List.of("AJOUR", "R1", "R30", "R60", "R90", "R120", "R180", "R712"),
+        assertEquals(7, v.size(), "a jour + six tranches de retard : le decoupage du rapport (30-90, 90-120, 120-180, 180-712) plus 1-29 et 712+");
+        assertEquals(List.of("AJOUR", "R1", "R30", "R90", "R120", "R180", "R712"),
                 v.stream().map(TrancheDto::getCle).toList());
-        assertEquals(List.of("À jour", "1 à 29 j", "30 à 59 j", "60 à 89 j", "90 à 119 j", "120 à 179 j", "180 à 711 j", "712 j et plus"),
+        assertEquals(List.of("À jour", "1 à 29 j", "30 à 89 j", "90 à 119 j", "120 à 179 j", "180 à 711 j", "712 j et plus"),
                 v.stream().map(TrancheDto::getLibelle).toList());
 
-        // Chaque credit dans UNE tranche : B a jour (50) ; D 10 j et n° 8 29 j (35) ; A 45 j (100) ;
-        // personne en 60-89 ; C 100 j (200) ; n° 5 150 j (1000) ; n° 6 400 j (400) ; n° 7 712 j (70).
+        // Chaque credit dans UNE tranche : B a jour (50) ; D 10 j et n° 8 29 j (35) ; A 45 j et
+        // n° 9 75 j (100 + 60, la tranche 30-89 ne se coupe plus a 60) ; C 100 j (200) ;
+        // n° 5 150 j (1000) ; n° 6 400 j (400) ; n° 7 712 j (70).
         assertEquals(new BigDecimal("50"), v.get(0).getEncours());
         assertEquals(1, v.get(0).getNbCredits());
         assertEquals(new BigDecimal("35"), v.get(1).getEncours());
         assertEquals(2, v.get(1).getNbCredits());
-        assertEquals(new BigDecimal("100"), v.get(2).getEncours());
-        assertEquals(new BigDecimal("0"), v.get(3).getEncours());
-        assertEquals(new BigDecimal("200"), v.get(4).getEncours());
-        assertEquals(new BigDecimal("1000"), v.get(5).getEncours());
-        assertEquals(new BigDecimal("400"), v.get(6).getEncours());
-        assertEquals(new BigDecimal("70"), v.get(7).getEncours());
+        assertEquals(new BigDecimal("160"), v.get(2).getEncours());
+        assertEquals(2, v.get(2).getNbCredits());
+        assertEquals(new BigDecimal("200"), v.get(3).getEncours());
+        assertEquals(new BigDecimal("1000"), v.get(4).getEncours());
+        assertEquals(new BigDecimal("400"), v.get(5).getEncours());
+        assertEquals(new BigDecimal("70"), v.get(6).getEncours());
+        // Le PAR 60 cumule reste lisible a cote : C, n° 9, 5, 6, 7 = 200 + 60 + 1000 + 400 + 70.
+        assertEquals(new BigDecimal("1730"), t.getEncoursPar60());
 
         BigDecimal somme = v.stream().map(TrancheDto::getEncours).reduce(BigDecimal.ZERO, BigDecimal::add);
         assertEquals(0, somme.compareTo(t.getEncours()), "PAJ + tranches de retard = encours total");
@@ -321,6 +325,12 @@ class PortefeuilleRisqueCalculateurTest {
         assertFalse(PortefeuilleRisqueCalculateur.dansTranche(p100, "R120", JOUR));
         assertTrue(PortefeuilleRisqueCalculateur.dansTranche(p29, "R1", JOUR));
         assertTrue(PortefeuilleRisqueCalculateur.dansTranche(p30, "R30", JOUR));
+        assertTrue(PortefeuilleRisqueCalculateur.dansTranche(JOUR.minusDays(75), "R30", JOUR), "la tranche 30 a 89 j englobe l'ancienne 60-89");
+        assertTrue(PortefeuilleRisqueCalculateur.dansTranche(JOUR.minusDays(89), "R30", JOUR));
+        assertFalse(PortefeuilleRisqueCalculateur.dansTranche(JOUR.minusDays(90), "R30", JOUR), "90 j exactement est dans la tranche suivante, pas dans les deux");
+        org.junit.jupiter.api.Assertions.assertThrows(io.digiservices.ecreditservice.exception.ApiException.class,
+                () -> PortefeuilleRisqueCalculateur.dansTranche(p29, "R60", JOUR), "il n'y a plus de tranche exclusive a 60 j ; le PAR 60 cumule (« 60 ») existe toujours");
+        assertTrue(PortefeuilleRisqueCalculateur.dansTranche(JOUR.minusDays(75), "60", JOUR));
         assertTrue(PortefeuilleRisqueCalculateur.dansTranche(p712, "R712", JOUR));
         assertTrue(PortefeuilleRisqueCalculateur.dansTranche(JOUR.minusDays(5000), "R712", JOUR), "la derniere tranche est ouverte");
         assertFalse(PortefeuilleRisqueCalculateur.dansTranche(JOUR.minusDays(711), "R712", JOUR));
