@@ -1,6 +1,6 @@
 import { DonneesSafComponent } from './donnees-saf.component';
 import { IResponse } from '@/interface/response';
-import { CreditRisque, FAMILLES_PROPOSEES, FamilleProduit, LigneRisque, NON_AFFECTE, PortefeuilleRisque, RisqueReseau, TrancheRisque , TendanceRisque } from '@/interface/portefeuille-risque';
+import { BORNES_PAR, CreditRisque, FAMILLES_PROPOSEES, FamilleProduit, LigneRisque, NON_AFFECTE, PortefeuilleRisque, RisqueReseau, TRANCHES_EXCLUSIVES, TrancheRisque, TrancheVentilation, TendanceRisque } from '@/interface/portefeuille-risque';
 import { UserService } from '@/service/user.service';
 import { CommonModule } from '@angular/common';
 import { HttpResponse } from '@angular/common/http';
@@ -53,11 +53,13 @@ type VueProduit = 'type' | 'famille' | 'filiere';
                 <button pButton icon="pi pi-refresh" class="p-button-text" pTooltip="Relire SAF" (click)="recharger()" [loading]="loading() || loadingReseau()"></button>
             </div>
             <p class="text-sm text-gray-500 mb-3">
-                PAR 30, 60, 90 et 120 des crédits en cours, par produit et par gestionnaire désigné. Même règle que le bandeau du portefeuille et que la déclaration BCRG :
-                un crédit entre dans le PAR 30 quand sa plus ancienne échéance impayée a 30 jours ou plus, et tout son encours compte.
+                Deux lectures du retard des crédits en cours, par produit et par gestionnaire désigné.
+                <b>PAR N (cumulé)</b> : encours des crédits dont la plus ancienne échéance impayée a N jours <i>ou plus</i> — même règle que le bandeau et que la déclaration BCRG ; un crédit à 100 jours est donc dans le PAR 30, le PAR 60 et le PAR 90, et les PAR ne s'additionnent pas.
+                <b>Balance âgée</b> : chaque crédit dans <i>une seule</i> tranche (à jour, 1–29, 30–59, 60–89, 90–119, 120–179, 180–711, 712 j et plus) ; la somme des tranches redonne l'encours, et les tranches à partir de 30 j redonnent le PAR 30.
             </p>
 
             <div class="flex flex-wrap gap-3 items-center mb-4">
+                <p-selectButton [options]="lectureOptions" [ngModel]="lecture()" (ngModelChange)="lecture.set($event)" optionLabel="label" optionValue="value" [allowEmpty]="false" pTooltip="Colonnes des tableaux : PAR cumulés (N j et plus) ou tranches exclusives de la balance âgée"></p-selectButton>
                 <p-selectButton *ngIf="agences().length > 1" [options]="modeOptions" [ngModel]="mode()" (ngModelChange)="changerMode($event)" optionLabel="label" optionValue="value" [allowEmpty]="false"></p-selectButton>
                 <span *ngIf="agences().length === 1" class="font-semibold text-lg"><i class="pi pi-building mr-1"></i>{{ agences()[0]?.desAgencia }}</span>
                 <p-select
@@ -110,10 +112,7 @@ type VueProduit = 'type' | 'famille' | 'filiere';
                         <th class="text-right">Encours (GNF)</th>
                         <th class="text-right">Part</th>
                         <th class="text-right">En retard</th>
-                        <th class="text-right">PAR 30</th>
-                        <th class="text-right">PAR 60</th>
-                        <th class="text-right">PAR 90</th>
-                        <th class="text-right">PAR 120</th>
+                        <ng-container *ngTemplateOutlet="entetesRetard"></ng-container>
                     </tr>
                 </ng-template>
                 <ng-template pTemplate="body" let-l>
@@ -125,25 +124,10 @@ type VueProduit = 'type' | 'famille' | 'filiere';
                         <td class="text-right">{{ l.encours | number: '1.0-0' }}</td>
                         <td class="text-right text-gray-500">{{ part(l.encours, r.total.encours) | number: '1.0-0' }} %</td>
                         <td class="text-right" [class.text-orange-600]="l.nbEnRetard > 0">{{ l.nbEnRetard }}</td>
-                        <td class="text-right">
-                            <div class="font-semibold" [class.text-red-600]="l.tauxPar30 >= r.seuilPar30">{{ l.tauxPar30 | number: '1.1-1' }} %</div>
-                            <div class="text-xs text-gray-500">{{ l.encoursPar30 | number: '1.0-0' }} · {{ l.nbPar30 }}</div>
-                        </td>
-                        <td class="text-right">
-                            <div class="font-semibold">{{ l.tauxPar60 | number: '1.1-1' }} %</div>
-                            <div class="text-xs text-gray-500">{{ l.encoursPar60 | number: '1.0-0' }} · {{ l.nbPar60 }}</div>
-                        </td>
-                        <td class="text-right">
-                            <div class="font-semibold" [class.text-red-600]="l.tauxPar90 >= r.seuilPar90">{{ l.tauxPar90 | number: '1.1-1' }} %</div>
-                            <div class="text-xs text-gray-500">{{ l.encoursPar90 | number: '1.0-0' }} · {{ l.nbPar90 }}</div>
-                        </td>
-                        <td class="text-right">
-                            <div class="font-semibold">{{ l.tauxPar120 | number: '1.1-1' }} %</div>
-                            <div class="text-xs text-gray-500">{{ l.encoursPar120 | number: '1.0-0' }} · {{ l.nbPar120 }}</div>
-                        </td>
+                        <ng-container *ngTemplateOutlet="cellulesRetard; context: { $implicit: l, seuil30: r.seuilPar30, seuil90: r.seuilPar90, credits: false }"></ng-container>
                     </tr>
                 </ng-template>
-                <ng-template pTemplate="emptymessage"><tr><td colspan="11" class="text-center text-gray-500 py-4">Aucun crédit en cours.</td></tr></ng-template>
+                <ng-template pTemplate="emptymessage"><tr><td colspan="20" class="text-center text-gray-500 py-4">Aucun crédit en cours.</td></tr></ng-template>
             </p-table>
 
             <h3 class="text-lg font-semibold mb-1">{{ vueProduit() === 'famille' ? 'Par famille de produits' : 'Par produit' }}</h3>
@@ -161,6 +145,9 @@ type VueProduit = 'type' | 'famille' | 'filiere';
             @if (!r.datePhoto) {
             <p class="text-gray-500 border rounded p-3 mb-3"><i class="pi pi-camera mr-2"></i>Aucune photo encore disponible. La première sera prise demain à 08h40 GMT<span *ngIf="r.peutPhotographier">, ou tout de suite en reprenant la photo</span>.</p>
             } @else {
+            <p *ngIf="!r.photoTranchesEtendues" class="text-sm text-orange-700 bg-orange-50 border border-orange-200 rounded p-2 mb-2">
+                <i class="pi pi-info-circle mr-1"></i>Cette photo est antérieure à l'ajout du PAR 180, du PAR 712 et de la balance âgée : ces colonnes seront remplies par la prochaine photo (08h40 GMT<span *ngIf="r.peutPhotographier">, ou tout de suite en reprenant la photo</span>). Les PAR 30 à 120 sont complets.
+            </p>
             <ng-container *ngTemplateOutlet="tableAgents; context: { $implicit: r.parAgent, total: r.total, seuil30: r.seuilPar30, seuil90: r.seuilPar90, cliquable: false, credits: false }"></ng-container>
             }
             } @else if (!loadingReseau()) {
@@ -194,7 +181,7 @@ type VueProduit = 'type' | 'famille' | 'filiere';
             </p>
             <ng-container *ngTemplateOutlet="tableAgents; context: { $implicit: lignesAgent(), total: d.total, seuil30: d.seuilPar30, seuil90: d.seuilPar90, cliquable: true, credits: true }"></ng-container>
             <p class="text-xs text-gray-500 mt-3">
-                Dans chaque case PAR : le taux, puis l'encours en GNF et le nombre de crédits. Seuils d'attention : PAR 30 ≥ {{ d.seuilPar30 }} %, PAR 90 ≥ {{ d.seuilPar90 }} %, sauf seuil propre à une famille ; PAR 60 et PAR 120 sont donnés sans seuil. Ce PAR est comptable : il dit où est le risque, pas la faute de quelqu'un.
+                Dans chaque case : le taux (part de l'encours de la ligne), puis l'encours en GNF et le nombre de crédits ; cliquez une case pour voir les crédits qu'elle compte. Seuils d'attention : PAR 30 ≥ {{ d.seuilPar30 }} %, PAR 90 ≥ {{ d.seuilPar90 }} %, sauf seuil propre à une famille ; PAR 60, 120, 180 et 712 sont donnés sans seuil. Ce PAR est comptable : il dit où est le risque, pas la faute de quelqu'un.
                 Un agent qui reçoit un portefeuille dégradé affiche un PAR élevé le jour de l'affectation. L'appréciation des agents, elle, retire les retards hérités.
             </p>
             } @else if (!loading() && agence()) {
@@ -228,41 +215,144 @@ type VueProduit = 'type' | 'famille' | 'filiere';
         </ng-template>
 
         <ng-template #tuiles let-t let-seuil30="seuil30" let-seuil90="seuil90">
-            <div class="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-7 gap-3 mb-4">
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-3">
                 <div class="border rounded p-3">
                     <div class="text-xs text-gray-500 uppercase">Crédits en cours</div>
                     <div class="text-xl font-bold">{{ t.nbCredits }}</div>
                 </div>
                 <div class="border rounded p-3">
-                    <div class="text-xs text-gray-500 uppercase">Encours</div>
+                    <div class="text-xs text-gray-500 uppercase">Encours total</div>
                     <div class="text-xl font-bold">{{ t.encours | number: '1.0-0' }} <span class="text-xs font-normal">GNF</span></div>
                 </div>
-                <div class="border rounded p-3">
-                    <div class="text-xs text-gray-500 uppercase">En retard</div>
-                    <div class="text-xl font-bold text-orange-600">{{ t.nbEnRetard }}</div>
-                    <div class="text-xs text-gray-500">{{ t.impaye | number: '1.0-0' }} GNF impayés</div>
+                <div class="border rounded p-3 border-emerald-300 bg-emerald-50" pTooltip="Portefeuille à jour : crédits sans aucune échéance impayée. PAJ + crédits en retard = encours total.">
+                    <div class="text-xs text-emerald-700 uppercase">PAJ — portefeuille à jour</div>
+                    <div class="text-xl font-bold text-emerald-700">{{ t.tauxAJour | number: '1.1-1' }} %</div>
+                    <div class="text-xs text-gray-500">{{ t.encoursAJour | number: '1.0-0' }} GNF · {{ t.nbAJour }} crédits</div>
                 </div>
+                <div class="border rounded p-3" pTooltip="Crédits avec au moins une échéance impayée, dès le premier jour de retard">
+                    <div class="text-xs text-gray-500 uppercase">En retard (1 j et plus)</div>
+                    <div class="text-xl font-bold text-orange-600">{{ part(t.encoursRetard, t.encours) | number: '1.1-1' }} %</div>
+                    <div class="text-xs text-gray-500">{{ t.encoursRetard | number: '1.0-0' }} GNF · {{ t.nbEnRetard }} crédits · {{ t.impaye | number: '1.0-0' }} GNF impayés</div>
+                </div>
+            </div>
+            <div class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3 mb-4">
                 <div class="border rounded p-3">
-                    <div class="text-xs text-gray-500 uppercase">PAR 30</div>
+                    <div class="text-xs text-gray-500 uppercase">PAR 30 <span class="normal-case">(≥ 30 j)</span></div>
                     <div class="text-xl font-bold" [class.text-red-600]="t.tauxPar30 >= seuil30">{{ t.tauxPar30 | number: '1.1-1' }} %</div>
                     <div class="text-xs text-gray-500">{{ t.encoursPar30 | number: '1.0-0' }} GNF · {{ t.nbPar30 }} crédits</div>
                 </div>
                 <div class="border rounded p-3">
-                    <div class="text-xs text-gray-500 uppercase">PAR 60</div>
+                    <div class="text-xs text-gray-500 uppercase">PAR 60 <span class="normal-case">(≥ 60 j)</span></div>
                     <div class="text-xl font-bold">{{ t.tauxPar60 | number: '1.1-1' }} %</div>
                     <div class="text-xs text-gray-500">{{ t.encoursPar60 | number: '1.0-0' }} GNF · {{ t.nbPar60 }} crédits</div>
                 </div>
                 <div class="border rounded p-3">
-                    <div class="text-xs text-gray-500 uppercase">PAR 90</div>
+                    <div class="text-xs text-gray-500 uppercase">PAR 90 <span class="normal-case">(≥ 90 j)</span></div>
                     <div class="text-xl font-bold" [class.text-red-600]="t.tauxPar90 >= seuil90">{{ t.tauxPar90 | number: '1.1-1' }} %</div>
                     <div class="text-xs text-gray-500">{{ t.encoursPar90 | number: '1.0-0' }} GNF · {{ t.nbPar90 }} crédits</div>
                 </div>
                 <div class="border rounded p-3">
-                    <div class="text-xs text-gray-500 uppercase">PAR 120</div>
+                    <div class="text-xs text-gray-500 uppercase">PAR 120 <span class="normal-case">(≥ 120 j)</span></div>
                     <div class="text-xl font-bold">{{ t.tauxPar120 | number: '1.1-1' }} %</div>
                     <div class="text-xs text-gray-500">{{ t.encoursPar120 | number: '1.0-0' }} GNF · {{ t.nbPar120 }} crédits</div>
                 </div>
+                <div class="border rounded p-3">
+                    <div class="text-xs text-gray-500 uppercase">PAR 180 <span class="normal-case">(≥ 180 j)</span></div>
+                    <div class="text-xl font-bold">{{ t.tauxPar180 | number: '1.1-1' }} %</div>
+                    <div class="text-xs text-gray-500">{{ t.encoursPar180 | number: '1.0-0' }} GNF · {{ t.nbPar180 }} crédits</div>
+                </div>
+                <div class="border rounded p-3">
+                    <div class="text-xs text-gray-500 uppercase">PAR 712 <span class="normal-case">(≥ 712 j)</span></div>
+                    <div class="text-xl font-bold">{{ t.tauxPar712 | number: '1.1-1' }} %</div>
+                    <div class="text-xs text-gray-500">{{ t.encoursPar712 | number: '1.0-0' }} GNF · {{ t.nbPar712 }} crédits</div>
+                </div>
             </div>
+
+            <!-- Balance âgée : tranches exclusives, la somme redonne l'encours -->
+            @if (t.ventilation) {
+            <div class="border rounded p-3 mb-4">
+                <div class="flex flex-wrap justify-between items-center gap-2 mb-2">
+                    <span class="font-semibold">Balance âgée — répartition de l'encours par ancienneté du retard</span>
+                    <span class="text-xs" [class.text-emerald-700]="ecartVentilation(t) === 0" [class.text-red-600]="ecartVentilation(t) !== 0">
+                        <i class="pi mr-1" [class.pi-check-circle]="ecartVentilation(t) === 0" [class.pi-exclamation-triangle]="ecartVentilation(t) !== 0"></i>
+                        PAJ + tranches de retard = {{ sommeVentilation(t) | number: '1.0-0' }} GNF
+                        <ng-container *ngIf="ecartVentilation(t) === 0">= encours total</ng-container>
+                        <ng-container *ngIf="ecartVentilation(t) !== 0">— écart de {{ ecartVentilation(t) | number: '1.0-0' }} GNF avec l'encours</ng-container>
+                    </span>
+                </div>
+                <div class="flex h-6 rounded overflow-hidden w-full mb-3 bg-gray-100">
+                    @for (tr of t.ventilation; track tr.cle) {
+                    <div *ngIf="tr.taux > 0" [style.width.%]="tr.taux" [ngClass]="couleurs[tr.cle]" class="h-full" [pTooltip]="tr.libelle + ' : ' + (tr.taux | number: '1.1-1') + ' % · ' + (tr.encours | number: '1.0-0') + ' GNF · ' + tr.nbCredits + ' crédits'"></div>
+                    }
+                </div>
+                <div class="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-8 gap-2">
+                    @for (tr of t.ventilation; track tr.cle) {
+                    <div class="text-sm">
+                        <div class="flex items-center gap-1"><span class="inline-block w-3 h-3 rounded-sm" [ngClass]="couleurs[tr.cle]"></span><span class="text-xs text-gray-500 uppercase">{{ tr.libelle }}</span></div>
+                        <div class="font-semibold" [ngClass]="textes[tr.cle]">{{ tr.taux | number: '1.1-1' }} %</div>
+                        <div class="text-xs text-gray-500">{{ tr.encours | number: '1.0-0' }} GNF · {{ tr.nbCredits }} crédits</div>
+                    </div>
+                    }
+                </div>
+            </div>
+            }
+        </ng-template>
+
+        <!-- Colonnes de retard partagées par les trois tableaux : PAR cumulés ou tranches exclusives -->
+        <ng-template #entetesRetard>
+            @if (lecture() === 'cumul') {
+            @for (b of bornes; track b) {
+            <th class="text-right" [pSortableColumn]="'tauxPar' + b" [pTooltip]="'Encours des crédits à ' + b + ' jours de retard ou plus'">PAR {{ b }} <p-sortIcon [field]="'tauxPar' + b"></p-sortIcon></th>
+            }
+            } @else {
+            @for (tr of tranchesExclusives; track tr.cle) {
+            <th class="text-right whitespace-nowrap">{{ tr.libelle }}</th>
+            }
+            }
+        </ng-template>
+
+        <ng-template #cellulesRetard let-l let-seuil30="seuil30" let-seuil90="seuil90" let-avecCredits="credits">
+            @if (lecture() === 'cumul') {
+            <td class="text-right" [class.cursor-pointer]="avecCredits" (click)="avecCredits && ouvrirTranche($event, l, '30')" [pTooltip]="l.seuilPar30 != null ? 'Seuil propre à la famille : ' + l.seuilPar30 + ' %' : ''">
+                <div class="font-semibold" [class.text-red-600]="l.tauxPar30 >= (l.seuilPar30 ?? seuil30)">{{ l.tauxPar30 | number: '1.1-1' }} %</div>
+                <div class="text-xs text-gray-500">{{ l.encoursPar30 | number: '1.0-0' }} · {{ l.nbPar30 }}</div>
+            </td>
+            <td class="text-right" [class.cursor-pointer]="avecCredits" (click)="avecCredits && ouvrirTranche($event, l, '60')">
+                <div class="font-semibold">{{ l.tauxPar60 | number: '1.1-1' }} %</div>
+                <div class="text-xs text-gray-500">{{ l.encoursPar60 | number: '1.0-0' }} · {{ l.nbPar60 }}</div>
+            </td>
+            <td class="text-right" [class.cursor-pointer]="avecCredits" (click)="avecCredits && ouvrirTranche($event, l, '90')">
+                <div class="font-semibold" [class.text-red-600]="l.tauxPar90 >= (l.seuilPar90 ?? seuil90)">{{ l.tauxPar90 | number: '1.1-1' }} %</div>
+                <div class="text-xs text-gray-500">{{ l.encoursPar90 | number: '1.0-0' }} · {{ l.nbPar90 }}</div>
+            </td>
+            <td class="text-right" [class.cursor-pointer]="avecCredits" (click)="avecCredits && ouvrirTranche($event, l, '120')">
+                <div class="font-semibold">{{ l.tauxPar120 | number: '1.1-1' }} %</div>
+                <div class="text-xs text-gray-500">{{ l.encoursPar120 | number: '1.0-0' }} · {{ l.nbPar120 }}</div>
+            </td>
+            @if (l.tranchesEtendues) {
+            <td class="text-right" [class.cursor-pointer]="avecCredits" (click)="avecCredits && ouvrirTranche($event, l, '180')">
+                <div class="font-semibold">{{ l.tauxPar180 | number: '1.1-1' }} %</div>
+                <div class="text-xs text-gray-500">{{ l.encoursPar180 | number: '1.0-0' }} · {{ l.nbPar180 }}</div>
+            </td>
+            <td class="text-right" [class.cursor-pointer]="avecCredits" (click)="avecCredits && ouvrirTranche($event, l, '712')">
+                <div class="font-semibold">{{ l.tauxPar712 | number: '1.1-1' }} %</div>
+                <div class="text-xs text-gray-500">{{ l.encoursPar712 | number: '1.0-0' }} · {{ l.nbPar712 }}</div>
+            </td>
+            } @else {
+            <td colspan="2" class="text-center text-xs text-gray-400" pTooltip="Photo antérieure à l'ajout de ces tranches : connues à la prochaine photo">n.d.</td>
+            }
+            } @else {
+            @if (l.ventilation) {
+            @for (tr of l.ventilation; track tr.cle) {
+            <td class="text-right" [class.cursor-pointer]="avecCredits" (click)="avecCredits && ouvrirTranche($event, l, tr.cle)">
+                <div class="font-semibold" [ngClass]="textes[tr.cle]">{{ tr.taux | number: '1.1-1' }} %</div>
+                <div class="text-xs text-gray-500">{{ tr.encours | number: '1.0-0' }} · {{ tr.nbCredits }}</div>
+            </td>
+            }
+            } @else {
+            <td colspan="8" class="text-center text-xs text-gray-400">Photo antérieure à l'ajout de la balance âgée : disponible à la prochaine photo.</td>
+            }
+            }
         </ng-template>
 
         <ng-template #tableProduits let-lignes let-total="total" let-seuil30="seuil30" let-seuil90="seuil90" let-cliquable="cliquable" let-avecCredits="credits">
@@ -275,10 +365,7 @@ type VueProduit = 'type' | 'famille' | 'filiere';
                         <th class="text-right" pSortableColumn="encours">Encours (GNF) <p-sortIcon field="encours"></p-sortIcon></th>
                         <th class="text-right">Part</th>
                         <th class="text-right" pSortableColumn="nbEnRetard">En retard <p-sortIcon field="nbEnRetard"></p-sortIcon></th>
-                        <th class="text-right" pSortableColumn="tauxPar30">PAR 30 <p-sortIcon field="tauxPar30"></p-sortIcon></th>
-                        <th class="text-right" pSortableColumn="tauxPar60">PAR 60 <p-sortIcon field="tauxPar60"></p-sortIcon></th>
-                        <th class="text-right" pSortableColumn="tauxPar90">PAR 90 <p-sortIcon field="tauxPar90"></p-sortIcon></th>
-                        <th class="text-right" pSortableColumn="tauxPar120">PAR 120 <p-sortIcon field="tauxPar120"></p-sortIcon></th>
+                        <ng-container *ngTemplateOutlet="entetesRetard"></ng-container>
                         <th class="text-right" pTooltip="Dossiers passés au contentieux par le DA dans digi ; ils restent dans la base du PAR">Cont.</th>
                         <th *ngIf="avecCredits">Crédits</th>
                     </tr>
@@ -295,31 +382,17 @@ type VueProduit = 'type' | 'famille' | 'filiere';
                         <td class="text-right">{{ l.encours | number: '1.0-0' }}</td>
                         <td class="text-right text-gray-500">{{ part(l.encours, total.encours) | number: '1.0-0' }} %</td>
                         <td class="text-right" [class.text-orange-600]="l.nbEnRetard > 0">{{ l.nbEnRetard }}</td>
-                        <td class="text-right" [pTooltip]="l.seuilPar30 != null ? 'Seuil propre à la famille : ' + l.seuilPar30 + ' %' : ''">
-                            <div class="font-semibold" [class.text-red-600]="l.tauxPar30 >= (l.seuilPar30 ?? seuil30)">{{ l.tauxPar30 | number: '1.1-1' }} %</div>
-                            <div class="text-xs text-gray-500">{{ l.encoursPar30 | number: '1.0-0' }} · {{ l.nbPar30 }}</div>
-                        </td>
-                        <td class="text-right">
-                            <div class="font-semibold">{{ l.tauxPar60 | number: '1.1-1' }} %</div>
-                            <div class="text-xs text-gray-500">{{ l.encoursPar60 | number: '1.0-0' }} · {{ l.nbPar60 }}</div>
-                        </td>
-                        <td class="text-right">
-                            <div class="font-semibold" [class.text-red-600]="l.tauxPar90 >= (l.seuilPar90 ?? seuil90)">{{ l.tauxPar90 | number: '1.1-1' }} %</div>
-                            <div class="text-xs text-gray-500">{{ l.encoursPar90 | number: '1.0-0' }} · {{ l.nbPar90 }}</div>
-                        </td>
-                        <td class="text-right">
-                            <div class="font-semibold">{{ l.tauxPar120 | number: '1.1-1' }} %</div>
-                            <div class="text-xs text-gray-500">{{ l.encoursPar120 | number: '1.0-0' }} · {{ l.nbPar120 }}</div>
-                        </td>
+                        <ng-container *ngTemplateOutlet="cellulesRetard; context: { $implicit: l, seuil30: seuil30, seuil90: seuil90, credits: avecCredits }"></ng-container>
                         <td class="text-right">{{ l.nbContentieuxDeclares || '' }}</td>
                         <td *ngIf="avecCredits" class="whitespace-nowrap" (click)="$event.stopPropagation()">
+                            <button pButton label="À jour" class="p-button-text p-button-sm" pTooltip="Crédits sans aucune échéance impayée" [disabled]="!l.nbAJour" (click)="voirCredits(l, 'AJOUR')"></button>
                             <button pButton label="30 j+" class="p-button-text p-button-sm" pTooltip="Crédits à 30 jours de retard et plus" [disabled]="!l.nbPar30" (click)="voirCredits(l, '30')"></button>
                             <button pButton label="90 j+" class="p-button-text p-button-sm" pTooltip="Crédits à 90 jours de retard et plus" [disabled]="!l.nbPar90" (click)="voirCredits(l, '90')"></button>
                             <button pButton icon="pi pi-list" class="p-button-text p-button-sm" pTooltip="Tous les crédits de la ligne" (click)="voirCredits(l, '')"></button>
                         </td>
                     </tr>
                 </ng-template>
-                <ng-template pTemplate="emptymessage"><tr><td colspan="13" class="text-center text-gray-500 py-4">Aucun crédit en cours pour cette sélection.</td></tr></ng-template>
+                <ng-template pTemplate="emptymessage"><tr><td colspan="20" class="text-center text-gray-500 py-4">Aucun crédit en cours pour cette sélection.</td></tr></ng-template>
             </p-table>
         </ng-template>
 
@@ -333,10 +406,7 @@ type VueProduit = 'type' | 'famille' | 'filiere';
                         <th class="text-right">Encours (GNF)</th>
                         <th class="text-right">Part</th>
                         <th class="text-right">En retard</th>
-                        <th class="text-right">PAR 30</th>
-                        <th class="text-right">PAR 60</th>
-                        <th class="text-right">PAR 90</th>
-                        <th class="text-right">PAR 120</th>
+                        <ng-container *ngTemplateOutlet="entetesRetard"></ng-container>
                         <th class="text-right" pTooltip="Dossiers passés au contentieux par le DA dans digi ; ils restent dans la base du PAR">Cont.</th>
                         <th *ngIf="avecCredits">Crédits</th>
                     </tr>
@@ -353,38 +423,24 @@ type VueProduit = 'type' | 'famille' | 'filiere';
                         <td class="text-right">{{ l.encours | number: '1.0-0' }}</td>
                         <td class="text-right text-gray-500">{{ part(l.encours, total.encours) | number: '1.0-0' }} %</td>
                         <td class="text-right" [class.text-orange-600]="l.nbEnRetard > 0">{{ l.nbEnRetard }}</td>
-                        <td class="text-right">
-                            <div class="font-semibold" [class.text-red-600]="l.tauxPar30 >= seuil30">{{ l.tauxPar30 | number: '1.1-1' }} %</div>
-                            <div class="text-xs text-gray-500">{{ l.encoursPar30 | number: '1.0-0' }} · {{ l.nbPar30 }}</div>
-                        </td>
-                        <td class="text-right">
-                            <div class="font-semibold">{{ l.tauxPar60 | number: '1.1-1' }} %</div>
-                            <div class="text-xs text-gray-500">{{ l.encoursPar60 | number: '1.0-0' }} · {{ l.nbPar60 }}</div>
-                        </td>
-                        <td class="text-right">
-                            <div class="font-semibold" [class.text-red-600]="l.tauxPar90 >= seuil90">{{ l.tauxPar90 | number: '1.1-1' }} %</div>
-                            <div class="text-xs text-gray-500">{{ l.encoursPar90 | number: '1.0-0' }} · {{ l.nbPar90 }}</div>
-                        </td>
-                        <td class="text-right">
-                            <div class="font-semibold">{{ l.tauxPar120 | number: '1.1-1' }} %</div>
-                            <div class="text-xs text-gray-500">{{ l.encoursPar120 | number: '1.0-0' }} · {{ l.nbPar120 }}</div>
-                        </td>
+                        <ng-container *ngTemplateOutlet="cellulesRetard; context: { $implicit: l, seuil30: seuil30, seuil90: seuil90, credits: avecCredits }"></ng-container>
                         <td class="text-right">{{ l.nbContentieuxDeclares || '' }}</td>
                         <td *ngIf="avecCredits" class="whitespace-nowrap" (click)="$event.stopPropagation()">
+                            <button pButton label="À jour" class="p-button-text p-button-sm" pTooltip="Crédits sans aucune échéance impayée" [disabled]="!l.nbAJour" (click)="voirCredits(l, 'AJOUR')"></button>
                             <button pButton label="30 j+" class="p-button-text p-button-sm" pTooltip="Crédits à 30 jours de retard et plus" [disabled]="!l.nbPar30" (click)="voirCredits(l, '30')"></button>
                             <button pButton label="90 j+" class="p-button-text p-button-sm" pTooltip="Crédits à 90 jours de retard et plus" [disabled]="!l.nbPar90" (click)="voirCredits(l, '90')"></button>
                             <button pButton icon="pi pi-list" class="p-button-text p-button-sm" pTooltip="Tous les crédits de la ligne" (click)="voirCredits(l, '')"></button>
                         </td>
                     </tr>
                 </ng-template>
-                <ng-template pTemplate="emptymessage"><tr><td colspan="12" class="text-center text-gray-500 py-4">Aucun crédit en cours pour cette sélection.</td></tr></ng-template>
+                <ng-template pTemplate="emptymessage"><tr><td colspan="20" class="text-center text-gray-500 py-4">Aucun crédit en cours pour cette sélection.</td></tr></ng-template>
             </p-table>
         </ng-template>
 
         <!-- ========================= Crédits derrière un chiffre ========================= -->
         <p-dialog [header]="creditsTitre()" [(visible)]="showCredits" [modal]="true" [style]="{ width: '95vw', maxWidth: '1300px' }" [dismissableMask]="true">
             <div class="flex flex-wrap items-center gap-3 mb-3">
-                <p-selectButton [options]="trancheOptions" [ngModel]="tranche()" (ngModelChange)="changerTranche($event)" optionLabel="label" optionValue="value" [allowEmpty]="false"></p-selectButton>
+                <p-select [options]="trancheOptions" [group]="true" optionGroupLabel="label" optionGroupChildren="items" [ngModel]="tranche()" (ngModelChange)="changerTranche($event)" optionLabel="label" optionValue="value" appendTo="body" styleClass="w-72" pTooltip="PAR cumulé = N jours et plus ; balance âgée = une seule tranche par crédit"></p-select>
                 <span class="text-sm text-gray-500">{{ credits().length }} crédit(s) · {{ sommeEncours() | number: '1.0-0' }} GNF d'encours</span>
             </div>
             <p-table [value]="credits()" [loading]="loadingCredits()" styleClass="p-datatable-sm" responsiveLayout="scroll" [paginator]="credits().length > 25" [rows]="25">
@@ -535,14 +591,72 @@ export class PortefeuilleRisqueComponent implements OnInit {
     loadingCredits = signal(false);
     tranche = signal<TrancheRisque>('30');
     private contexte: { tipCredito: number | null; agent: string | null } = { tipCredito: null, agent: null };
+    /** Filtres de la liste des crédits, groupés par lecture ; les deux dernières options de chaque groupe sont les nouvelles tranches. */
     trancheOptions = [
-        { label: 'Tous', value: '' },
-        { label: 'En retard', value: 'retard' },
-        { label: '30 j et plus', value: '30' },
-        { label: '60 j et plus', value: '60' },
-        { label: '90 j et plus', value: '90' },
-        { label: '120 j et plus', value: '120' }
+        {
+            label: 'Ensemble',
+            items: [
+                { label: 'Tous les crédits', value: '' },
+                { label: 'À jour (aucune échéance impayée)', value: 'AJOUR' },
+                { label: 'En retard (1 j et plus)', value: 'retard' }
+            ]
+        },
+        {
+            label: 'PAR cumulé — N jours et plus',
+            items: BORNES_PAR.map((b) => ({ label: `PAR ${b} — ${b} j et plus`, value: String(b) }))
+        },
+        {
+            label: 'Balance âgée — une seule tranche par crédit',
+            items: TRANCHES_EXCLUSIVES.filter((t) => t.cle !== 'AJOUR').map((t) => ({ label: t.libelle, value: t.cle }))
+        }
     ];
+
+    // ==================== Les deux lectures du retard (09/12/2026) ====================
+
+    /** Colonnes des tableaux : PAR cumulés (défaut, la norme) ou tranches exclusives de la balance âgée. */
+    lecture = signal<'cumul' | 'tranches'>('cumul');
+    lectureOptions = [
+        { label: 'PAR cumulé', value: 'cumul' },
+        { label: 'Balance âgée', value: 'tranches' }
+    ];
+    readonly bornes = BORNES_PAR;
+    readonly tranchesExclusives = TRANCHES_EXCLUSIVES;
+    /** Du vert (à jour) au rouge sombre (712 j et plus) : la même teinte sur la barre, les pastilles et les tableaux. */
+    readonly couleurs: Record<string, string> = {
+        AJOUR: 'bg-emerald-500',
+        R1: 'bg-lime-400',
+        R30: 'bg-yellow-400',
+        R60: 'bg-amber-500',
+        R90: 'bg-orange-500',
+        R120: 'bg-red-500',
+        R180: 'bg-red-700',
+        R712: 'bg-red-900'
+    };
+    readonly textes: Record<string, string> = {
+        AJOUR: 'text-emerald-700',
+        R1: 'text-lime-700',
+        R30: 'text-yellow-700',
+        R60: 'text-amber-700',
+        R90: 'text-orange-700',
+        R120: 'text-red-600',
+        R180: 'text-red-700',
+        R712: 'text-red-900'
+    };
+
+    /** Somme des huit tranches : doit redonner l'encours de la ligne, et l'écran le vérifie sous les yeux du lecteur. */
+    sommeVentilation(l: LigneRisque): number {
+        return (l.ventilation || []).reduce((s, t) => s + (t.encours || 0), 0);
+    }
+
+    ecartVentilation(l: LigneRisque): number {
+        return Math.round(this.sommeVentilation(l) - (l.encours || 0));
+    }
+
+    /** Clic sur une case PAR ou tranche : la liste des crédits qu'elle compte, sans déclencher le filtre de la ligne. */
+    ouvrirTranche(event: Event, l: LigneRisque, tranche: TrancheRisque): void {
+        event.stopPropagation();
+        this.voirCredits(l, tranche);
+    }
 
     // Dialogue des familles et seuils
     showFamilles = false;
@@ -984,11 +1098,13 @@ export class PortefeuilleRisqueComponent implements OnInit {
         return l.nonAffecte ? NON_AFFECTE : String(l.agentUserId);
     }
 
+    /** Même addition que `LigneRisqueDto.ajouter` côté serveur : les sommes, jamais les taux. */
     private additionner(cible: LigneRisque, autre: LigneRisque): void {
         cible.nbCredits += autre.nbCredits;
         cible.encours += autre.encours;
         cible.nbEnRetard += autre.nbEnRetard;
         cible.impaye += autre.impaye;
+        cible.encoursRetard = (cible.encoursRetard || 0) + (autre.encoursRetard || 0);
         cible.encoursPar30 += autre.encoursPar30;
         cible.nbPar30 += autre.nbPar30;
         cible.encoursPar60 += autre.encoursPar60;
@@ -997,13 +1113,38 @@ export class PortefeuilleRisqueComponent implements OnInit {
         cible.nbPar90 += autre.nbPar90;
         cible.encoursPar120 += autre.encoursPar120;
         cible.nbPar120 += autre.nbPar120;
+        cible.encoursPar180 = (cible.encoursPar180 || 0) + (autre.encoursPar180 || 0);
+        cible.nbPar180 = (cible.nbPar180 || 0) + (autre.nbPar180 || 0);
+        cible.encoursPar712 = (cible.encoursPar712 || 0) + (autre.encoursPar712 || 0);
+        cible.nbPar712 = (cible.nbPar712 || 0) + (autre.nbPar712 || 0);
+        cible.tranchesEtendues = cible.tranchesEtendues && autre.tranchesEtendues;
         cible.nbContentieuxDeclares += autre.nbContentieuxDeclares;
     }
 
+    /** Même dérivation que `LigneRisqueDto.figerTaux` : taux des cumuls, PAJ, puis balance âgée par différences. */
     private figerTaux(l: LigneRisque): void {
-        l.tauxPar30 = l.encours ? Math.round((l.encoursPar30 / l.encours) * 10000) / 100 : 0;
-        l.tauxPar60 = l.encours ? Math.round((l.encoursPar60 / l.encours) * 10000) / 100 : 0;
-        l.tauxPar90 = l.encours ? Math.round((l.encoursPar90 / l.encours) * 10000) / 100 : 0;
-        l.tauxPar120 = l.encours ? Math.round((l.encoursPar120 / l.encours) * 10000) / 100 : 0;
+        const taux = (part: number) => (l.encours ? Math.round((part / l.encours) * 10000) / 100 : 0);
+        l.tauxPar30 = taux(l.encoursPar30);
+        l.tauxPar60 = taux(l.encoursPar60);
+        l.tauxPar90 = taux(l.encoursPar90);
+        l.tauxPar120 = taux(l.encoursPar120);
+        l.tauxPar180 = taux(l.encoursPar180 || 0);
+        l.tauxPar712 = taux(l.encoursPar712 || 0);
+        l.encoursAJour = l.encours - (l.encoursRetard || 0);
+        l.nbAJour = l.nbCredits - l.nbEnRetard;
+        l.tauxAJour = taux(l.encoursAJour);
+        if (!l.tranchesEtendues) {
+            l.ventilation = null;
+            return;
+        }
+        const nb = [l.nbEnRetard, l.nbPar30, l.nbPar60, l.nbPar90, l.nbPar120, l.nbPar180 || 0, l.nbPar712 || 0];
+        const enc = [l.encoursRetard || 0, l.encoursPar30, l.encoursPar60, l.encoursPar90, l.encoursPar120, l.encoursPar180 || 0, l.encoursPar712 || 0];
+        const ventilation: TrancheVentilation[] = [{ cle: 'AJOUR', libelle: 'À jour', nbCredits: l.nbAJour, encours: l.encoursAJour, taux: l.tauxAJour }];
+        TRANCHES_EXCLUSIVES.filter((t) => t.cle !== 'AJOUR').forEach((t, i) => {
+            const derniere = i === nb.length - 1;
+            const encours = enc[i] - (derniere ? 0 : enc[i + 1]);
+            ventilation.push({ cle: t.cle, libelle: t.libelle, nbCredits: nb[i] - (derniere ? 0 : nb[i + 1]), encours, taux: taux(encours) });
+        });
+        l.ventilation = ventilation;
     }
 }
