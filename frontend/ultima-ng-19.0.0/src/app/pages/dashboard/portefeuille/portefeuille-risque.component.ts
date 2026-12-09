@@ -108,9 +108,17 @@ type Onglet = 'ensemble' | 'produit' | 'famille' | 'filiere' | 'agent';
                 <button pButton icon="pi pi-file-excel" label="Exporter Excel" class="p-button-success p-button-outlined p-button-sm ml-auto" [loading]="exportEnCours()" [disabled]="mode() === 'ps' ? !data() : !reseau()" (click)="exporter()"></button>
             </div>
 
+            <!-- ========================= Lecture en cours ========================= -->
+            @if (loading() || loadingReseau()) {
+            <div class="flex items-center gap-2 mb-3 p-2 rounded bg-blue-50 border border-blue-200 text-sm text-blue-800" role="status" aria-live="polite">
+                <i class="pi pi-spin pi-spinner"></i>
+                <span>Recherche en cours : {{ libelleLectureEnCours() }}… Les chiffres affichés en dessous sont ceux de la sélection précédente.</span>
+            </div>
+            }
+
             <!-- ========================= Étage 1 : la synthèse ========================= -->
             @if (total(); as t) {
-            <div class="flex flex-wrap items-baseline gap-2 mb-2">
+            <div class="flex flex-wrap items-baseline gap-2 mb-2" [class.opacity-50]="loading() || loadingReseau()">
                 <h3 class="text-lg font-semibold m-0">{{ titreScope() }}</h3>
                 <span class="text-sm text-gray-500">{{ sousTitreScope() }}</span>
             </div>
@@ -322,44 +330,44 @@ type Onglet = 'ensemble' | 'produit' | 'famille' | 'filiere' | 'agent';
                 <div class="border rounded p-3 border-emerald-300 bg-emerald-50" pTooltip="Portefeuille à jour : crédits sans aucune échéance impayée. PAJ + crédits en retard = encours total.">
                     <div class="text-xs text-emerald-700 uppercase">PAJ — portefeuille à jour</div>
                     <div class="text-xl font-bold text-emerald-700">{{ t.tauxAJour | number: '1.1-1' }} %</div>
-                    <div class="text-xs text-gray-500">{{ t.encoursAJour | number: '1.0-0' }} GNF · {{ t.nbAJour }} crédits</div>
+                    <div class="text-xs font-semibold text-gray-700">{{ t.encoursAJour | number: '1.0-0' }} GNF · {{ t.nbAJour }} crédits</div>
                 </div>
                 <div class="border rounded p-3" pTooltip="Crédits avec au moins une échéance impayée, dès le premier jour de retard">
                     <div class="text-xs text-gray-500 uppercase">En retard (1 j et plus)</div>
                     <div class="text-xl font-bold text-orange-600">{{ part(t.encoursRetard, t.encours) | number: '1.1-1' }} %</div>
-                    <div class="text-xs text-gray-500">{{ t.encoursRetard | number: '1.0-0' }} GNF · {{ t.nbEnRetard }} crédits · {{ t.impaye | number: '1.0-0' }} GNF impayés</div>
+                    <div class="text-xs font-semibold text-gray-700">{{ t.encoursRetard | number: '1.0-0' }} GNF · {{ t.nbEnRetard }} crédits · {{ t.impaye | number: '1.0-0' }} GNF impayés</div>
                 </div>
             </div>
             <div class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3 mb-4">
                 <div class="border rounded p-3">
                     <div class="text-xs text-gray-500 uppercase">PAR 30 <span class="normal-case">(≥ 30 j)</span></div>
                     <div class="text-xl font-bold" [class.text-red-600]="t.tauxPar30 >= seuil30">{{ t.tauxPar30 | number: '1.1-1' }} %</div>
-                    <div class="text-xs text-gray-500">{{ t.encoursPar30 | number: '1.0-0' }} GNF · {{ t.nbPar30 }} crédits</div>
+                    <div class="text-xs font-semibold text-gray-700">{{ t.encoursPar30 | number: '1.0-0' }} GNF · {{ t.nbPar30 }} crédits</div>
                 </div>
                 <div class="border rounded p-3">
                     <div class="text-xs text-gray-500 uppercase">PAR 60 <span class="normal-case">(≥ 60 j)</span></div>
                     <div class="text-xl font-bold">{{ t.tauxPar60 | number: '1.1-1' }} %</div>
-                    <div class="text-xs text-gray-500">{{ t.encoursPar60 | number: '1.0-0' }} GNF · {{ t.nbPar60 }} crédits</div>
+                    <div class="text-xs font-semibold text-gray-700">{{ t.encoursPar60 | number: '1.0-0' }} GNF · {{ t.nbPar60 }} crédits</div>
                 </div>
                 <div class="border rounded p-3">
                     <div class="text-xs text-gray-500 uppercase">PAR 90 <span class="normal-case">(≥ 90 j)</span></div>
                     <div class="text-xl font-bold" [class.text-red-600]="t.tauxPar90 >= seuil90">{{ t.tauxPar90 | number: '1.1-1' }} %</div>
-                    <div class="text-xs text-gray-500">{{ t.encoursPar90 | number: '1.0-0' }} GNF · {{ t.nbPar90 }} crédits</div>
+                    <div class="text-xs font-semibold text-gray-700">{{ t.encoursPar90 | number: '1.0-0' }} GNF · {{ t.nbPar90 }} crédits</div>
                 </div>
                 <div class="border rounded p-3">
                     <div class="text-xs text-gray-500 uppercase">PAR 120 <span class="normal-case">(≥ 120 j)</span></div>
                     <div class="text-xl font-bold">{{ t.tauxPar120 | number: '1.1-1' }} %</div>
-                    <div class="text-xs text-gray-500">{{ t.encoursPar120 | number: '1.0-0' }} GNF · {{ t.nbPar120 }} crédits</div>
+                    <div class="text-xs font-semibold text-gray-700">{{ t.encoursPar120 | number: '1.0-0' }} GNF · {{ t.nbPar120 }} crédits</div>
                 </div>
                 <div class="border rounded p-3">
                     <div class="text-xs text-gray-500 uppercase">PAR 180 <span class="normal-case">(≥ 180 j)</span></div>
                     <div class="text-xl font-bold">{{ t.tauxPar180 | number: '1.1-1' }} %</div>
-                    <div class="text-xs text-gray-500">{{ t.encoursPar180 | number: '1.0-0' }} GNF · {{ t.nbPar180 }} crédits</div>
+                    <div class="text-xs font-semibold text-gray-700">{{ t.encoursPar180 | number: '1.0-0' }} GNF · {{ t.nbPar180 }} crédits</div>
                 </div>
                 <div class="border rounded p-3">
                     <div class="text-xs text-gray-500 uppercase">PAR 712 <span class="normal-case">(≥ 712 j)</span></div>
                     <div class="text-xl font-bold">{{ t.tauxPar712 | number: '1.1-1' }} %</div>
-                    <div class="text-xs text-gray-500">{{ t.encoursPar712 | number: '1.0-0' }} GNF · {{ t.nbPar712 }} crédits</div>
+                    <div class="text-xs font-semibold text-gray-700">{{ t.encoursPar712 | number: '1.0-0' }} GNF · {{ t.nbPar712 }} crédits</div>
                 </div>
             </div>
 
@@ -385,7 +393,7 @@ type Onglet = 'ensemble' | 'produit' | 'famille' | 'filiere' | 'agent';
                     <div class="text-sm">
                         <div class="flex items-center gap-1"><span class="inline-block w-3 h-3 rounded-sm" [ngClass]="couleurs[tr.cle]"></span><span class="text-xs text-gray-500 uppercase">{{ tr.libelle }}</span></div>
                         <div class="font-semibold" [ngClass]="textes[tr.cle]">{{ tr.taux | number: '1.1-1' }} %</div>
-                        <div class="text-xs text-gray-500">{{ tr.encours | number: '1.0-0' }} GNF · {{ tr.nbCredits }} crédits</div>
+                        <div class="text-xs font-semibold text-gray-700">{{ tr.encours | number: '1.0-0' }} GNF · {{ tr.nbCredits }} crédits</div>
                     </div>
                     }
                 </div>
@@ -410,28 +418,28 @@ type Onglet = 'ensemble' | 'produit' | 'famille' | 'filiere' | 'agent';
             @if (lecture() === 'cumul') {
             <td class="text-right" [class.cursor-pointer]="avecCredits" (click)="avecCredits && ouvrirTranche($event, l, '30')" [pTooltip]="l.seuilPar30 != null ? 'Seuil propre à la famille : ' + l.seuilPar30 + ' %' : ''">
                 <div class="font-semibold" [class.text-red-600]="l.tauxPar30 >= (l.seuilPar30 ?? seuil30)">{{ l.tauxPar30 | number: '1.1-1' }} %</div>
-                <div class="text-xs text-gray-500">{{ l.encoursPar30 | number: '1.0-0' }} · {{ l.nbPar30 }}</div>
+                <div class="text-xs font-medium text-gray-600">{{ l.encoursPar30 | number: \'1.0-0\' }} · {{ l.nbPar30 }}</div>
             </td>
             <td class="text-right" [class.cursor-pointer]="avecCredits" (click)="avecCredits && ouvrirTranche($event, l, '60')">
                 <div class="font-semibold">{{ l.tauxPar60 | number: '1.1-1' }} %</div>
-                <div class="text-xs text-gray-500">{{ l.encoursPar60 | number: '1.0-0' }} · {{ l.nbPar60 }}</div>
+                <div class="text-xs font-medium text-gray-600">{{ l.encoursPar60 | number: \'1.0-0\' }} · {{ l.nbPar60 }}</div>
             </td>
             <td class="text-right" [class.cursor-pointer]="avecCredits" (click)="avecCredits && ouvrirTranche($event, l, '90')">
                 <div class="font-semibold" [class.text-red-600]="l.tauxPar90 >= (l.seuilPar90 ?? seuil90)">{{ l.tauxPar90 | number: '1.1-1' }} %</div>
-                <div class="text-xs text-gray-500">{{ l.encoursPar90 | number: '1.0-0' }} · {{ l.nbPar90 }}</div>
+                <div class="text-xs font-medium text-gray-600">{{ l.encoursPar90 | number: \'1.0-0\' }} · {{ l.nbPar90 }}</div>
             </td>
             <td class="text-right" [class.cursor-pointer]="avecCredits" (click)="avecCredits && ouvrirTranche($event, l, '120')">
                 <div class="font-semibold">{{ l.tauxPar120 | number: '1.1-1' }} %</div>
-                <div class="text-xs text-gray-500">{{ l.encoursPar120 | number: '1.0-0' }} · {{ l.nbPar120 }}</div>
+                <div class="text-xs font-medium text-gray-600">{{ l.encoursPar120 | number: \'1.0-0\' }} · {{ l.nbPar120 }}</div>
             </td>
             @if (l.tranchesEtendues) {
             <td class="text-right" [class.cursor-pointer]="avecCredits" (click)="avecCredits && ouvrirTranche($event, l, '180')">
                 <div class="font-semibold">{{ l.tauxPar180 | number: '1.1-1' }} %</div>
-                <div class="text-xs text-gray-500">{{ l.encoursPar180 | number: '1.0-0' }} · {{ l.nbPar180 }}</div>
+                <div class="text-xs font-medium text-gray-600">{{ l.encoursPar180 | number: \'1.0-0\' }} · {{ l.nbPar180 }}</div>
             </td>
             <td class="text-right" [class.cursor-pointer]="avecCredits" (click)="avecCredits && ouvrirTranche($event, l, '712')">
                 <div class="font-semibold">{{ l.tauxPar712 | number: '1.1-1' }} %</div>
-                <div class="text-xs text-gray-500">{{ l.encoursPar712 | number: '1.0-0' }} · {{ l.nbPar712 }}</div>
+                <div class="text-xs font-medium text-gray-600">{{ l.encoursPar712 | number: \'1.0-0\' }} · {{ l.nbPar712 }}</div>
             </td>
             } @else {
             <td colspan="2" class="text-center text-xs text-gray-400" pTooltip="Photo antérieure à l'ajout de ces tranches : connues à la prochaine photo">n.d.</td>
@@ -441,7 +449,7 @@ type Onglet = 'ensemble' | 'produit' | 'famille' | 'filiere' | 'agent';
             @for (tr of l.ventilation; track tr.cle) {
             <td class="text-right" [class.cursor-pointer]="avecCredits" (click)="avecCredits && ouvrirTranche($event, l, tr.cle)">
                 <div class="font-semibold" [ngClass]="textes[tr.cle]">{{ tr.taux | number: '1.1-1' }} %</div>
-                <div class="text-xs text-gray-500">{{ tr.encours | number: '1.0-0' }} · {{ tr.nbCredits }}</div>
+                <div class="text-xs font-medium text-gray-600">{{ tr.encours | number: \'1.0-0\' }} · {{ tr.nbCredits }}</div>
             </td>
             }
             } @else {
@@ -688,6 +696,17 @@ export class PortefeuilleRisqueComponent implements OnInit {
         const dl = this.filtreDelegation();
         return a ? `Agence ${a.libelle}` : dl ? `Délégation ${dl.libelle}` : 'Tout mon périmètre';
     });
+    /** Ce que le serveur est en train de lire, pour l'indicateur sous la barre de réglages. */
+    readonly libelleLectureEnCours = computed(() => {
+        if (this.loading()) {
+            const a = this.agence();
+            return a ? `point de service ${a.desAgencia}` : 'point de service';
+        }
+        const ag = this.filtreAgence();
+        const dl = this.filtreDelegation();
+        return ag ? `agence ${ag.libelle}` : dl ? `délégation ${dl.libelle}` : 'tout votre périmètre';
+    });
+
     readonly sousTitreScope = computed(() => {
         if (this.mode() === 'ps') {
             const d = this.data();
