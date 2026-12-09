@@ -10,6 +10,7 @@ import lombok.NoArgsConstructor;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -37,6 +38,65 @@ public final class PortefeuilleRisqueDtos {
 
     /** Famille par defaut d'un type de credit que personne n'a encore classe. */
     public static final String FAMILLE_AUTRES = "Autres";
+
+    // ------------------------------------------------------------------ tranches de retard
+
+    /**
+     * Les deux lectures du retard, et pourquoi elles coexistent (demande du 09/12/2026).
+     *
+     * <p><b>PAR N (cumule)</b> : encours des credits dont la plus ancienne echeance impayee a N
+     * jours OU PLUS. C'est la definition de la BCRG et du bandeau : un credit a 100 jours de
+     * retard est dans le PAR 30, le PAR 60 ET le PAR 90. Les PAR ne s'additionnent donc pas, et
+     * PAR 30 + portefeuille a jour ne redonne pas l'encours (il manque les retards de 1 a 29 j).</p>
+     *
+     * <p><b>Tranches exclusives (balance agee)</b> : chaque credit est dans UNE seule tranche selon
+     * son retard — a jour, 1 a 29 j, 30 a 59 j, 60 a 89 j, 90 a 119 j, 120 a 179 j, 180 a 711 j,
+     * 712 j et plus. La somme des tranches redonne exactement l'encours, et la somme des tranches
+     * a partir de 30 j redonne le PAR 30. Elles se deduisent des cumuls par difference, ce qui
+     * garantit la coherence des deux lectures sans second calcul.</p>
+     */
+    public static final int[] BORNES_PAR = {30, 60, 90, 120, 180, 712};
+
+    /** Debuts des tranches exclusives en retard, du premier jour a la derniere borne. */
+    public static final int[] DEBUTS_TRANCHES = {1, 30, 60, 90, 120, 180, 712};
+
+    /** Cle de la tranche « a jour » (aucune echeance impayee) dans les filtres et la ventilation. */
+    public static final String TRANCHE_A_JOUR = "AJOUR";
+
+    /** Cle d'une tranche exclusive : {@code R30} = de 30 a 59 jours, {@code R712} = 712 jours et plus. */
+    public static String cleTranche(int debut) {
+        return "R" + debut;
+    }
+
+    /** Borne de fin exclue d'une tranche qui commence a {@code debut}, null pour la derniere. */
+    public static Integer finTranche(int debut) {
+        for (int i = 0; i < DEBUTS_TRANCHES.length; i++) {
+            if (DEBUTS_TRANCHES[i] == debut) {
+                return i + 1 < DEBUTS_TRANCHES.length ? DEBUTS_TRANCHES[i + 1] : null;
+            }
+        }
+        throw new IllegalArgumentException("Tranche inconnue : " + debut);
+    }
+
+    public static String libelleTranche(int debut) {
+        Integer fin = finTranche(debut);
+        return fin == null ? debut + " j et plus" : debut + " à " + (fin - 1) + " j";
+    }
+
+    /** Une tranche exclusive de la balance agee d'une ligne. */
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class TrancheDto {
+        private String cle;        // AJOUR, R1, R30, R60, R90, R120, R180, R712 — aussi le filtre de la liste des credits
+        private String libelle;    // « À jour », « 1 à 29 j », …, « 712 j et plus »
+        private Integer debut;     // premier jour de retard compris, null pour « a jour »
+        private Integer fin;       // dernier jour de retard compris, null pour la derniere tranche
+        private long nbCredits;
+        private BigDecimal encours;
+        private BigDecimal taux;   // part de l'encours de la ligne, en pourcentage
+    }
 
     /**
      * Une ligne de ventilation : un produit, une famille, un agent, un croisement agent x
@@ -78,17 +138,37 @@ public final class PortefeuilleRisqueDtos {
         private BigDecimal encoursPar120;
         private long nbPar120;
         private BigDecimal tauxPar120;
+        private BigDecimal encoursPar180;
+        private long nbPar180;
+        private BigDecimal tauxPar180;
+        private BigDecimal encoursPar712;
+        private long nbPar712;
+        private BigDecimal tauxPar712;
+        /** Encours des credits en retard d'au moins un jour : encours − encoursRetard = portefeuille a jour. */
+        private BigDecimal encoursRetard;
+        /**
+         * Balance agee de la ligne : huit tranches exclusives dont la somme redonne l'encours.
+         * Deduite des cumuls dans {@link #figerTaux()}. Nulle quand la source ne porte pas les
+         * tranches 180 et 712 (photo prise avant la V235) : l'ecran le dit plutot que d'afficher
+         * un « a jour » gonfle de tout le retard.
+         */
+        private List<TrancheDto> ventilation;
+        /** Faux pour une ligne lue dans une photo anterieure a la V235 (PAR 180, PAR 712 et balance agee inconnus). */
+        @Builder.Default
+        private boolean tranchesEtendues = true;
         private long nbContentieuxDeclares; // dossiers que le DA a passes au contentieux dans digi (V166), restes dans la base
         private BigDecimal seuilPar30;      // seuil propre a la famille du produit, sinon null = seuil general
         private BigDecimal seuilPar90;
 
         public static LigneRisqueDto vide(String cle, String libelle) {
             return LigneRisqueDto.builder().cle(cle).libelle(libelle)
-                    .encours(BigDecimal.ZERO).impaye(BigDecimal.ZERO)
+                    .encours(BigDecimal.ZERO).impaye(BigDecimal.ZERO).encoursRetard(BigDecimal.ZERO)
                     .encoursPar30(BigDecimal.ZERO).encoursPar60(BigDecimal.ZERO)
                     .encoursPar90(BigDecimal.ZERO).encoursPar120(BigDecimal.ZERO)
+                    .encoursPar180(BigDecimal.ZERO).encoursPar712(BigDecimal.ZERO)
                     .tauxPar30(BigDecimal.ZERO).tauxPar60(BigDecimal.ZERO)
                     .tauxPar90(BigDecimal.ZERO).tauxPar120(BigDecimal.ZERO)
+                    .tauxPar180(BigDecimal.ZERO).tauxPar712(BigDecimal.ZERO)
                     .build();
         }
 
@@ -98,6 +178,7 @@ public final class PortefeuilleRisqueDtos {
             encours = encours.add(nvl(autre.encours));
             nbEnRetard += autre.nbEnRetard;
             impaye = impaye.add(nvl(autre.impaye));
+            encoursRetard = nvl(encoursRetard).add(nvl(autre.encoursRetard));
             encoursPar30 = encoursPar30.add(nvl(autre.encoursPar30));
             nbPar30 += autre.nbPar30;
             encoursPar60 = encoursPar60.add(nvl(autre.encoursPar60));
@@ -106,6 +187,11 @@ public final class PortefeuilleRisqueDtos {
             nbPar90 += autre.nbPar90;
             encoursPar120 = encoursPar120.add(nvl(autre.encoursPar120));
             nbPar120 += autre.nbPar120;
+            encoursPar180 = nvl(encoursPar180).add(nvl(autre.encoursPar180));
+            nbPar180 += autre.nbPar180;
+            encoursPar712 = nvl(encoursPar712).add(nvl(autre.encoursPar712));
+            nbPar712 += autre.nbPar712;
+            tranchesEtendues = tranchesEtendues && autre.tranchesEtendues;
             nbContentieuxDeclares += autre.nbContentieuxDeclares;
         }
 
@@ -115,6 +201,51 @@ public final class PortefeuilleRisqueDtos {
             tauxPar60 = taux(encoursPar60, encours);
             tauxPar90 = taux(encoursPar90, encours);
             tauxPar120 = taux(encoursPar120, encours);
+            tauxPar180 = taux(encoursPar180, encours);
+            tauxPar712 = taux(encoursPar712, encours);
+            ventilation = tranchesEtendues ? ventiler() : null;
+        }
+
+        /**
+         * Les tranches exclusives se deduisent des cumuls par difference : « a jour » = encours −
+         * encours en retard, « 1 a 29 j » = encours en retard − PAR 30, « 30 a 59 j » = PAR 30 −
+         * PAR 60, et ainsi de suite jusqu'a « 712 j et plus » = PAR 712. La somme se telescope et
+         * redonne l'encours a la piece pres, quelle que soit la source (SAF en direct ou photo).
+         */
+        private List<TrancheDto> ventiler() {
+            List<TrancheDto> v = new ArrayList<>();
+            v.add(tranche(TRANCHE_A_JOUR, "À jour", null, null,
+                    nbCredits - nbEnRetard, encours.subtract(nvl(encoursRetard))));
+            long[] nb = {nbEnRetard, nbPar30, nbPar60, nbPar90, nbPar120, nbPar180, nbPar712};
+            BigDecimal[] enc = {nvl(encoursRetard), nvl(encoursPar30), nvl(encoursPar60), nvl(encoursPar90),
+                    nvl(encoursPar120), nvl(encoursPar180), nvl(encoursPar712)};
+            for (int i = 0; i < DEBUTS_TRANCHES.length; i++) {
+                int debut = DEBUTS_TRANCHES[i];
+                boolean derniere = i == DEBUTS_TRANCHES.length - 1;
+                Integer fin = finTranche(debut);
+                v.add(tranche(cleTranche(debut), libelleTranche(debut), debut, fin == null ? null : fin - 1,
+                        nb[i] - (derniere ? 0 : nb[i + 1]),
+                        enc[i].subtract(derniere ? BigDecimal.ZERO : enc[i + 1])));
+            }
+            return v;
+        }
+
+        private TrancheDto tranche(String cle, String libelle, Integer debut, Integer fin, long nb, BigDecimal enc) {
+            return TrancheDto.builder().cle(cle).libelle(libelle).debut(debut).fin(fin)
+                    .nbCredits(nb).encours(enc).taux(taux(enc, encours)).build();
+        }
+
+        /** Portefeuille a jour : encours des credits sans aucune echeance impayee. */
+        public BigDecimal getEncoursAJour() {
+            return encours == null ? BigDecimal.ZERO : encours.subtract(nvl(encoursRetard));
+        }
+
+        public long getNbAJour() {
+            return nbCredits - nbEnRetard;
+        }
+
+        public BigDecimal getTauxAJour() {
+            return taux(getEncoursAJour(), encours);
         }
 
         public static BigDecimal taux(BigDecimal part, BigDecimal total) {
@@ -172,6 +303,8 @@ public final class PortefeuilleRisqueDtos {
         private LocalDate dateLecture;
         private LocalDate datePhoto;        // date de la photo qui alimente parAgent, null si aucune
         private boolean photoEnCours;
+        /** Faux si la photo lue est anterieure a la V235 : PAR 180, PAR 712 et balance agee par agent indisponibles jusqu'a la prochaine. */
+        private boolean photoTranchesEtendues;
         private BigDecimal seuilPar30;
         private BigDecimal seuilPar90;
         private boolean peutParametrer;

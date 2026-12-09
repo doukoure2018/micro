@@ -5,6 +5,7 @@ import io.digiservices.clients.portefeuille.PortefeuilleCreditDto;
 import io.digiservices.ecreditservice.dto.PortefeuilleAffectationDtos.AffectationDto;
 import io.digiservices.ecreditservice.dto.PortefeuilleRisqueDtos.FamilleProduitDto;
 import io.digiservices.ecreditservice.dto.PortefeuilleRisqueDtos.LigneRisqueDto;
+import io.digiservices.ecreditservice.dto.PortefeuilleRisqueDtos.TrancheDto;
 import io.digiservices.ecreditservice.repository.PortefeuillePerimetreRepository.PointVenteHierarchie;
 import io.digiservices.ecreditservice.service.PortefeuilleRisqueCalculateur.ResultatReseau;
 import io.digiservices.ecreditservice.service.PortefeuilleRisqueCalculateur.Resultat;
@@ -227,7 +228,132 @@ class PortefeuilleRisqueCalculateurTest {
         return new IndicateursProduitAgenceDto(cod, "PS " + cod, tip, des, nb, BigDecimal.valueOf(encours),
                 par30 > 0 ? 2 : 0, BigDecimal.valueOf(par30 / 10), BigDecimal.valueOf(par30), par30 > 0 ? 1 : 0,
                 BigDecimal.valueOf(par90), par90 > 0 ? 1 : 0,
-                BigDecimal.valueOf(par30), par30 > 0 ? 1 : 0, BigDecimal.valueOf(par90), par90 > 0 ? 1 : 0);
+                BigDecimal.valueOf(par30), par30 > 0 ? 1 : 0, BigDecimal.valueOf(par90), par90 > 0 ? 1 : 0,
+                // encours en retard = PAR 30 (aucun retard court dans ce jeu), PAR 180 = PAR 90, PAR 712 = 0
+                BigDecimal.valueOf(par30), BigDecimal.valueOf(par90), par90 > 0 ? 1 : 0, BigDecimal.ZERO, 0);
+    }
+
+    // ------------------------------------------------------------------ balance agee (09/12/2026)
+
+    @Test
+    @DisplayName("les PAR sont cumules : un credit a 100 j est dans le PAR 30, le PAR 60 et le PAR 90")
+    void lesParSontCumules() {
+        Resultat r = PortefeuilleRisqueCalculateur.calculer(credits, affectations, Set.of(), PS, JOUR, null);
+        LigneRisqueDto t = r.total();
+        // C (100 j, 200) est compte trois fois ; A (45 j, 100) une fois. C'est la definition BCRG,
+        // et la raison pour laquelle PAR 30 + PAR 60 + PAR 90 ne redonne jamais l'encours.
+        assertEquals(new BigDecimal("300"), t.getEncoursPar30());
+        assertEquals(new BigDecimal("200"), t.getEncoursPar60());
+        assertEquals(new BigDecimal("200"), t.getEncoursPar90());
+        assertEquals(new BigDecimal("0"), t.getEncoursPar180());
+        assertEquals(new BigDecimal("0"), t.getEncoursPar712());
+        assertTrue(t.getEncoursPar30().add(t.getEncoursPar60()).add(t.getEncoursPar90()).compareTo(t.getEncours()) > 0,
+                "additionner les PAR depasse l'encours : ils se recouvrent");
+    }
+
+    @Test
+    @DisplayName("la balance agee est exclusive et sa somme redonne l'encours, PAJ compris")
+    void laBalanceAgeeRedonneLEncours() {
+        List<PortefeuilleCreditDto> jeu = new java.util.ArrayList<>(credits);
+        jeu.add(credit(5L, 3L, "CREDIT COMMERCIAL", 1000, JOUR.minusDays(150), 300, 50)); // 120 a 179 j
+        jeu.add(credit(6L, 3L, "CREDIT COMMERCIAL", 400, JOUR.minusDays(400), 400, 90));  // 180 a 711 j
+        jeu.add(credit(7L, 10L, "CREDIT AGRICOLE", 70, JOUR.minusDays(712), 70, 10));     // 712 j et plus (borne comprise)
+        jeu.add(credit(8L, 10L, "CREDIT AGRICOLE", 5, JOUR.minusDays(29), 1, 0));         // 1 a 29 j (borne comprise)
+        Resultat r = PortefeuilleRisqueCalculateur.calculer(jeu, affectations, Set.of(), PS, JOUR, null);
+        LigneRisqueDto t = r.total();
+        assertEquals(new BigDecimal("1855"), t.getEncours());
+
+        List<TrancheDto> v = t.getVentilation();
+        assertEquals(8, v.size(), "a jour + sept tranches de retard");
+        assertEquals(List.of("AJOUR", "R1", "R30", "R60", "R90", "R120", "R180", "R712"),
+                v.stream().map(TrancheDto::getCle).toList());
+        assertEquals(List.of("À jour", "1 à 29 j", "30 à 59 j", "60 à 89 j", "90 à 119 j", "120 à 179 j", "180 à 711 j", "712 j et plus"),
+                v.stream().map(TrancheDto::getLibelle).toList());
+
+        // Chaque credit dans UNE tranche : B a jour (50) ; D 10 j et n° 8 29 j (35) ; A 45 j (100) ;
+        // personne en 60-89 ; C 100 j (200) ; n° 5 150 j (1000) ; n° 6 400 j (400) ; n° 7 712 j (70).
+        assertEquals(new BigDecimal("50"), v.get(0).getEncours());
+        assertEquals(1, v.get(0).getNbCredits());
+        assertEquals(new BigDecimal("35"), v.get(1).getEncours());
+        assertEquals(2, v.get(1).getNbCredits());
+        assertEquals(new BigDecimal("100"), v.get(2).getEncours());
+        assertEquals(new BigDecimal("0"), v.get(3).getEncours());
+        assertEquals(new BigDecimal("200"), v.get(4).getEncours());
+        assertEquals(new BigDecimal("1000"), v.get(5).getEncours());
+        assertEquals(new BigDecimal("400"), v.get(6).getEncours());
+        assertEquals(new BigDecimal("70"), v.get(7).getEncours());
+
+        BigDecimal somme = v.stream().map(TrancheDto::getEncours).reduce(BigDecimal.ZERO, BigDecimal::add);
+        assertEquals(0, somme.compareTo(t.getEncours()), "PAJ + tranches de retard = encours total");
+        assertEquals(t.getNbCredits(), v.stream().mapToLong(TrancheDto::getNbCredits).sum());
+
+        // Le PAJ est aussi expose a plat, et les tranches a partir de 30 j redonnent le PAR 30 cumule.
+        assertEquals(new BigDecimal("50"), t.getEncoursAJour());
+        assertEquals(1, t.getNbAJour());
+        BigDecimal des30 = v.stream().skip(2).map(TrancheDto::getEncours).reduce(BigDecimal.ZERO, BigDecimal::add);
+        assertEquals(0, des30.compareTo(t.getEncoursPar30()));
+        assertEquals(new BigDecimal("470"), t.getEncoursPar180(), "400 j et 712 j");
+        assertEquals(new BigDecimal("70"), t.getEncoursPar712());
+
+        // Les lignes produit et agent portent la meme balance et retombent sur le total.
+        for (TrancheDto tr : v) {
+            BigDecimal parProduit = r.parProduit().stream()
+                    .map(p -> p.getVentilation().stream().filter(x -> x.getCle().equals(tr.getCle())).findFirst().orElseThrow().getEncours())
+                    .reduce(BigDecimal.ZERO, BigDecimal::add);
+            assertEquals(0, parProduit.compareTo(tr.getEncours()), "tranche " + tr.getCle() + " par produit");
+        }
+    }
+
+    @Test
+    @DisplayName("le filtre de la liste des credits suit les deux lectures, cumulee et exclusive")
+    void lesTranchesDuFiltre() {
+        LocalDate p100 = JOUR.minusDays(100), p29 = JOUR.minusDays(29), p30 = JOUR.minusDays(30), p712 = JOUR.minusDays(712);
+        // cumule
+        assertTrue(PortefeuilleRisqueCalculateur.dansTranche(p100, "30", JOUR));
+        assertTrue(PortefeuilleRisqueCalculateur.dansTranche(p100, "90", JOUR));
+        assertFalse(PortefeuilleRisqueCalculateur.dansTranche(p100, "120", JOUR));
+        assertTrue(PortefeuilleRisqueCalculateur.dansTranche(p712, "712", JOUR));
+        assertTrue(PortefeuilleRisqueCalculateur.dansTranche(p30, "30", JOUR), "30 j exactement entre dans le PAR 30");
+        assertFalse(PortefeuilleRisqueCalculateur.dansTranche(p29, "30", JOUR));
+        // exclusif : une seule tranche vraie pour un credit donne
+        assertTrue(PortefeuilleRisqueCalculateur.dansTranche(p100, "R90", JOUR));
+        assertFalse(PortefeuilleRisqueCalculateur.dansTranche(p100, "R30", JOUR));
+        assertFalse(PortefeuilleRisqueCalculateur.dansTranche(p100, "R120", JOUR));
+        assertTrue(PortefeuilleRisqueCalculateur.dansTranche(p29, "R1", JOUR));
+        assertTrue(PortefeuilleRisqueCalculateur.dansTranche(p30, "R30", JOUR));
+        assertTrue(PortefeuilleRisqueCalculateur.dansTranche(p712, "R712", JOUR));
+        assertTrue(PortefeuilleRisqueCalculateur.dansTranche(JOUR.minusDays(5000), "R712", JOUR), "la derniere tranche est ouverte");
+        assertFalse(PortefeuilleRisqueCalculateur.dansTranche(JOUR.minusDays(711), "R712", JOUR));
+        // a jour et retard
+        assertTrue(PortefeuilleRisqueCalculateur.dansTranche(null, "AJOUR", JOUR));
+        assertFalse(PortefeuilleRisqueCalculateur.dansTranche(p29, "AJOUR", JOUR));
+        assertFalse(PortefeuilleRisqueCalculateur.dansTranche(null, "R1", JOUR));
+        assertTrue(PortefeuilleRisqueCalculateur.dansTranche(null, "", JOUR));
+        assertTrue(PortefeuilleRisqueCalculateur.dansTranche(null, null, JOUR));
+        // une tranche inconnue est refusee, pas ignoree en silence
+        org.junit.jupiter.api.Assertions.assertThrows(io.digiservices.ecreditservice.exception.ApiException.class,
+                () -> PortefeuilleRisqueCalculateur.dansTranche(p29, "R45", JOUR));
+        org.junit.jupiter.api.Assertions.assertThrows(io.digiservices.ecreditservice.exception.ApiException.class,
+                () -> PortefeuilleRisqueCalculateur.dansTranche(p29, "abc", JOUR));
+    }
+
+    @Test
+    @DisplayName("une ligne lue dans une photo d'avant la V235 ne fabrique pas de balance agee")
+    void uneLigneSansTranchesEtenduesNAPasDeBalance() {
+        LigneRisqueDto l = LigneRisqueDto.vide("x", "x");
+        l.setNbCredits(3);
+        l.setEncours(new BigDecimal("300"));
+        l.setNbEnRetard(2);
+        l.setEncoursPar30(new BigDecimal("150"));
+        l.setTranchesEtendues(false);
+        l.figerTaux();
+        assertNull(l.getVentilation(), "sans encours en retard ni PAR 180/712, « a jour » serait faux : on ne l'invente pas");
+        assertEquals(new BigDecimal("50.00"), l.getTauxPar30(), "le PAR 30 reste lisible");
+
+        // Et le reseau par agent qui additionne une ligne complete et une incomplete reste incomplet.
+        LigneRisqueDto complete = LigneRisqueDto.vide("y", "y");
+        complete.ajouter(l);
+        assertFalse(complete.isTranchesEtendues());
     }
 
     // ------------------------------------------------------------------ fabrique

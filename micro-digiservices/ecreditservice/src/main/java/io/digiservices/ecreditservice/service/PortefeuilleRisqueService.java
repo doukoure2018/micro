@@ -196,6 +196,9 @@ public class PortefeuilleRisqueService {
                 .delegationId(delegationId).delegation(delegationId == null || repere == null ? null : repere.delegation())
                 .nbPointsService(codes.size())
                 .dateLecture(LocalDate.now()).datePhoto(datePhoto.orElse(null)).photoEnCours(photo.estEnCours())
+                // Une photo d'avant la V235 ne porte ni PAR 180, ni PAR 712, ni l'encours en retard :
+                // l'ecran le dit au lieu d'afficher des zeros et un « a jour » faux.
+                .photoTranchesEtendues(parAgent.stream().allMatch(LigneRisqueDto::isTranchesEtendues))
                 .seuilPar30(seuil(PortefeuilleRisqueRepository.CLE_SEUIL_PAR30, seuilPar30Defaut))
                 .seuilPar90(seuil(PortefeuilleRisqueRepository.CLE_SEUIL_PAR90, seuilPar90Defaut))
                 .peutParametrer(peutParametrer(p)).peutPhotographier(p.toutReseau() && !p.lectureSeule())
