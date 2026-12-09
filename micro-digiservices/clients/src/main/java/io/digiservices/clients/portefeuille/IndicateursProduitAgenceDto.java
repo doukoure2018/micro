@@ -31,4 +31,10 @@ public class IndicateursProduitAgenceDto {
     private long nbPar60;
     private BigDecimal encoursPar120;
     private long nbPar120;
+    /** Encours des credits qui ont au moins une echeance impayee, quel que soit le retard (sert a isoler le portefeuille a jour). */
+    private BigDecimal encoursRetard;
+    private BigDecimal encoursPar180;
+    private long nbPar180;
+    private BigDecimal encoursPar712;
+    private long nbPar712;
 }

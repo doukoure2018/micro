@@ -1,8 +1,10 @@
 package io.digiservices.ecreditservice.utils;
 
+import io.digiservices.ecreditservice.dto.PortefeuilleRisqueDtos;
 import io.digiservices.ecreditservice.dto.PortefeuilleRisqueDtos.LigneRisqueDto;
 import io.digiservices.ecreditservice.dto.PortefeuilleRisqueDtos.PortefeuilleRisqueDto;
 import io.digiservices.ecreditservice.dto.PortefeuilleRisqueDtos.RisqueReseauDto;
+import io.digiservices.ecreditservice.dto.PortefeuilleRisqueDtos.TrancheDto;
 import org.apache.poi.ss.usermodel.BorderStyle;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.CellStyle;
@@ -22,6 +24,7 @@ import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Function;
 
@@ -42,10 +45,17 @@ public final class PortefeuilleRisqueExcelUtils {
             "PAR 30 (GNF)", "PAR 30 (%)", "Crédits à 30 j et plus",
             "PAR 60 (GNF)", "PAR 60 (%)", "Crédits à 60 j et plus",
             "PAR 90 (GNF)", "PAR 90 (%)", "Crédits à 90 j et plus",
-            "PAR 120 (GNF)", "PAR 120 (%)", "Crédits à 120 j et plus", "Contentieux déclarés"
+            "PAR 120 (GNF)", "PAR 120 (%)", "Crédits à 120 j et plus",
+            "PAR 180 (GNF)", "PAR 180 (%)", "Crédits à 180 j et plus",
+            "PAR 712 (GNF)", "PAR 712 (%)", "Crédits à 712 j et plus", "Contentieux déclarés"
     };
 
-    private static final String DEFINITION = "PAR 30 : encours des crédits en cours dont la plus ancienne échéance impayée a 30 jours ou plus, rapporté à l'encours des crédits en cours. Même règle que le bandeau du portefeuille et que la déclaration BCRG.";
+    private static final String DEFINITION = "PAR N (cumulé) : encours des crédits en cours dont la plus ancienne échéance impayée a N jours OU PLUS, rapporté à l'encours des crédits en cours — même règle que le bandeau du portefeuille et que la déclaration BCRG. Un crédit à 100 jours de retard est donc dans le PAR 30, le PAR 60 et le PAR 90 : les PAR ne s'additionnent pas. La feuille « Balance âgée » donne les tranches exclusives, dont la somme redonne l'encours.";
+
+    private static final String DEFINITION_BALANCE = "Balance âgée : chaque crédit est dans UNE seule tranche selon le nombre de jours de sa plus ancienne échéance impayée (à jour = aucune). La somme des huit tranches redonne exactement l'encours de la ligne ; la somme des tranches à partir de 30 j redonne le PAR 30. Les deux dernières colonnes font ce contrôle.";
+
+    /** Une ligne de la feuille « Balance âgée » : le groupe dit d'où elle vient (total, produit, agent, niveau). */
+    private record LigneBalance(String groupe, LigneRisqueDto ligne) {}
 
     /** Un point de service (lot 1) : Par produit, Par famille, Par agent, Croisement. */
     public static byte[] classeur(PortefeuilleRisqueDto p) throws IOException {
@@ -61,6 +71,11 @@ public final class PortefeuilleRisqueExcelUtils {
                     PortefeuilleRisqueExcelUtils::statutAgent, p.getTotal(), "Total du point de service", p.getParAgent());
             feuille(wb, st, titre, sousTitre, "Croisement", "Agent", "Produit",
                     LigneRisqueDto::getProduit, p.getTotal(), "Total du point de service", p.getCroisement());
+            List<LigneBalance> balance = new ArrayList<>();
+            balance.add(new LigneBalance("Total du point de service", p.getTotal()));
+            p.getParProduit().forEach(l -> balance.add(new LigneBalance("Produit", l)));
+            p.getParAgent().forEach(l -> balance.add(new LigneBalance("Agent", l)));
+            feuilleBalance(wb, st, titre, sousTitre, balance);
             wb.write(out);
             return out.toByteArray();
         }
@@ -92,9 +107,72 @@ public final class PortefeuilleRisqueExcelUtils {
                       + " Seuils d'attention : PAR 30 ≥ " + r.getSeuilPar30() + " %, PAR 90 ≥ " + r.getSeuilPar90() + " %.";
             feuille(wb, st, titre, sousTitrePhoto, "Par agent (photo)", "Gestionnaire désigné", "Statut",
                     PortefeuilleRisqueExcelUtils::statutAgent, null, null, r.getParAgent());
+            List<LigneBalance> balance = new ArrayList<>();
+            balance.add(new LigneBalance("Total du périmètre", r.getTotal()));
+            r.getParNiveau().forEach(l -> balance.add(new LigneBalance(niveau, l)));
+            r.getParProduit().forEach(l -> balance.add(new LigneBalance("Produit", l)));
+            r.getParAgent().forEach(l -> balance.add(new LigneBalance("Agent (photo)", l)));
+            feuilleBalance(wb, st, titre, sousTitre, balance);
             wb.write(out);
             return out.toByteArray();
         }
+    }
+
+    /**
+     * La balance agee : une ligne par total, niveau, produit ou agent, huit tranches exclusives et
+     * deux colonnes de controle (somme des tranches, ecart avec l'encours — toujours zero).
+     */
+    private static void feuilleBalance(Workbook wb, Styles st, String titre, String sousTitre, List<LigneBalance> lignes) {
+        Sheet s = wb.createSheet("Balance âgée");
+        int r = 0;
+        Cell ct = s.createRow(r++).createCell(0);
+        ct.setCellValue(titre);
+        ct.setCellStyle(st.titre);
+        s.createRow(r++).createCell(0).setCellValue(sousTitre);
+        s.createRow(r++).createCell(0).setCellValue(DEFINITION_BALANCE);
+        r++;
+
+        List<String> entetes = new ArrayList<>(List.of("Ligne", "Groupe", "Crédits", "Encours (GNF)"));
+        List<String> libellesTranches = new ArrayList<>();
+        libellesTranches.add("À jour");
+        for (int debut : PortefeuilleRisqueDtos.DEBUTS_TRANCHES) {
+            libellesTranches.add(PortefeuilleRisqueDtos.libelleTranche(debut));
+        }
+        for (String t : libellesTranches) {
+            entetes.add(t + " (GNF)");
+            entetes.add(t + " (%)");
+            entetes.add(t + " (crédits)");
+        }
+        entetes.add("Somme des tranches (GNF)");
+        entetes.add("Écart avec l'encours (GNF)");
+        Row entete = s.createRow(r++);
+        for (int i = 0; i < entetes.size(); i++) cell(entete, i, entetes.get(i), st.entete);
+
+        for (LigneBalance lb : lignes) {
+            LigneRisqueDto l = lb.ligne();
+            Row row = s.createRow(r++);
+            int c = 0;
+            boolean total = lb.groupe().startsWith("Total");
+            cell(row, c++, total ? lb.groupe() : nvl(l.getLibelleCourt() != null ? l.getLibelleCourt() : l.getLibelle()), total ? st.gras : null);
+            cell(row, c++, total ? "" : lb.groupe(), null);
+            nombre(row, c++, l.getNbCredits());
+            montant(row, c++, l.getEncours(), st.montant);
+            if (l.getVentilation() == null) {
+                cell(row, c, "photo antérieure à la V235 : balance âgée disponible à la prochaine photo", null);
+                continue;
+            }
+            BigDecimal somme = BigDecimal.ZERO;
+            for (TrancheDto t : l.getVentilation()) {
+                montant(row, c++, t.getEncours(), st.montant);
+                pourcent(row, c++, t.getTaux(), st.pourcent);
+                nombre(row, c++, t.getNbCredits());
+                somme = somme.add(t.getEncours() == null ? BigDecimal.ZERO : t.getEncours());
+            }
+            montant(row, c++, somme, st.montant);
+            montant(row, c, somme.subtract(l.getEncours() == null ? BigDecimal.ZERO : l.getEncours()), st.montant);
+        }
+        ExcelLargeurs.ajuster(s, entetes.size());
+        s.createFreezePane(2, 5);
     }
 
     // ------------------------------------------------------------------ interne
@@ -168,6 +246,17 @@ public final class PortefeuilleRisqueExcelUtils {
         montant(row, c++, l.getEncoursPar120(), st.montant);
         pourcent(row, c++, l.getTauxPar120(), st.pourcent);
         nombre(row, c++, l.getNbPar120());
+        if (l.isTranchesEtendues()) {
+            montant(row, c++, l.getEncoursPar180(), st.montant);
+            pourcent(row, c++, l.getTauxPar180(), st.pourcent);
+            nombre(row, c++, l.getNbPar180());
+            montant(row, c++, l.getEncoursPar712(), st.montant);
+            pourcent(row, c++, l.getTauxPar712(), st.pourcent);
+            nombre(row, c++, l.getNbPar712());
+        } else {
+            // Photo d'avant la V235 : ces tranches n'y sont pas, et un zero mentirait.
+            for (int i = 0; i < 6; i++) cell(row, c++, "n.d.", null);
+        }
         nombre(row, c, l.getNbContentieuxDeclares());
     }
 

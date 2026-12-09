@@ -5,10 +5,12 @@ import io.digiservices.clients.portefeuille.PortefeuilleCreditDto;
 import io.digiservices.ecreditservice.dto.PortefeuilleAffectationDtos.AffectationDto;
 import io.digiservices.ecreditservice.dto.PortefeuilleRisqueDtos.FamilleProduitDto;
 import io.digiservices.ecreditservice.dto.PortefeuilleRisqueDtos.LigneRisqueDto;
+import io.digiservices.ecreditservice.exception.ApiException;
 import io.digiservices.ecreditservice.repository.PortefeuillePerimetreRepository.PointVenteHierarchie;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -20,6 +22,8 @@ import java.util.Set;
 
 import static io.digiservices.ecreditservice.dto.PortefeuilleRisqueDtos.FAMILLE_AUTRES;
 import static io.digiservices.ecreditservice.dto.PortefeuilleRisqueDtos.NON_AFFECTE;
+import static io.digiservices.ecreditservice.dto.PortefeuilleRisqueDtos.TRANCHE_A_JOUR;
+import static io.digiservices.ecreditservice.dto.PortefeuilleRisqueDtos.finTranche;
 
 /**
  * Ventile les credits en cours par produit (type de credit SAF), par agent (gestionnaire
@@ -44,6 +48,8 @@ public final class PortefeuilleRisqueCalculateur {
     public static final String TRANCHE_60 = "60";
     public static final String TRANCHE_90 = "90";
     public static final String TRANCHE_120 = "120";
+    public static final String TRANCHE_180 = "180";
+    public static final String TRANCHE_712 = "712";
     public static final String TRANCHE_RETARD = "retard";
 
     public static final String NIVEAU_PS = "ps";
@@ -91,8 +97,6 @@ public final class PortefeuilleRisqueCalculateur {
     public static Resultat calculer(List<PortefeuilleCreditDto> credits, Map<Long, AffectationDto> affectations,
                                     Set<Long> contentieuxDeclares, String codAgencia, LocalDate aujourdhui,
                                     Long agentSeul, Map<Long, String> filieres) {
-        LocalDate d30 = aujourdhui.minusDays(30), d60 = aujourdhui.minusDays(60),
-                d90 = aujourdhui.minusDays(90), d120 = aujourdhui.minusDays(120);
         LigneRisqueDto total = LigneRisqueDto.vide("TOTAL", "Point de service");
         Map<String, LigneRisqueDto> produits = new LinkedHashMap<>();
         Map<String, LigneRisqueDto> parFiliere = new LinkedHashMap<>();
@@ -125,7 +129,7 @@ public final class PortefeuilleRisqueCalculateur {
                 }));
             }
             for (LigneRisqueDto l : aCumuler) {
-                cumuler(l, c, d30, d60, d90, d120, contentieux);
+                cumuler(l, c, aujourdhui, contentieux);
             }
         }
 
@@ -152,7 +156,7 @@ public final class PortefeuilleRisqueCalculateur {
      * Le credit repond-il aux filtres de la liste « credits derriere ce chiffre » ?
      *
      * @param agentCle  identifiant d'agent, {@link io.digiservices.ecreditservice.dto.PortefeuilleRisqueDtos#NON_AFFECTE}, ou null
-     * @param tranche   {@code 30}, {@code 90}, {@code retard} ou null pour tous
+     * @param tranche   voir {@link #dansTranche}
      */
     public static boolean correspond(PortefeuilleCreditDto c, AffectationDto aff, Long tipCredito,
                                      String agentCle, String tranche, LocalDate aujourdhui) {
@@ -166,13 +170,40 @@ public final class PortefeuilleRisqueCalculateur {
                 return false;
             }
         }
-        LocalDate prem = c.getDatPremiereImpayee();
-        if (TRANCHE_30.equals(tranche)) return prem != null && !prem.isAfter(aujourdhui.minusDays(30));
-        if (TRANCHE_60.equals(tranche)) return prem != null && !prem.isAfter(aujourdhui.minusDays(60));
-        if (TRANCHE_90.equals(tranche)) return prem != null && !prem.isAfter(aujourdhui.minusDays(90));
-        if (TRANCHE_120.equals(tranche)) return prem != null && !prem.isAfter(aujourdhui.minusDays(120));
-        if (TRANCHE_RETARD.equals(tranche)) return prem != null;
-        return true;
+        return dansTranche(c.getDatPremiereImpayee(), tranche, aujourdhui);
+    }
+
+    /**
+     * Le retard d'un credit (date de sa plus ancienne echeance impayee) repond-il a la tranche ?
+     *
+     * <ul>
+     *   <li>vide ou null : tous les credits ;</li>
+     *   <li>{@code retard} : au moins une echeance impayee ; {@code AJOUR} : aucune ;</li>
+     *   <li>{@code 30}, {@code 60}, {@code 90}, {@code 120}, {@code 180}, {@code 712} : PAR cumule,
+     *       retard de N jours ou plus ;</li>
+     *   <li>{@code R1}, {@code R30}, …, {@code R712} : tranche EXCLUSIVE, du debut a la borne suivante
+     *       exclue ({@code R30} = de 30 a 59 jours, {@code R712} = 712 jours et plus).</li>
+     * </ul>
+     * Le nombre de jours est le meme que celui des cumuls (date d'aujourd'hui − premiere
+     * impayee), de sorte qu'un credit compte dans le PAR 30 est bien dans l'une des tranches
+     * a partir de 30 j, et dans une seule.
+     */
+    public static boolean dansTranche(LocalDate premiereImpayee, String tranche, LocalDate aujourdhui) {
+        if (tranche == null || tranche.isBlank()) return true;
+        if (TRANCHE_RETARD.equals(tranche)) return premiereImpayee != null;
+        if (TRANCHE_A_JOUR.equals(tranche)) return premiereImpayee == null;
+        if (premiereImpayee == null) return false;
+        long jours = ChronoUnit.DAYS.between(premiereImpayee, aujourdhui);
+        try {
+            if (tranche.startsWith("R")) {
+                int debut = Integer.parseInt(tranche.substring(1));
+                Integer fin = finTranche(debut);
+                return jours >= debut && (fin == null || jours < fin);
+            }
+            return jours >= Integer.parseInt(tranche);
+        } catch (IllegalArgumentException e) {
+            throw new ApiException("Tranche de retard inconnue : " + tranche);
+        }
     }
 
     // ================================================================== le reseau (lot 2)
@@ -281,33 +312,53 @@ public final class PortefeuilleRisqueCalculateur {
         l.setNbPar90(i.getNbPar90());
         l.setEncoursPar120(nvl(i.getEncoursPar120()));
         l.setNbPar120(i.getNbPar120());
+        l.setEncoursRetard(nvl(i.getEncoursRetard()));
+        l.setEncoursPar180(nvl(i.getEncoursPar180()));
+        l.setNbPar180(i.getNbPar180());
+        l.setEncoursPar712(nvl(i.getEncoursPar712()));
+        l.setNbPar712(i.getNbPar712());
         return l;
     }
 
-    private static void cumuler(LigneRisqueDto l, PortefeuilleCreditDto c, LocalDate d30, LocalDate d60,
-                                LocalDate d90, LocalDate d120, boolean contentieux) {
+    /**
+     * Cumule un credit dans une ligne : l'encours toujours, puis — s'il est en retard — l'encours
+     * en retard et chaque PAR N dont il atteint la borne. Les PAR sont cumulatifs par
+     * construction : un credit a 100 jours entre dans le PAR 30, le PAR 60 et le PAR 90. Les
+     * tranches exclusives s'en deduisent ensuite ({@code LigneRisqueDto#figerTaux}).
+     */
+    private static void cumuler(LigneRisqueDto l, PortefeuilleCreditDto c, LocalDate aujourdhui, boolean contentieux) {
         BigDecimal solde = nvl(c.getMonSaldo());
         l.setNbCredits(l.getNbCredits() + 1);
         l.setEncours(l.getEncours().add(solde));
         LocalDate prem = c.getDatPremiereImpayee();
         if (prem != null) {
             l.setNbEnRetard(l.getNbEnRetard() + 1);
+            l.setEncoursRetard(nvl(l.getEncoursRetard()).add(solde));
             l.setImpaye(l.getImpaye().add(nvl(c.getMntCapImpaye())).add(nvl(c.getMntIntImpaye())));
-            if (!prem.isAfter(d30)) {
+            long jours = ChronoUnit.DAYS.between(prem, aujourdhui);
+            if (jours >= 30) {
                 l.setNbPar30(l.getNbPar30() + 1);
                 l.setEncoursPar30(l.getEncoursPar30().add(solde));
             }
-            if (!prem.isAfter(d60)) {
+            if (jours >= 60) {
                 l.setNbPar60(l.getNbPar60() + 1);
                 l.setEncoursPar60(l.getEncoursPar60().add(solde));
             }
-            if (!prem.isAfter(d90)) {
+            if (jours >= 90) {
                 l.setNbPar90(l.getNbPar90() + 1);
                 l.setEncoursPar90(l.getEncoursPar90().add(solde));
             }
-            if (!prem.isAfter(d120)) {
+            if (jours >= 120) {
                 l.setNbPar120(l.getNbPar120() + 1);
                 l.setEncoursPar120(l.getEncoursPar120().add(solde));
+            }
+            if (jours >= 180) {
+                l.setNbPar180(l.getNbPar180() + 1);
+                l.setEncoursPar180(nvl(l.getEncoursPar180()).add(solde));
+            }
+            if (jours >= 712) {
+                l.setNbPar712(l.getNbPar712() + 1);
+                l.setEncoursPar712(nvl(l.getEncoursPar712()).add(solde));
             }
         }
         if (contentieux) {

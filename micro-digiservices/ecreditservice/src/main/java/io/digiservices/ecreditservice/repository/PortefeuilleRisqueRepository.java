@@ -49,10 +49,12 @@ public class PortefeuilleRisqueRepository {
                             INSERT INTO portefeuille_risque_photo
                                    (date_photo, cod_agencia, agent_user_id, agent_nom, agent_actif, tip_credito, des_tip_credito,
                                     nb_credits, encours, nb_en_retard, impaye, encours_par30, nb_par30, encours_par90, nb_par90,
-                                    encours_par60, nb_par60, encours_par120, nb_par120, nb_contentieux_declares)
+                                    encours_par60, nb_par60, encours_par120, nb_par120, nb_contentieux_declares,
+                                    encours_retard, encours_par180, nb_par180, encours_par712, nb_par712)
                             VALUES (:d, :c, :agent, :nom, :actif, :tip, :des,
                                     :nb, :encours, :nbRetard, :impaye, :par30, :nbPar30, :par90, :nbPar90,
-                                    :par60, :nbPar60, :par120, :nbPar120, :cont)
+                                    :par60, :nbPar60, :par120, :nbPar120, :cont,
+                                    :retard, :par180, :nbPar180, :par712, :nbPar712)
                             """)
                     .param("d", date).param("c", codAgencia)
                     .param("agent", l.isNonAffecte() || l.getAgentUserId() == null ? 0L : l.getAgentUserId())
@@ -67,6 +69,9 @@ public class PortefeuilleRisqueRepository {
                     .param("par60", l.getEncoursPar60()).param("nbPar60", l.getNbPar60())
                     .param("par120", l.getEncoursPar120()).param("nbPar120", l.getNbPar120())
                     .param("cont", l.getNbContentieuxDeclares())
+                    .param("retard", nvl(l.getEncoursRetard()))
+                    .param("par180", nvl(l.getEncoursPar180())).param("nbPar180", l.getNbPar180())
+                    .param("par712", nvl(l.getEncoursPar712())).param("nbPar712", l.getNbPar712())
                     .update();
         }
         return n;
@@ -100,7 +105,11 @@ public class PortefeuilleRisqueRepository {
                        SUM(encours_par90) AS par90, SUM(nb_par90) AS nb_par90,
                        SUM(encours_par60) AS par60, SUM(nb_par60) AS nb_par60,
                        SUM(encours_par120) AS par120, SUM(nb_par120) AS nb_par120,
-                       SUM(nb_contentieux_declares) AS cont
+                       SUM(nb_contentieux_declares) AS cont,
+                       SUM(encours_retard) AS retard,
+                       SUM(encours_par180) AS par180, SUM(nb_par180) AS nb_par180,
+                       SUM(encours_par712) AS par712, SUM(nb_par712) AS nb_par712,
+                       COUNT(*) = COUNT(encours_retard) AS etendu
                   FROM portefeuille_risque_photo
                  WHERE date_photo = :d
                 """ + (codes == null || codes.isEmpty() ? "" : "   AND cod_agencia IN (:codes)\n") + """
@@ -130,6 +139,17 @@ public class PortefeuilleRisqueRepository {
             l.setEncoursPar120(nvl(rs.getBigDecimal("par120")));
             l.setNbPar120(rs.getLong("nb_par120"));
             l.setNbContentieuxDeclares(rs.getLong("cont"));
+            // Une photo d'avant la V235 porte ces colonnes a NULL : la ligne le dit (tranchesEtendues
+            // faux, balance agee nulle) au lieu d'afficher des zeros qui ressembleraient a des zeros.
+            boolean etendu = rs.getBoolean("etendu");
+            l.setTranchesEtendues(etendu);
+            if (etendu) {
+                l.setEncoursRetard(nvl(rs.getBigDecimal("retard")));
+                l.setEncoursPar180(nvl(rs.getBigDecimal("par180")));
+                l.setNbPar180(rs.getLong("nb_par180"));
+                l.setEncoursPar712(nvl(rs.getBigDecimal("par712")));
+                l.setNbPar712(rs.getLong("nb_par712"));
+            }
             l.figerTaux();
             return l;
         }).list();
