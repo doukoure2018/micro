@@ -103,7 +103,7 @@ type Onglet = 'ensemble' | 'produit' | 'famille' | 'filiere' | 'agent';
                 <span class="font-semibold text-lg"><i class="pi pi-building mr-1"></i>{{ agences()[0]?.desAgencia }}</span>
                 }
                 <span class="text-xs text-gray-500 uppercase ml-3">Lecture</span>
-                <p-selectButton [options]="lectureOptions" [ngModel]="lecture()" (ngModelChange)="lecture.set($event)" optionLabel="label" optionValue="value" [allowEmpty]="false" pTooltip="Colonnes des tableaux : PAR cumulés (N j et plus) ou tranches exclusives de la balance âgée"></p-selectButton>
+                <p-selectButton [options]="lectureOptions" [ngModel]="lecture()" (ngModelChange)="choisirLecture($event)" optionLabel="label" optionValue="value" [allowEmpty]="false" pTooltip="Colonnes des tableaux : tranches exclusives de la balance âgée ou PAR cumulés (N j et plus)"></p-selectButton>
                 <button *ngIf="peutParametrer()" pButton icon="pi pi-sliders-h" label="Familles et seuils" class="p-button-outlined p-button-sm" (click)="ouvrirFamilles()"></button>
                 <button pButton icon="pi pi-file-excel" label="Exporter Excel" class="p-button-success p-button-outlined p-button-sm ml-auto" [loading]="exportEnCours()" [disabled]="mode() === 'ps' ? !data() : !reseau()" (click)="exporter()"></button>
             </div>
@@ -831,11 +831,23 @@ export class PortefeuilleRisqueComponent implements OnInit {
 
     // ==================== Les deux lectures du retard (09/12/2026) ====================
 
-    /** Colonnes des tableaux : PAR cumulés (défaut, la norme) ou tranches exclusives de la balance âgée. */
-    lecture = signal<'cumul' | 'tranches'>('cumul');
+    /**
+     * Colonnes des tableaux : tranches exclusives de la balance âgée (défaut, demande du 09/12/2026 :
+     * la répartition doit se lire dès la première vue) ou PAR cumulés. Le choix est mémorisé.
+     */
+    lecture = signal<'cumul' | 'tranches'>('tranches');
+
+    choisirLecture(l: 'cumul' | 'tranches'): void {
+        this.lecture.set(l);
+        try {
+            localStorage.setItem('risque-lecture', l);
+        } catch {
+            /* stockage indisponible : le choix vaut pour la page ouverte */
+        }
+    }
     lectureOptions = [
-        { label: 'PAR cumulé', value: 'cumul' },
-        { label: 'Balance âgée', value: 'tranches' }
+        { label: 'Balance âgée', value: 'tranches' },
+        { label: 'PAR cumulé', value: 'cumul' }
     ];
     readonly bornes = BORNES_PAR;
     readonly tranchesExclusives = TRANCHES_EXCLUSIVES;
@@ -989,6 +1001,8 @@ export class PortefeuilleRisqueComponent implements OnInit {
         try {
             const memo = localStorage.getItem('risque-onglet') as Onglet | null;
             if (memo && ['ensemble', 'produit', 'famille', 'filiere', 'agent'].includes(memo)) this.choisirOnglet(memo);
+            const lecture = localStorage.getItem('risque-lecture');
+            if (lecture === 'cumul' || lecture === 'tranches') this.lecture.set(lecture);
         } catch {
             /* stockage indisponible : on part de la vue d'ensemble */
         }
