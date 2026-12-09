@@ -28,6 +28,7 @@ interface AgenceSaf {
 
 type Mode = 'ps' | 'perimetre';
 type VueProduit = 'type' | 'famille' | 'filiere';
+type Onglet = 'ensemble' | 'produit' | 'famille' | 'filiere' | 'agent';
 
 /**
  * Portefeuille à risque par agent et par produit (proposition DSIG du 29/10/2026).
@@ -53,59 +54,115 @@ type VueProduit = 'type' | 'famille' | 'filiere';
                 <button pButton icon="pi pi-refresh" class="p-button-text" pTooltip="Relire SAF" (click)="recharger()" [loading]="loading() || loadingReseau()"></button>
             </div>
             <p class="text-sm text-gray-500 mb-3">
-                Deux lectures du retard des crédits en cours, par produit et par gestionnaire désigné.
-                <b>PAR N (cumulé)</b> : encours des crédits dont la plus ancienne échéance impayée a N jours <i>ou plus</i> — même règle que le bandeau et que la déclaration BCRG ; un crédit à 100 jours est donc dans le PAR 30, le PAR 60 et le PAR 90, et les PAR ne s'additionnent pas.
-                <b>Balance âgée</b> : chaque crédit dans <i>une seule</i> tranche (à jour, 1–29, 30–89, 90–119, 120–179, 180–711, 712 j et plus) ; la somme des tranches redonne l'encours, et les tranches à partir de 30 j redonnent le PAR 30.
+                <b>PAR N (cumulé)</b> : encours des crédits dont la plus ancienne échéance impayée a N jours <i>ou plus</i> — même règle que le bandeau et que la déclaration BCRG ; un crédit à 100 jours est dans le PAR 30, le PAR 60 et le PAR 90, les PAR ne s'additionnent pas.
+                <b>Balance âgée</b> : chaque crédit dans <i>une seule</i> tranche (à jour, 1–29, 30–89, 90–119, 120–179, 180–711, 712 j et plus) ; la somme des tranches redonne l'encours.
             </p>
 
-            <div class="flex flex-wrap gap-3 items-center mb-4">
-                <p-selectButton [options]="lectureOptions" [ngModel]="lecture()" (ngModelChange)="lecture.set($event)" optionLabel="label" optionValue="value" [allowEmpty]="false" pTooltip="Colonnes des tableaux : PAR cumulés (N j et plus) ou tranches exclusives de la balance âgée"></p-selectButton>
-                <p-selectButton *ngIf="agences().length > 1" [options]="modeOptions" [ngModel]="mode()" (ngModelChange)="changerMode($event)" optionLabel="label" optionValue="value" [allowEmpty]="false"></p-selectButton>
-                <span *ngIf="agences().length === 1" class="font-semibold text-lg"><i class="pi pi-building mr-1"></i>{{ agences()[0]?.desAgencia }}</span>
+            <!-- ========================= Barre de réglages ========================= -->
+            <div class="flex flex-wrap gap-2 items-center mb-4">
+                <span class="text-xs text-gray-500 uppercase">Périmètre</span>
+                @if (agences().length > 1) {
+                <button pButton label="Tout mon périmètre" icon="pi pi-globe" [class]="mode() === 'perimetre' && !filtreDelegation() && !filtreAgence() ? 'p-button-sm' : 'p-button-sm p-button-outlined'" (click)="remonter(null)"></button>
                 <p-select
-                    *ngIf="agences().length > 1 && mode() === 'ps'"
+                    *ngIf="optionsDelegations().length"
+                    [options]="optionsDelegations()"
+                    [ngModel]="filtreDelegation()?.id ?? null"
+                    (ngModelChange)="choisirDelegation($event)"
+                    optionLabel="libelle"
+                    optionValue="id"
+                    placeholder="Délégation"
+                    [showClear]="true"
+                    appendTo="body"
+                    styleClass="w-56"
+                ></p-select>
+                <p-select
+                    *ngIf="optionsAgences().length"
+                    [options]="optionsAgences()"
+                    [ngModel]="filtreAgence()?.id ?? null"
+                    (ngModelChange)="choisirAgenceDigi($event)"
+                    optionLabel="libelle"
+                    optionValue="id"
+                    placeholder="Agence"
+                    [showClear]="true"
+                    appendTo="body"
+                    styleClass="w-56"
+                ></p-select>
+                <p-select
                     [options]="agences()"
-                    [ngModel]="agence()"
-                    (ngModelChange)="choisirAgence($event)"
+                    [ngModel]="mode() === 'ps' ? agence() : null"
+                    (ngModelChange)="choisirPointService($event)"
                     optionLabel="desAgencia"
                     [filter]="agences().length > 8"
                     filterBy="desAgencia,codAgencia"
-                    placeholder="Choisir un point de service"
-                    styleClass="w-80"
+                    placeholder="Un point de service"
+                    [showClear]="true"
                     appendTo="body"
+                    styleClass="w-64"
                 ></p-select>
-                <p-selectButton *ngIf="mode() === 'perimetre' && niveauOptions().length > 1" [options]="niveauOptions()" [ngModel]="niveau()" (ngModelChange)="changerNiveau($event)" optionLabel="label" optionValue="value" [allowEmpty]="false"></p-selectButton>
-                <p-selectButton [options]="vueProduitOptions()" [ngModel]="vueProduit()" (ngModelChange)="vueProduit.set($event)" optionLabel="label" optionValue="value" [allowEmpty]="false" pTooltip="Lire les produits par type SAF ou par famille"></p-selectButton>
-                <button *ngIf="peutParametrer()" pButton icon="pi pi-sliders-h" label="Familles et seuils" class="p-button-outlined" (click)="ouvrirFamilles()"></button>
-                <button pButton icon="pi pi-file-excel" label="Exporter Excel" class="p-button-success p-button-outlined ml-auto" [loading]="exportEnCours()" [disabled]="mode() === 'ps' ? !data() : !reseau()" (click)="exporter()"></button>
+                } @else {
+                <span class="font-semibold text-lg"><i class="pi pi-building mr-1"></i>{{ agences()[0]?.desAgencia }}</span>
+                }
+                <span class="text-xs text-gray-500 uppercase ml-3">Lecture</span>
+                <p-selectButton [options]="lectureOptions" [ngModel]="lecture()" (ngModelChange)="lecture.set($event)" optionLabel="label" optionValue="value" [allowEmpty]="false" pTooltip="Colonnes des tableaux : PAR cumulés (N j et plus) ou tranches exclusives de la balance âgée"></p-selectButton>
+                <button *ngIf="peutParametrer()" pButton icon="pi pi-sliders-h" label="Familles et seuils" class="p-button-outlined p-button-sm" (click)="ouvrirFamilles()"></button>
+                <button pButton icon="pi pi-file-excel" label="Exporter Excel" class="p-button-success p-button-outlined p-button-sm ml-auto" [loading]="exportEnCours()" [disabled]="mode() === 'ps' ? !data() : !reseau()" (click)="exporter()"></button>
             </div>
 
-            <!-- ========================= Un périmètre (lot 2) ========================= -->
-            @if (mode() === 'perimetre') {
-            <div class="text-sm mb-3 flex flex-wrap items-center gap-1">
-                <a class="cursor-pointer text-primary hover:underline" (click)="remonter(null)">Tout mon périmètre</a>
-                <ng-container *ngIf="filtreDelegation()">
-                    <i class="pi pi-angle-right text-gray-400"></i>
-                    <a class="cursor-pointer text-primary hover:underline" (click)="remonter('delegation')">{{ filtreDelegation()!.libelle }}</a>
-                </ng-container>
-                <ng-container *ngIf="filtreAgence()">
-                    <i class="pi pi-angle-right text-gray-400"></i>
-                    <span class="font-semibold">{{ filtreAgence()!.libelle }}</span>
-                </ng-container>
-                <span *ngIf="reseau() as r" class="text-gray-500 ml-2">· {{ r.nbPointsService }} point(s) de service · lu le {{ r.dateLecture | date: 'dd/MM/yyyy' }}</span>
+            <!-- ========================= Étage 1 : la synthèse ========================= -->
+            @if (total(); as t) {
+            <div class="flex flex-wrap items-baseline gap-2 mb-2">
+                <h3 class="text-lg font-semibold m-0">{{ titreScope() }}</h3>
+                <span class="text-sm text-gray-500">{{ sousTitreScope() }}</span>
+            </div>
+            <ng-container *ngTemplateOutlet="tuiles; context: { $implicit: t, seuil30: seuil30(), seuil90: seuil90() }"></ng-container>
+
+            <!-- ========================= Étage 2 : une vue à la fois ========================= -->
+            <div class="flex flex-wrap gap-1 border-b-2 border-gray-200 mb-3" role="tablist">
+                @for (o of onglets(); track o.value) {
+                <button
+                    type="button"
+                    role="tab"
+                    [attr.aria-selected]="onglet() === o.value"
+                    class="px-4 py-2 font-semibold border-0 border-b-[3px] -mb-[2px] bg-transparent cursor-pointer"
+                    [class.text-primary]="onglet() === o.value"
+                    [class.border-primary]="onglet() === o.value"
+                    [class.text-gray-500]="onglet() !== o.value"
+                    [class.border-transparent]="onglet() !== o.value"
+                    (click)="choisirOnglet(o.value)"
+                >
+                    {{ o.label }} <span class="text-xs font-normal text-gray-500">{{ o.detail }}</span>
+                </button>
+                }
             </div>
 
-            @if (reseau(); as r) {
-            <ng-container *ngTemplateOutlet="tuiles; context: { $implicit: r.total, seuil30: r.seuilPar30, seuil90: r.seuilPar90 }"></ng-container>
+            <div *ngIf="mode() === 'ps' && (filtreProduit() || filtreAgent())" class="flex flex-wrap items-center gap-2 mb-3 p-2 rounded bg-blue-50 border border-blue-200 text-sm">
+                <i class="pi pi-filter"></i>
+                <span *ngIf="filtreProduit() as f">L'onglet « Par agent » ne montre que le produit <b>{{ f.libelle }}</b>.</span>
+                <span *ngIf="filtreAgent() as f">L'onglet « Par produit » ne montre que <b>{{ f.libelle }}</b>.</span>
+                <button pButton label="Tout afficher" icon="pi pi-times" class="p-button-text p-button-sm ml-auto" (click)="effacerFiltres()"></button>
+            </div>
 
+            <!-- ---------- Vue d'ensemble ---------- -->
+            @if (onglet() === 'ensemble') {
+            <div class="flex flex-wrap justify-between items-center gap-2 mb-2">
+                <div class="flex items-center gap-2">
+                    <span *ngIf="mode() === 'perimetre' && niveauOptions().length > 1" class="text-xs text-gray-500 uppercase">Niveau</span>
+                    <p-selectButton *ngIf="mode() === 'perimetre' && niveauOptions().length > 1" [options]="niveauOptions()" [ngModel]="niveau()" (ngModelChange)="changerNiveau($event)" optionLabel="label" optionValue="value" [allowEmpty]="false"></p-selectButton>
+                </div>
+                <div class="flex items-center gap-2">
+                    <span class="text-xs text-gray-500 uppercase">Tendance</span>
+                    <p-selectButton [options]="periodes" [(ngModel)]="periode" optionLabel="label" optionValue="value" (onChange)="chargerTendance()" [allowEmpty]="false"></p-selectButton>
+                </div>
+            </div>
             <ng-container *ngTemplateOutlet="tendanceBloc"></ng-container>
 
-            <h3 class="text-lg font-semibold mb-1">{{ libelleNiveau(r.niveau) }}</h3>
-            <p class="text-xs text-gray-500 mb-2">Cliquez une ligne pour descendre jusqu'aux points de service, puis au détail d'un point de service.</p>
-            <p-table [value]="r.parNiveau" styleClass="p-datatable-sm mb-5" [rowHover]="true" responsiveLayout="scroll">
+            @if (mode() === 'perimetre') {
+            @if (reseau(); as r) {
+            <p class="text-xs text-gray-500 mb-2">Cliquez une ligne pour descendre : délégation → agences → points de service → détail d'un point de service.</p>
+            <p-table [value]="r.parNiveau" styleClass="p-datatable-sm" [rowHover]="true" [scrollable]="true" [paginator]="r.parNiveau.length > 20" [rows]="20">
                 <ng-template pTemplate="header">
                     <tr>
-                        <th>{{ libelleNiveau(r.niveau) }}</th>
+                        <th pFrozenColumn>{{ libelleNiveau(r.niveau) }}</th>
                         <th>Rattachement</th>
                         <th class="text-right">PS</th>
                         <th class="text-right">Crédits</th>
@@ -117,7 +174,7 @@ type VueProduit = 'type' | 'famille' | 'filiere';
                 </ng-template>
                 <ng-template pTemplate="body" let-l>
                     <tr class="cursor-pointer" (click)="descendre(l)">
-                        <td class="font-semibold">{{ l.libelle }}<div class="text-xs text-gray-500 font-normal" *ngIf="l.code">{{ l.code }}</div></td>
+                        <td pFrozenColumn class="font-semibold">{{ l.libelle }}<div class="text-xs text-gray-500 font-normal" *ngIf="l.code">{{ l.code }}</div></td>
                         <td class="text-gray-500">{{ l.rattachement || '' }}</td>
                         <td class="text-right">{{ l.nbPointsService }}</td>
                         <td class="text-right">{{ l.nbCredits }}</td>
@@ -129,66 +186,107 @@ type VueProduit = 'type' | 'famille' | 'filiere';
                 </ng-template>
                 <ng-template pTemplate="emptymessage"><tr><td colspan="20" class="text-center text-gray-500 py-4">Aucun crédit en cours.</td></tr></ng-template>
             </p-table>
-
-            <h3 class="text-lg font-semibold mb-1">{{ vueProduit() === 'famille' ? 'Par famille de produits' : 'Par produit' }}</h3>
-            <p class="text-xs text-gray-500 mb-2">Type de crédit SAF, lu en direct pour tout le périmètre. Les familles sont celles de la Direction de l'exploitation ; un type non classé est dans « Autres ».</p>
-            <ng-container *ngTemplateOutlet="tableProduits; context: { $implicit: vueProduit() === 'famille' ? r.parFamille : r.parProduit, total: r.total, seuil30: r.seuilPar30, seuil90: r.seuilPar90, cliquable: false, credits: false }"></ng-container>
-
-            <h3 class="text-lg font-semibold mb-1 mt-5">
-                Par agent
-                <span *ngIf="r.datePhoto" class="text-sm font-normal text-gray-500">— photo du {{ r.datePhoto | date: 'dd/MM/yyyy' }}</span>
-            </h3>
-            <p class="text-xs text-gray-500 mb-2">
-                SAF ne connaît pas les affectations digi : au-delà d'un point de service, la ventilation par agent se lit dans la photo prise chaque matin à 08h40 GMT.
-                <span *ngIf="r.peutPhotographier"> <a class="cursor-pointer text-primary hover:underline" (click)="photographier()">{{ r.photoEnCours ? 'Photo en cours…' : 'Reprendre la photo maintenant' }}</a>.</span>
-            </p>
-            @if (!r.datePhoto) {
-            <p class="text-gray-500 border rounded p-3 mb-3"><i class="pi pi-camera mr-2"></i>Aucune photo encore disponible. La première sera prise demain à 08h40 GMT<span *ngIf="r.peutPhotographier">, ou tout de suite en reprenant la photo</span>.</p>
+            }
             } @else {
-            <p *ngIf="!r.photoTranchesEtendues" class="text-sm text-orange-700 bg-orange-50 border border-orange-200 rounded p-2 mb-2">
-                <i class="pi pi-info-circle mr-1"></i>Cette photo est antérieure à l'ajout du PAR 180, du PAR 712 et de la balance âgée : ces colonnes seront remplies par la prochaine photo (08h40 GMT<span *ngIf="r.peutPhotographier">, ou tout de suite en reprenant la photo</span>). Les PAR 30 à 120 sont complets.
-            </p>
-            <ng-container *ngTemplateOutlet="tableAgents; context: { $implicit: r.parAgent, total: r.total, seuil30: r.seuilPar30, seuil90: r.seuilPar90, cliquable: false, credits: false }"></ng-container>
-            }
-            } @else if (!loadingReseau()) {
-            <p class="text-gray-500">Chargement du périmètre…</p>
+            <p class="text-sm text-gray-500">Le détail de ce point de service se lit dans les onglets « Par produit » et « Par agent » ; la tendance ci-dessus est celle de votre périmètre.</p>
             }
             }
 
-            <!-- ========================= Un point de service (lot 1) ========================= -->
-            @if (mode() === 'ps') {
-            @if (data(); as d) {
-            <ng-container *ngTemplateOutlet="tuiles; context: { $implicit: d.total, seuil30: d.seuilPar30, seuil90: d.seuilPar90 }"></ng-container>
-
-            <ng-container *ngTemplateOutlet="tendanceBloc"></ng-container>
-
-            <div *ngIf="filtreProduit() || filtreAgent()" class="flex flex-wrap items-center gap-2 mb-3 p-2 rounded bg-blue-50 border border-blue-200 text-sm">
-                <i class="pi pi-filter"></i>
-                <span *ngIf="filtreProduit() as f">Le tableau des agents ne montre que le produit <b>{{ f.libelle }}</b>.</span>
-                <span *ngIf="filtreAgent() as f">Le tableau des produits ne montre que <b>{{ f.libelle }}</b>.</span>
-                <button pButton label="Tout afficher" icon="pi pi-times" class="p-button-text p-button-sm ml-auto" (click)="effacerFiltres()"></button>
+            <!-- ---------- Par produit / Par famille / Par filière ---------- -->
+            @if (onglet() === 'produit' || onglet() === 'filiere') {
+            <div class="flex flex-wrap justify-between items-center gap-2 mb-2">
+                <div class="flex items-center gap-2">
+                    <span class="p-input-icon-left">
+                        <input pInputText type="text" id="filtre-produit" [ngModel]="filtreTexteProduit()" (ngModelChange)="filtreTexteProduit.set($event)" placeholder="Filtrer un produit…" class="w-64" />
+                    </span>
+                </div>
+                <span class="text-xs text-gray-500">{{ onglet() === 'filiere' ? 'Filière agricole lue dans SAF' : 'Type de crédit SAF' }} · {{ lignesProduitFiltrees().length }} ligne(s) · 20 par page · cliquez une case pour voir ses crédits</span>
             </div>
-
-            <h3 class="text-lg font-semibold mb-1">{{ titreProduits() }}</h3>
-            <p class="text-xs text-gray-500 mb-2">Type de crédit SAF. Cliquez une ligne pour voir la part de chaque agent dans ce produit.</p>
-            <ng-container *ngTemplateOutlet="tableProduits; context: { $implicit: lignesProduit(), total: d.total, seuil30: d.seuilPar30, seuil90: d.seuilPar90, cliquable: true, credits: true }"></ng-container>
-
-            <h3 class="text-lg font-semibold mb-1 mt-5">Par agent</h3>
-            <p class="text-xs text-gray-500 mb-2">
-                Gestionnaire désigné dans digi (affectation du directeur d'agence). La ligne « Non affecté » porte les crédits que personne ne suit encore : la somme des lignes redonne le point de service.
-                <span *ngIf="d.estAgent"> Vous voyez votre ligne et la ligne « Non affecté » ; la comparaison entre agents revient au directeur d'agence.</span>
-                Cliquez une ligne pour voir la répartition par produit de cet agent.
-            </p>
-            <ng-container *ngTemplateOutlet="tableAgents; context: { $implicit: lignesAgent(), total: d.total, seuil30: d.seuilPar30, seuil90: d.seuilPar90, cliquable: true, credits: true }"></ng-container>
-            <p class="text-xs text-gray-500 mt-3">
-                Dans chaque case : le taux (part de l'encours de la ligne), puis l'encours en GNF et le nombre de crédits ; cliquez une case pour voir les crédits qu'elle compte. Seuils d'attention : PAR 30 ≥ {{ d.seuilPar30 }} %, PAR 90 ≥ {{ d.seuilPar90 }} %, sauf seuil propre à une famille ; PAR 60, 120, 180 et 712 sont donnés sans seuil. Ce PAR est comptable : il dit où est le risque, pas la faute de quelqu'un.
-                Un agent qui reçoit un portefeuille dégradé affiche un PAR élevé le jour de l'affectation. L'appréciation des agents, elle, retire les retards hérités.
-            </p>
-            } @else if (!loading() && agence()) {
-            <p class="text-gray-500">Aucune donnée.</p>
-            } @else if (!loading()) {
-            <p class="text-gray-500">Choisissez un point de service.</p>
+            <ng-container *ngTemplateOutlet="tableProduits; context: { $implicit: lignesProduitFiltrees(), total: total(), seuil30: seuil30(), seuil90: seuil90(), cliquable: mode() === 'ps', credits: mode() === 'ps' }"></ng-container>
             }
+
+            @if (onglet() === 'famille') {
+            @if (famillesNonReglees()) {
+            <p class="text-sm border border-orange-300 bg-orange-50 text-orange-800 rounded p-2 mb-3">
+                <i class="pi pi-info-circle mr-1"></i>Aucune famille n'est encore réglée : tous les types de crédit sont dans « Autres ». Cette vue sert une fois les familles définies
+                <span *ngIf="peutParametrer()">dans <a class="cursor-pointer underline" (click)="ouvrirFamilles()">Familles et seuils</a></span><span *ngIf="!peutParametrer()">par la Direction de l'exploitation</span>.
+            </p>
+            }
+            <p class="text-xs text-gray-500 mb-2">Cliquez une famille pour déplier ses types de crédit.</p>
+            <p-table [value]="lignesFamille()" dataKey="cle" styleClass="p-datatable-sm" [rowHover]="true" [scrollable]="true" [expandedRowKeys]="famillesDepliees">
+                <ng-template pTemplate="header">
+                    <tr>
+                        <th pFrozenColumn>Famille</th>
+                        <th class="text-right">Types</th>
+                        <th class="text-right">Crédits</th>
+                        <th class="text-right">Encours (GNF)</th>
+                        <th class="text-right">Part</th>
+                        <th class="text-right">En retard</th>
+                        <ng-container *ngTemplateOutlet="entetesRetard"></ng-container>
+                        <th class="text-right" pTooltip="Dossiers passés au contentieux par le DA dans digi">Cont.</th>
+                    </tr>
+                </ng-template>
+                <ng-template pTemplate="body" let-f let-expanded="expanded">
+                    <tr class="cursor-pointer" [pRowToggler]="f">
+                        <td pFrozenColumn class="font-semibold"><i class="pi mr-2 text-gray-400" [class.pi-chevron-down]="expanded" [class.pi-chevron-right]="!expanded"></i>{{ f.libelle }}</td>
+                        <td class="text-right">{{ produitsParFamille().get(f.cle)?.length || 0 }}</td>
+                        <td class="text-right">{{ f.nbCredits }}</td>
+                        <td class="text-right">{{ f.encours | number: '1.0-0' }}</td>
+                        <td class="text-right text-gray-500">{{ part(f.encours, total()?.encours || 0) | number: '1.0-0' }} %</td>
+                        <td class="text-right" [class.text-orange-600]="f.nbEnRetard > 0">{{ f.nbEnRetard }}</td>
+                        <ng-container *ngTemplateOutlet="cellulesRetard; context: { $implicit: f, seuil30: seuil30(), seuil90: seuil90(), credits: false }"></ng-container>
+                        <td class="text-right">{{ f.nbContentieuxDeclares || '' }}</td>
+                    </tr>
+                </ng-template>
+                <ng-template pTemplate="expandedrow" let-f>
+                    <tr>
+                        <td colspan="20" class="bg-gray-50 p-2">
+                            <ng-container *ngTemplateOutlet="tableProduits; context: { $implicit: produitsParFamille().get(f.cle), total: total(), seuil30: seuil30(), seuil90: seuil90(), cliquable: mode() === 'ps', credits: mode() === 'ps' }"></ng-container>
+                        </td>
+                    </tr>
+                </ng-template>
+                <ng-template pTemplate="emptymessage"><tr><td colspan="20" class="text-center text-gray-500 py-4">Aucun crédit en cours.</td></tr></ng-template>
+            </p-table>
+            }
+
+            <!-- ---------- Par agent ---------- -->
+            @if (onglet() === 'agent') {
+            <div class="flex flex-wrap justify-between items-center gap-2 mb-2">
+                <div class="flex flex-wrap items-center gap-2">
+                    <input pInputText type="text" id="filtre-agent" [ngModel]="filtreTexteAgent()" (ngModelChange)="filtreTexteAgent.set($event)" placeholder="Nom de l'agent…" class="w-56" />
+                    <p-selectButton [options]="filtresAgentOptions" [ngModel]="filtreRapideAgent()" (ngModelChange)="filtreRapideAgent.set($event)" optionLabel="label" optionValue="value" [allowEmpty]="false"></p-selectButton>
+                </div>
+                <span class="text-xs text-gray-500">
+                    @if (mode() === 'perimetre') {
+                    @if (reseau()?.datePhoto) {
+                    Photo du {{ reseau()!.datePhoto | date: 'dd/MM/yyyy' }}
+                    } @else {
+                    Aucune photo
+                    }
+                    <span *ngIf="reseau()?.peutPhotographier"> · <a class="cursor-pointer text-primary hover:underline" (click)="photographier()">{{ reseau()!.photoEnCours ? 'Photo en cours…' : 'Reprendre la photo maintenant' }}</a></span>
+                    } @else {
+                    Gestionnaire désigné dans digi, lu en direct
+                    }
+                    · {{ lignesAgentFiltrees().length }} ligne(s) · 20 par page
+                </span>
+            </div>
+            @if (mode() === 'perimetre' && reseau() && !reseau()!.datePhoto) {
+            <p class="text-gray-500 border rounded p-3 mb-3"><i class="pi pi-camera mr-2"></i>SAF ne connaît pas les affectations digi : au-delà d'un point de service, la ventilation par agent se lit dans la photo prise chaque matin à 08h40 GMT. Aucune photo encore disponible<span *ngIf="reseau()!.peutPhotographier"> ; vous pouvez la prendre tout de suite</span>.</p>
+            } @else {
+            <p *ngIf="mode() === 'perimetre' && reseau() && !reseau()!.photoTranchesEtendues" class="text-sm text-orange-700 bg-orange-50 border border-orange-200 rounded p-2 mb-2">
+                <i class="pi pi-info-circle mr-1"></i>Cette photo est antérieure à l'ajout du PAR 180, du PAR 712 et de la balance âgée : ces colonnes seront remplies par la prochaine photo. Les PAR 30 à 120 sont complets.
+            </p>
+            <p *ngIf="mode() === 'ps' && data()?.estAgent" class="text-xs text-gray-500 mb-2">Vous voyez votre ligne et la ligne « Non affecté » ; la comparaison entre agents revient au directeur d'agence.</p>
+            <ng-container *ngTemplateOutlet="tableAgents; context: { $implicit: lignesAgentFiltrees(), total: total(), seuil30: seuil30(), seuil90: seuil90(), cliquable: mode() === 'ps', credits: mode() === 'ps' }"></ng-container>
+            <p class="text-xs text-gray-500 mt-2">Triés par PAR 30 décroissant ; « Non affecté » ferme le tableau. Ce PAR est comptable : il dit où est le risque, pas la faute de quelqu'un. Un agent qui reçoit un portefeuille dégradé affiche un PAR élevé le jour de l'affectation ; l'appréciation des agents, elle, retire les retards hérités.</p>
+            }
+            }
+            } @else if (loading() || loadingReseau()) {
+            <p class="text-gray-500">Lecture en cours…</p>
+            } @else if (mode() === 'ps' && !agence()) {
+            <p class="text-gray-500">Choisissez un point de service.</p>
+            } @else {
+            <p class="text-gray-500">Aucune donnée.</p>
             }
         </div>
 
@@ -198,10 +296,7 @@ type VueProduit = 'type' | 'famille' | 'filiere';
             @if (t.serie.length > 1) {
             <div class="border rounded p-3 mb-4">
                 <div class="flex flex-wrap justify-between items-center gap-2 mb-1">
-                    <span class="font-semibold">Tendance du portefeuille à risque</span>
-                    <div class="flex items-center gap-2">
-                        <p-selectButton [options]="periodes" [(ngModel)]="periode" optionLabel="label" optionValue="value" (onChange)="chargerTendance()" [allowEmpty]="false"></p-selectButton>
-                    </div>
+                    <span class="font-semibold">Tendance du portefeuille à risque sur {{ t.jours }} jours</span>
                 </div>
                 <p class="text-xs text-gray-500 mb-2">
                     Lue dans la photo quotidienne de 08 h 40 — aucune requête SAF, donc disponible même pendant une clôture. {{ t.nbPointsService }} point(s) de
@@ -356,11 +451,11 @@ type VueProduit = 'type' | 'famille' | 'filiere';
         </ng-template>
 
         <ng-template #tableProduits let-lignes let-total="total" let-seuil30="seuil30" let-seuil90="seuil90" let-cliquable="cliquable" let-avecCredits="credits">
-            <p-table [value]="lignes" styleClass="p-datatable-sm" [rowHover]="true" responsiveLayout="scroll">
+            <p-table [value]="lignes" styleClass="p-datatable-sm" [rowHover]="true" [scrollable]="true" [paginator]="lignes.length > 20" [rows]="20" sortField="tauxPar30" [sortOrder]="-1">
                 <ng-template pTemplate="header">
                     <tr>
-                        <th pSortableColumn="libelle">Produit <p-sortIcon field="libelle"></p-sortIcon></th>
-                        <th *ngIf="vueProduit() === 'type'">Famille</th>
+                        <th pFrozenColumn pSortableColumn="libelle">Produit <p-sortIcon field="libelle"></p-sortIcon></th>
+                        <th *ngIf="onglet() === 'produit'">Famille</th>
                         <th class="text-right" pSortableColumn="nbCredits">Crédits <p-sortIcon field="nbCredits"></p-sortIcon></th>
                         <th class="text-right" pSortableColumn="encours">Encours (GNF) <p-sortIcon field="encours"></p-sortIcon></th>
                         <th class="text-right">Part</th>
@@ -372,12 +467,12 @@ type VueProduit = 'type' | 'famille' | 'filiere';
                 </ng-template>
                 <ng-template pTemplate="body" let-l>
                     <tr [class.cursor-pointer]="cliquable" [class.bg-blue-50]="cliquable && filtreProduit()?.cle === l.cle" (click)="cliquable && choisirProduit(l)">
-                        <td class="font-semibold">
+                        <td pFrozenColumn class="font-semibold">
                             {{ l.libelleCourt || l.libelle }}
                             <div class="text-xs text-gray-500 font-normal" *ngIf="l.libelleCourt">{{ l.libelle }}</div>
                             <div class="text-xs text-gray-500 font-normal" *ngIf="l.tipCredito != null">type {{ l.tipCredito }}</div>
                         </td>
-                        <td *ngIf="vueProduit() === 'type'" class="text-gray-500">{{ l.famille || '' }}</td>
+                        <td *ngIf="onglet() === 'produit'" class="text-gray-500">{{ l.famille || '' }}</td>
                         <td class="text-right">{{ l.nbCredits }}</td>
                         <td class="text-right">{{ l.encours | number: '1.0-0' }}</td>
                         <td class="text-right text-gray-500">{{ part(l.encours, total.encours) | number: '1.0-0' }} %</td>
@@ -397,10 +492,10 @@ type VueProduit = 'type' | 'famille' | 'filiere';
         </ng-template>
 
         <ng-template #tableAgents let-lignes let-total="total" let-seuil30="seuil30" let-seuil90="seuil90" let-cliquable="cliquable" let-avecCredits="credits">
-            <p-table [value]="lignes" styleClass="p-datatable-sm" [rowHover]="true" responsiveLayout="scroll">
+            <p-table [value]="lignes" styleClass="p-datatable-sm" [rowHover]="true" [scrollable]="true" [paginator]="lignes.length > 20" [rows]="20">
                 <ng-template pTemplate="header">
                     <tr>
-                        <th>Agent</th>
+                        <th pFrozenColumn>Agent</th>
                         <th>Statut</th>
                         <th class="text-right">Crédits</th>
                         <th class="text-right">Encours (GNF)</th>
@@ -413,7 +508,10 @@ type VueProduit = 'type' | 'famille' | 'filiere';
                 </ng-template>
                 <ng-template pTemplate="body" let-l>
                     <tr [class.cursor-pointer]="cliquable" [class.bg-blue-50]="cliquable && filtreAgent()?.cle === l.cle" [class.bg-gray-50]="l.nonAffecte" (click)="cliquable && choisirAgent(l)">
-                        <td class="font-semibold" [class.italic]="l.nonAffecte">{{ l.libelle }}</td>
+                        <td pFrozenColumn class="font-semibold" [class.italic]="l.nonAffecte">
+                            {{ l.libelle }}
+                            <div class="text-xs text-gray-500 font-normal" *ngIf="l.rattachement">{{ l.rattachement }}</div>
+                        </td>
                         <td>
                             <p-tag *ngIf="l.nonAffecte" severity="warn" value="sans gestionnaire" pTooltip="À affecter par le directeur d'agence"></p-tag>
                             <p-tag *ngIf="!l.nonAffecte && l.disponible" severity="success" value="agent du point de service"></p-tag>
@@ -537,33 +635,153 @@ export class PortefeuilleRisqueComponent implements OnInit {
 
     agences = signal<AgenceSaf[]>([]);
     mode = signal<Mode>('ps');
-    modeOptions = [
-        { label: 'Tout mon périmètre', value: 'perimetre' },
-        { label: 'Un point de service', value: 'ps' }
-    ];
+    /** Groupement du tableau des produits : suit l'onglet (produit = type SAF, famille, filière). */
     vueProduit = signal<VueProduit>('type');
 
-    /** Le titre suit la vue choisie ; filtrer par agent ramene toujours au type. */
-    titreProduits(): string {
-        if (this.filtreAgent()) return 'Par produit';
-        if (this.vueProduit() === 'filiere') return 'Par filière agricole';
-        return this.vueProduit() === 'famille' ? 'Par famille de produits' : 'Par produit';
-    }
+    // ==================== Les deux étages de la page (maquette du 09/12/2026) ====================
+
+    /** Une seule vue à la fois sous la synthèse ; l'onglet est mémorisé dans le navigateur. */
+    onglet = signal<Onglet>('ensemble');
     /**
-     * « Par filière » n'est propose que si SAF a repondu : une option qui ouvre un tableau vide
-     * laisse croire a une panne. La filiere n'existe que pour un point de service, la vue reseau
-     * ne la porte pas encore.
+     * « Par filière » n'est proposé que si SAF a répondu, et seulement pour un point de service :
+     * un onglet qui ouvre un tableau vide laisse croire à une panne.
      */
-    readonly vueProduitOptions = computed(() => {
-        const base = [
-            { label: 'Par type', value: 'type' },
-            { label: 'Par famille', value: 'famille' }
-        ];
+    readonly onglets = computed<{ value: Onglet; label: string; detail: string }[]>(() => {
+        const ps = this.mode() === 'ps';
         const d = this.data();
-        if (d?.parFiliere?.length) {
-            base.push({ label: 'Par filière', value: 'filiere' });
+        const r = this.reseau();
+        const nbNiveau = r?.parNiveau?.length ?? 0;
+        const nbProduits = ps ? (d?.parProduit?.length ?? 0) : (r?.parProduit?.length ?? 0);
+        const nbFamilles = ps ? (d?.parFamille?.length ?? 0) : (r?.parFamille?.length ?? 0);
+        const liste: { value: Onglet; label: string; detail: string }[] = [
+            { value: 'ensemble', label: "Vue d'ensemble", detail: ps ? 'tendance' : nbNiveau ? `${nbNiveau} ${this.libelleNiveau(r?.niveau || 'ps').replace('Par ', '').toLowerCase()}(s)` : '' },
+            { value: 'produit', label: 'Par produit', detail: nbProduits ? `${nbProduits} type(s)` : '' },
+            { value: 'famille', label: 'Par famille', detail: nbFamilles ? `${nbFamilles} famille(s)` : '' }
+        ];
+        if (ps && d?.parFiliere?.length) {
+            liste.push({ value: 'filiere', label: 'Par filière', detail: `${d.parFiliere.length} filière(s)` });
         }
-        return base;
+        liste.push({ value: 'agent', label: 'Par agent', detail: ps ? (d?.parAgent?.length ? `${d.parAgent.length} ligne(s)` : '') : r?.datePhoto ? 'photo du ' + new Date(r.datePhoto).toLocaleDateString('fr-FR') : 'aucune photo' });
+        return liste;
+    });
+
+    choisirOnglet(o: Onglet): void {
+        this.onglet.set(o);
+        this.vueProduit.set(o === 'famille' ? 'famille' : o === 'filiere' ? 'filiere' : 'type');
+        try {
+            localStorage.setItem('risque-onglet', o);
+        } catch {
+            /* navigation privée ou stockage bloqué : l'onglet n'est simplement pas mémorisé */
+        }
+    }
+
+    /** La synthèse de l'étage 1 : le total du point de service ou du périmètre lu. */
+    readonly total = computed<LigneRisque | null>(() => (this.mode() === 'ps' ? this.data()?.total ?? null : this.reseau()?.total ?? null));
+    readonly seuil30 = computed(() => (this.mode() === 'ps' ? this.data()?.seuilPar30 : this.reseau()?.seuilPar30) ?? 5);
+    readonly seuil90 = computed(() => (this.mode() === 'ps' ? this.data()?.seuilPar90 : this.reseau()?.seuilPar90) ?? 3);
+    readonly titreScope = computed(() => {
+        if (this.mode() === 'ps') {
+            const d = this.data();
+            return d ? `${d.desAgencia} (${d.codAgencia})` : '';
+        }
+        const a = this.filtreAgence();
+        const dl = this.filtreDelegation();
+        return a ? `Agence ${a.libelle}` : dl ? `Délégation ${dl.libelle}` : 'Tout mon périmètre';
+    });
+    readonly sousTitreScope = computed(() => {
+        if (this.mode() === 'ps') {
+            const d = this.data();
+            return d ? `· lu dans SAF le ${new Date(d.dateLecture).toLocaleDateString('fr-FR')}` : '';
+        }
+        const r = this.reseau();
+        return r ? `· ${r.nbPointsService} point(s) de service · lu le ${new Date(r.dateLecture).toLocaleDateString('fr-FR')}` : '';
+    });
+
+    /** Les délégations et agences proposées en tête de page, apprises des réponses du serveur. */
+    optionsDelegations = signal<{ id: number; libelle: string }[]>([]);
+    optionsAgences = signal<{ id: number; libelle: string }[]>([]);
+
+    choisirDelegation(id: number | null): void {
+        const d = id === null ? null : this.optionsDelegations().find((x) => x.id === id) || null;
+        this.filtreDelegation.set(d);
+        this.filtreAgence.set(null);
+        this.optionsAgences.set([]);
+        this.niveau.set(d ? 'agence' : 'auto');
+        this.mode.set('perimetre');
+        this.chargerReseau();
+    }
+
+    choisirAgenceDigi(id: number | null): void {
+        const a = id === null ? null : this.optionsAgences().find((x) => x.id === id) || null;
+        this.filtreAgence.set(a);
+        this.niveau.set(a ? 'ps' : this.filtreDelegation() ? 'agence' : 'auto');
+        this.mode.set('perimetre');
+        this.chargerReseau();
+    }
+
+    /** Un point de service choisi dans la liste : la page entière passe sur lui ; vide = retour au périmètre. */
+    choisirPointService(a: AgenceSaf | null): void {
+        if (!a) {
+            this.mode.set('perimetre');
+            if (!this.reseau()) this.chargerReseau();
+            return;
+        }
+        this.mode.set('ps');
+        this.choisirAgence(a);
+    }
+
+    // ---- filtres des onglets (texte, filtres rapides) ----
+    filtreTexteProduit = signal('');
+    filtreTexteAgent = signal('');
+    filtreRapideAgent = signal<'tous' | 'alerte' | 'partis' | 'nonaffecte'>('tous');
+    filtresAgentOptions = [
+        { label: 'Tous', value: 'tous' },
+        { label: 'En alerte (PAR 30 ≥ seuil)', value: 'alerte' },
+        { label: 'Partis ou désactivés', value: 'partis' },
+        { label: 'Non affecté', value: 'nonaffecte' }
+    ];
+    /** Familles dépliées dans l'onglet « Par famille » (clé de ligne → vrai). */
+    famillesDepliees: Record<string, boolean> = {};
+
+    readonly lignesProduitFiltrees = computed<LigneRisque[]>(() => {
+        const base = this.mode() === 'ps' ? this.lignesProduit() : this.vueProduit() === 'famille' ? this.reseau()?.parFamille || [] : this.reseau()?.parProduit || [];
+        const q = this.filtreTexteProduit().trim().toLowerCase();
+        if (!q) return base;
+        return base.filter((l) => (l.libelle || '').toLowerCase().includes(q) || (l.libelleCourt || '').toLowerCase().includes(q) || String(l.tipCredito ?? '').includes(q));
+    });
+
+    readonly lignesFamille = computed<LigneRisque[]>(() => (this.mode() === 'ps' ? this.data()?.parFamille || [] : this.reseau()?.parFamille || []));
+
+    /** Les types de crédit de chaque famille, pour la ligne dépliable ; une entrée par famille, jamais de tableau recréé au rendu. */
+    readonly produitsParFamille = computed<Map<string, LigneRisque[]>>(() => {
+        const produits = this.mode() === 'ps' ? this.data()?.parProduit || [] : this.reseau()?.parProduit || [];
+        const m = new Map<string, LigneRisque[]>();
+        for (const f of this.lignesFamille()) m.set(f.cle, []);
+        for (const p of produits) {
+            const cle = 'F|' + (p.famille || 'Autres');
+            if (!m.has(cle)) m.set(cle, []);
+            m.get(cle)!.push(p);
+        }
+        return m;
+    });
+
+    readonly famillesNonReglees = computed(() => {
+        const f = this.lignesFamille();
+        return f.length > 0 && f.every((l) => (l.famille || l.libelle) === 'Autres');
+    });
+
+    readonly lignesAgentFiltrees = computed<LigneRisque[]>(() => {
+        const base = this.mode() === 'ps' ? this.lignesAgent() : this.reseau()?.parAgent || [];
+        const q = this.filtreTexteAgent().trim().toLowerCase();
+        const rapide = this.filtreRapideAgent();
+        const seuil = this.seuil30();
+        return base.filter((l) => {
+            if (q && !(l.libelle || '').toLowerCase().includes(q) && !(l.rattachement || '').toLowerCase().includes(q)) return false;
+            if (rapide === 'alerte') return l.tauxPar30 >= seuil;
+            if (rapide === 'partis') return l.disponible === false;
+            if (rapide === 'nonaffecte') return l.nonAffecte;
+            return true;
+        });
     });
 
     // Un point de service (lot 1)
@@ -759,7 +977,7 @@ export class PortefeuilleRisqueComponent implements OnInit {
 
     chargerTendance(): void {
         this.userService
-            .getTendanceRisque$(this.periode)
+            .getTendanceRisque$(this.periode, this.filtreAgence()?.id ?? null, this.filtreDelegation()?.id ?? null)
             .pipe(takeUntilDestroyed(this.destroyRef))
             .subscribe({
                 next: (r: IResponse) => this.tendance.set(((r.data as any)?.tendance as TendanceRisque) || null),
@@ -768,6 +986,12 @@ export class PortefeuilleRisqueComponent implements OnInit {
     }
 
     ngOnInit(): void {
+        try {
+            const memo = localStorage.getItem('risque-onglet') as Onglet | null;
+            if (memo && ['ensemble', 'produit', 'famille', 'filiere', 'agent'].includes(memo)) this.choisirOnglet(memo);
+        } catch {
+            /* stockage indisponible : on part de la vue d'ensemble */
+        }
         this.chargerTendance();
         this.userService
             .getPortefeuilleAgences$()
@@ -793,12 +1017,6 @@ export class PortefeuilleRisqueComponent implements OnInit {
     recharger(): void {
         if (this.mode() === 'perimetre') this.chargerReseau();
         else this.charger();
-    }
-
-    changerMode(m: Mode): void {
-        this.mode.set(m);
-        if (m === 'perimetre' && !this.reseau()) this.chargerReseau();
-        if (m === 'ps' && this.agence() && !this.data()) this.charger();
     }
 
     // ------------------------------------------------------------------ un point de service
@@ -860,7 +1078,14 @@ export class PortefeuilleRisqueComponent implements OnInit {
                     if (d) {
                         this.niveau.set(d.niveau);
                         this.niveauOptions.set((d.niveaux || []).map((n) => ({ label: this.libelleNiveau(n), value: n })));
+                        // Les listes de tête de page s'apprennent des lignes lues : les délégations
+                        // du périmètre entier, les agences de la délégation choisie (ou du périmètre d'un DR).
+                        const rattachees = (d.parNiveau || []).filter((l) => l.id !== null && l.id !== undefined).map((l) => ({ id: l.id as number, libelle: l.libelle }));
+                        if (d.niveau === 'delegation' && !this.filtreDelegation()) this.optionsDelegations.set(rattachees);
+                        if (d.niveau === 'agence') this.optionsAgences.set(rattachees);
+                        if (this.onglet() === 'filiere') this.choisirOnglet('produit');
                     }
+                    this.chargerTendance();
                     this.loadingReseau.set(false);
                 },
                 error: (err) => {
@@ -909,6 +1134,7 @@ export class PortefeuilleRisqueComponent implements OnInit {
         } else {
             this.filtreAgence.set(null);
             this.filtreDelegation.set(null);
+            this.optionsAgences.set([]);
             this.niveau.set('auto');
         }
         this.mode.set('perimetre');
