@@ -184,6 +184,16 @@ public class PortefeuilleRisqueService {
         List<LigneRisqueDto> parAgent = datePhoto.map(d -> repository.parAgentPhoto(d, codes)).orElse(List.of());
         parAgent = new ArrayList<>(parAgent);
         parAgent.sort(Comparator.comparing(LigneRisqueDto::isNonAffecte));
+        // Le ou les points de service de l'agent, en clair sous son nom (la photo n'a que les codes).
+        Map<String, String> nomsPs = new LinkedHashMap<>();
+        hierarchie.forEach(h -> nomsPs.putIfAbsent(h.code(), h.libelle() == null ? h.code() : h.libelle()));
+        for (LigneRisqueDto l : parAgent) {
+            if (l.getCode() == null || l.isNonAffecte()) continue;
+            l.setRattachement(java.util.Arrays.stream(l.getCode().split(","))
+                    .map(String::trim).filter(c -> !c.isEmpty())
+                    .map(c -> nomsPs.getOrDefault(c, c))
+                    .collect(Collectors.joining(", ")));
+        }
         if ("AGENT_CREDIT".equals(p.role())) {
             Long moi = p.user().getUserId();
             parAgent = parAgent.stream().filter(l -> l.isNonAffecte() || moi.equals(l.getAgentUserId())).toList();

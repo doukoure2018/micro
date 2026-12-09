@@ -109,7 +109,8 @@ public class PortefeuilleRisqueRepository {
                        SUM(encours_retard) AS retard,
                        SUM(encours_par180) AS par180, SUM(nb_par180) AS nb_par180,
                        SUM(encours_par712) AS par712, SUM(nb_par712) AS nb_par712,
-                       COUNT(*) = COUNT(encours_retard) AS etendu
+                       COUNT(*) = COUNT(encours_retard) AS etendu,
+                       STRING_AGG(DISTINCT cod_agencia, ',') AS codes
                   FROM portefeuille_risque_photo
                  WHERE date_photo = :d
                 """ + (codes == null || codes.isEmpty() ? "" : "   AND cod_agencia IN (:codes)\n") + """
@@ -139,6 +140,9 @@ public class PortefeuilleRisqueRepository {
             l.setEncoursPar120(nvl(rs.getBigDecimal("par120")));
             l.setNbPar120(rs.getLong("nb_par120"));
             l.setNbContentieuxDeclares(rs.getLong("cont"));
+            // Les points de service ou l'agent porte des credits (codes SAF, separes par des
+            // virgules) : le service y met les libelles, l'ecran les affiche sous le nom.
+            l.setCode(rs.getString("codes"));
             // Une photo d'avant la V235 porte ces colonnes a NULL : la ligne le dit (tranchesEtendues
             // faux, balance agee nulle) au lieu d'afficher des zeros qui ressembleraient a des zeros.
             boolean etendu = rs.getBoolean("etendu");
