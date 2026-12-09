@@ -35,10 +35,58 @@ export interface LigneRisque {
     encoursPar120: number;
     nbPar120: number;
     tauxPar120: number;
+    encoursPar180: number;
+    nbPar180: number;
+    tauxPar180: number;
+    encoursPar712: number;
+    nbPar712: number;
+    tauxPar712: number;
+    /** Encours des crédits en retard d'au moins un jour : encours − encoursRetard = portefeuille à jour. */
+    encoursRetard: number;
+    /** Portefeuille à jour (PAJ) : crédits sans aucune échéance impayée. */
+    encoursAJour: number;
+    nbAJour: number;
+    tauxAJour: number;
+    /**
+     * Balance âgée : huit tranches EXCLUSIVES (à jour, 1-29, 30-59, 60-89, 90-119, 120-179, 180-711,
+     * 712 j et plus) dont la somme redonne l'encours. Nulle pour une ligne lue dans une photo
+     * antérieure à la V235.
+     */
+    ventilation?: TrancheVentilation[] | null;
+    /** Faux pour une ligne d'une photo antérieure à la V235 : PAR 180, PAR 712 et balance âgée inconnus. */
+    tranchesEtendues: boolean;
     nbContentieuxDeclares: number;
     seuilPar30?: number | null; // seuil propre à la famille, sinon le seuil général
     seuilPar90?: number | null;
 }
+
+/** Une tranche exclusive de la balance âgée d'une ligne ; `cle` est aussi le filtre de la liste des crédits. */
+export interface TrancheVentilation {
+    cle: CleTrancheExclusive;
+    libelle: string;
+    debut?: number | null;
+    fin?: number | null;
+    nbCredits: number;
+    encours: number;
+    taux: number; // part de l'encours de la ligne, en pourcentage
+}
+
+export type CleTrancheExclusive = 'AJOUR' | 'R1' | 'R30' | 'R60' | 'R90' | 'R120' | 'R180' | 'R712';
+
+/** Bornes des PAR cumulés, dans l'ordre des colonnes. */
+export const BORNES_PAR = [30, 60, 90, 120, 180, 712] as const;
+
+/** Les huit tranches exclusives, dans l'ordre : mêmes clés et libellés que le serveur. */
+export const TRANCHES_EXCLUSIVES: { cle: CleTrancheExclusive; libelle: string }[] = [
+    { cle: 'AJOUR', libelle: 'À jour' },
+    { cle: 'R1', libelle: '1 à 29 j' },
+    { cle: 'R30', libelle: '30 à 59 j' },
+    { cle: 'R60', libelle: '60 à 89 j' },
+    { cle: 'R90', libelle: '90 à 119 j' },
+    { cle: 'R120', libelle: '120 à 179 j' },
+    { cle: 'R180', libelle: '180 à 711 j' },
+    { cle: 'R712', libelle: '712 j et plus' }
+];
 
 /** Un point de service lu en direct (lot 1). */
 export interface PortefeuilleRisque {
@@ -71,6 +119,8 @@ export interface RisqueReseau {
     dateLecture: string;
     datePhoto?: string | null;
     photoEnCours: boolean;
+    /** Faux si la photo lue est antérieure à la V235 : PAR 180, PAR 712 et balance âgée par agent indisponibles jusqu'à la prochaine. */
+    photoTranchesEtendues: boolean;
     seuilPar30: number;
     seuilPar90: number;
     peutParametrer: boolean;
@@ -104,7 +154,8 @@ export interface FamilleProduit {
 }
 
 export const NON_AFFECTE = 'NON_AFFECTE';
-export type TrancheRisque = '' | 'retard' | '30' | '60' | '90' | '120';
+/** Filtre de la liste des crédits : vide, en retard, PAR cumulé (N j et plus) ou tranche exclusive. */
+export type TrancheRisque = '' | 'retard' | '30' | '60' | '90' | '120' | '180' | '712' | CleTrancheExclusive;
 
 /** Familles proposées à la Direction de l'exploitation ; la saisie reste libre. */
 export const FAMILLES_PROPOSEES = ['Agricole et campagne', 'Trésorerie et commerce', 'Équipement', 'Habitat', 'Consommation et salariés', 'Groupe et solidaire', 'Autres'];
