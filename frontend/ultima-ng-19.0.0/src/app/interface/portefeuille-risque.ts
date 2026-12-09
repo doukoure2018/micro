@@ -48,9 +48,9 @@ export interface LigneRisque {
     nbAJour: number;
     tauxAJour: number;
     /**
-     * Balance âgée : huit tranches EXCLUSIVES (à jour, 1-29, 30-59, 60-89, 90-119, 120-179, 180-711,
-     * 712 j et plus) dont la somme redonne l'encours. Nulle pour une ligne lue dans une photo
-     * antérieure à la V235.
+     * Balance âgée : sept tranches EXCLUSIVES (à jour, 1-29, 30-89, 90-119, 120-179, 180-711,
+     * 712 j et plus — le découpage du rapport, plus les trois tranches qui bouclent la somme) dont
+     * la somme redonne l'encours. Nulle pour une ligne lue dans une photo antérieure à la V235.
      */
     ventilation?: TrancheVentilation[] | null;
     /** Faux pour une ligne d'une photo antérieure à la V235 : PAR 180, PAR 712 et balance âgée inconnus. */
@@ -71,21 +71,24 @@ export interface TrancheVentilation {
     taux: number; // part de l'encours de la ligne, en pourcentage
 }
 
-export type CleTrancheExclusive = 'AJOUR' | 'R1' | 'R30' | 'R60' | 'R90' | 'R120' | 'R180' | 'R712';
+export type CleTrancheExclusive = 'AJOUR' | 'R1' | 'R30' | 'R90' | 'R120' | 'R180' | 'R712';
 
 /** Bornes des PAR cumulés, dans l'ordre des colonnes. */
 export const BORNES_PAR = [30, 60, 90, 120, 180, 712] as const;
 
-/** Les huit tranches exclusives, dans l'ordre : mêmes clés et libellés que le serveur. */
-export const TRANCHES_EXCLUSIVES: { cle: CleTrancheExclusive; libelle: string }[] = [
-    { cle: 'AJOUR', libelle: 'À jour' },
-    { cle: 'R1', libelle: '1 à 29 j' },
-    { cle: 'R30', libelle: '30 à 59 j' },
-    { cle: 'R60', libelle: '60 à 89 j' },
-    { cle: 'R90', libelle: '90 à 119 j' },
-    { cle: 'R120', libelle: '120 à 179 j' },
-    { cle: 'R180', libelle: '180 à 711 j' },
-    { cle: 'R712', libelle: '712 j et plus' }
+/**
+ * Les sept tranches exclusives, dans l'ordre : mêmes clés et libellés que le serveur. Le PAR 60
+ * reste un cumul affiché, sans tranche propre : le découpage du rapport va de 30 à 90.
+ * `debut` est la borne du cumul qui ouvre la tranche (1 = tous les retards).
+ */
+export const TRANCHES_EXCLUSIVES: { cle: CleTrancheExclusive; libelle: string; debut: number }[] = [
+    { cle: 'AJOUR', libelle: 'À jour', debut: 0 },
+    { cle: 'R1', libelle: '1 à 29 j', debut: 1 },
+    { cle: 'R30', libelle: '30 à 89 j', debut: 30 },
+    { cle: 'R90', libelle: '90 à 119 j', debut: 90 },
+    { cle: 'R120', libelle: '120 à 179 j', debut: 120 },
+    { cle: 'R180', libelle: '180 à 711 j', debut: 180 },
+    { cle: 'R712', libelle: '712 j et plus', debut: 712 }
 ];
 
 /** Un point de service lu en direct (lot 1). */

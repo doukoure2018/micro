@@ -55,7 +55,7 @@ type VueProduit = 'type' | 'famille' | 'filiere';
             <p class="text-sm text-gray-500 mb-3">
                 Deux lectures du retard des crédits en cours, par produit et par gestionnaire désigné.
                 <b>PAR N (cumulé)</b> : encours des crédits dont la plus ancienne échéance impayée a N jours <i>ou plus</i> — même règle que le bandeau et que la déclaration BCRG ; un crédit à 100 jours est donc dans le PAR 30, le PAR 60 et le PAR 90, et les PAR ne s'additionnent pas.
-                <b>Balance âgée</b> : chaque crédit dans <i>une seule</i> tranche (à jour, 1–29, 30–59, 60–89, 90–119, 120–179, 180–711, 712 j et plus) ; la somme des tranches redonne l'encours, et les tranches à partir de 30 j redonnent le PAR 30.
+                <b>Balance âgée</b> : chaque crédit dans <i>une seule</i> tranche (à jour, 1–29, 30–89, 90–119, 120–179, 180–711, 712 j et plus) ; la somme des tranches redonne l'encours, et les tranches à partir de 30 j redonnent le PAR 30.
             </p>
 
             <div class="flex flex-wrap gap-3 items-center mb-4">
@@ -285,7 +285,7 @@ type VueProduit = 'type' | 'famille' | 'filiere';
                     <div *ngIf="tr.taux > 0" [style.width.%]="tr.taux" [ngClass]="couleurs[tr.cle]" class="h-full" [pTooltip]="tr.libelle + ' : ' + (tr.taux | number: '1.1-1') + ' % · ' + (tr.encours | number: '1.0-0') + ' GNF · ' + tr.nbCredits + ' crédits'"></div>
                     }
                 </div>
-                <div class="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-8 gap-2">
+                <div class="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-7 gap-2">
                     @for (tr of t.ventilation; track tr.cle) {
                     <div class="text-sm">
                         <div class="flex items-center gap-1"><span class="inline-block w-3 h-3 rounded-sm" [ngClass]="couleurs[tr.cle]"></span><span class="text-xs text-gray-500 uppercase">{{ tr.libelle }}</span></div>
@@ -350,7 +350,7 @@ type VueProduit = 'type' | 'famille' | 'filiere';
             </td>
             }
             } @else {
-            <td colspan="8" class="text-center text-xs text-gray-400">Photo antérieure à l'ajout de la balance âgée : disponible à la prochaine photo.</td>
+            <td [attr.colspan]="tranchesExclusives.length" class="text-center text-xs text-gray-400">Photo antérieure à l'ajout de la balance âgée : disponible à la prochaine photo.</td>
             }
             }
         </ng-template>
@@ -626,7 +626,6 @@ export class PortefeuilleRisqueComponent implements OnInit {
         AJOUR: 'bg-emerald-500',
         R1: 'bg-lime-400',
         R30: 'bg-yellow-400',
-        R60: 'bg-amber-500',
         R90: 'bg-orange-500',
         R120: 'bg-red-500',
         R180: 'bg-red-700',
@@ -636,7 +635,6 @@ export class PortefeuilleRisqueComponent implements OnInit {
         AJOUR: 'text-emerald-700',
         R1: 'text-lime-700',
         R30: 'text-yellow-700',
-        R60: 'text-amber-700',
         R90: 'text-orange-700',
         R120: 'text-red-600',
         R180: 'text-red-700',
@@ -1137,13 +1135,15 @@ export class PortefeuilleRisqueComponent implements OnInit {
             l.ventilation = null;
             return;
         }
-        const nb = [l.nbEnRetard, l.nbPar30, l.nbPar60, l.nbPar90, l.nbPar120, l.nbPar180 || 0, l.nbPar712 || 0];
-        const enc = [l.encoursRetard || 0, l.encoursPar30, l.encoursPar60, l.encoursPar90, l.encoursPar120, l.encoursPar180 || 0, l.encoursPar712 || 0];
+        // Cumuls par borne : 1 = tous les retards, puis PAR 30, 60, 90, 120, 180, 712.
+        const nbCumule: Record<number, number> = { 1: l.nbEnRetard, 30: l.nbPar30, 60: l.nbPar60, 90: l.nbPar90, 120: l.nbPar120, 180: l.nbPar180 || 0, 712: l.nbPar712 || 0 };
+        const encCumule: Record<number, number> = { 1: l.encoursRetard || 0, 30: l.encoursPar30, 60: l.encoursPar60, 90: l.encoursPar90, 120: l.encoursPar120, 180: l.encoursPar180 || 0, 712: l.encoursPar712 || 0 };
+        const retards = TRANCHES_EXCLUSIVES.filter((t) => t.cle !== 'AJOUR');
         const ventilation: TrancheVentilation[] = [{ cle: 'AJOUR', libelle: 'À jour', nbCredits: l.nbAJour, encours: l.encoursAJour, taux: l.tauxAJour }];
-        TRANCHES_EXCLUSIVES.filter((t) => t.cle !== 'AJOUR').forEach((t, i) => {
-            const derniere = i === nb.length - 1;
-            const encours = enc[i] - (derniere ? 0 : enc[i + 1]);
-            ventilation.push({ cle: t.cle, libelle: t.libelle, nbCredits: nb[i] - (derniere ? 0 : nb[i + 1]), encours, taux: taux(encours) });
+        retards.forEach((t, i) => {
+            const fin = retards[i + 1]?.debut;
+            const encours = encCumule[t.debut] - (fin ? encCumule[fin] : 0);
+            ventilation.push({ cle: t.cle, libelle: t.libelle, nbCredits: nbCumule[t.debut] - (fin ? nbCumule[fin] : 0), encours, taux: taux(encours) });
         });
         l.ventilation = ventilation;
     }
