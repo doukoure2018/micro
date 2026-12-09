@@ -50,15 +50,18 @@ public final class PortefeuilleRisqueDtos {
      * PAR 30 + portefeuille a jour ne redonne pas l'encours (il manque les retards de 1 a 29 j).</p>
      *
      * <p><b>Tranches exclusives (balance agee)</b> : chaque credit est dans UNE seule tranche selon
-     * son retard — a jour, 1 a 29 j, 30 a 59 j, 60 a 89 j, 90 a 119 j, 120 a 179 j, 180 a 711 j,
-     * 712 j et plus. La somme des tranches redonne exactement l'encours, et la somme des tranches
-     * a partir de 30 j redonne le PAR 30. Elles se deduisent des cumuls par difference, ce qui
-     * garantit la coherence des deux lectures sans second calcul.</p>
+     * son retard — a jour, 1 a 29 j, 30 a 89 j, 90 a 119 j, 120 a 179 j, 180 a 711 j, 712 j et
+     * plus : le decoupage du rapport de la Direction (30-90, 90-120, 120-180, 180-712), ecrit sans
+     * chevauchement de bornes, plus les trois tranches qui bouclent la somme. La somme des tranches
+     * redonne exactement l'encours, et la somme des tranches a partir de 30 j redonne le PAR 30.
+     * Elles se deduisent des cumuls par difference, ce qui garantit la coherence des deux lectures
+     * sans second calcul. Le PAR 60 reste un cumul affiche, sans tranche propre (aucune decision
+     * ne tombe a 60 jours).</p>
      */
     public static final int[] BORNES_PAR = {30, 60, 90, 120, 180, 712};
 
-    /** Debuts des tranches exclusives en retard, du premier jour a la derniere borne. */
-    public static final int[] DEBUTS_TRANCHES = {1, 30, 60, 90, 120, 180, 712};
+    /** Debuts des tranches exclusives en retard, du premier jour a la derniere borne (sans 60, voir ci-dessus). */
+    public static final int[] DEBUTS_TRANCHES = {1, 30, 90, 120, 180, 712};
 
     /** Cle de la tranche « a jour » (aucune echeance impayee) dans les filtres et la ventilation. */
     public static final String TRANCHE_A_JOUR = "AJOUR";
@@ -208,26 +211,49 @@ public final class PortefeuilleRisqueDtos {
 
         /**
          * Les tranches exclusives se deduisent des cumuls par difference : « a jour » = encours −
-         * encours en retard, « 1 a 29 j » = encours en retard − PAR 30, « 30 a 59 j » = PAR 30 −
-         * PAR 60, et ainsi de suite jusqu'a « 712 j et plus » = PAR 712. La somme se telescope et
+         * encours en retard, « 1 a 29 j » = encours en retard − PAR 30, « 30 a 89 j » = PAR 30 −
+         * PAR 90, et ainsi de suite jusqu'a « 712 j et plus » = PAR 712. La somme se telescope et
          * redonne l'encours a la piece pres, quelle que soit la source (SAF en direct ou photo).
          */
         private List<TrancheDto> ventiler() {
             List<TrancheDto> v = new ArrayList<>();
             v.add(tranche(TRANCHE_A_JOUR, "À jour", null, null,
                     nbCredits - nbEnRetard, encours.subtract(nvl(encoursRetard))));
-            long[] nb = {nbEnRetard, nbPar30, nbPar60, nbPar90, nbPar120, nbPar180, nbPar712};
-            BigDecimal[] enc = {nvl(encoursRetard), nvl(encoursPar30), nvl(encoursPar60), nvl(encoursPar90),
-                    nvl(encoursPar120), nvl(encoursPar180), nvl(encoursPar712)};
             for (int i = 0; i < DEBUTS_TRANCHES.length; i++) {
                 int debut = DEBUTS_TRANCHES[i];
-                boolean derniere = i == DEBUTS_TRANCHES.length - 1;
                 Integer fin = finTranche(debut);
-                v.add(tranche(cleTranche(debut), libelleTranche(debut), debut, fin == null ? null : fin - 1,
-                        nb[i] - (derniere ? 0 : nb[i + 1]),
-                        enc[i].subtract(derniere ? BigDecimal.ZERO : enc[i + 1])));
+                long nb = nbCumule(debut) - (fin == null ? 0 : nbCumule(fin));
+                BigDecimal enc = encoursCumule(debut).subtract(fin == null ? BigDecimal.ZERO : encoursCumule(fin));
+                v.add(tranche(cleTranche(debut), libelleTranche(debut), debut, fin == null ? null : fin - 1, nb, enc));
             }
             return v;
+        }
+
+        /** Nombre de credits en retard de {@code jours} ou plus (1 = tous les retards). */
+        private long nbCumule(int jours) {
+            return switch (jours) {
+                case 1 -> nbEnRetard;
+                case 30 -> nbPar30;
+                case 60 -> nbPar60;
+                case 90 -> nbPar90;
+                case 120 -> nbPar120;
+                case 180 -> nbPar180;
+                case 712 -> nbPar712;
+                default -> throw new IllegalArgumentException("Borne sans cumul : " + jours);
+            };
+        }
+
+        private BigDecimal encoursCumule(int jours) {
+            return nvl(switch (jours) {
+                case 1 -> encoursRetard;
+                case 30 -> encoursPar30;
+                case 60 -> encoursPar60;
+                case 90 -> encoursPar90;
+                case 120 -> encoursPar120;
+                case 180 -> encoursPar180;
+                case 712 -> encoursPar712;
+                default -> throw new IllegalArgumentException("Borne sans cumul : " + jours);
+            });
         }
 
         private TrancheDto tranche(String cle, String libelle, Integer debut, Integer fin, long nb, BigDecimal enc) {
