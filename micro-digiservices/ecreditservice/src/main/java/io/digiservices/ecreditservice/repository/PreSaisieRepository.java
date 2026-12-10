@@ -30,7 +30,7 @@ public class PreSaisieRepository {
     /** La derniere demande validee jusqu'au bout pour ce membre. */
     public Optional<DemandeIndividuel> findDerniereValidee(String numeroMembre) {
         return jdbcClient.sql("""
-                        SELECT * FROM demandeindividuel
+                        SELECT *, demandeindividuel_id AS "demandeIndividuelId", numid AS "numId", createdat AS "createdAt" FROM demandeindividuel
                         WHERE numero_membre = :numero AND validation_state = 'VALIDATED_FINAL'
                         ORDER BY createdat DESC, demandeindividuel_id DESC LIMIT 1
                         """)
@@ -40,14 +40,14 @@ public class PreSaisieRepository {
 
     /** A defaut : la derniere demande ni rejetee ni annulee (demande encore en circuit, ou jamais finalisee). */
     public Optional<DemandeIndividuel> findDerniereVivante(String numeroMembre) {
-        return jdbcClient.sql("SELECT * FROM demandeindividuel WHERE numero_membre = :numero " + EXCLUSION
+        return jdbcClient.sql("SELECT *, demandeindividuel_id AS \"demandeIndividuelId\", numid AS \"numId\", createdat AS \"createdAt\" FROM demandeindividuel WHERE numero_membre = :numero " + EXCLUSION
                         + " ORDER BY createdat DESC, demandeindividuel_id DESC LIMIT 1")
                 .param("numero", numeroMembre)
                 .query(DemandeIndividuel.class).optional();
     }
 
     public Optional<DemandeIndividuel> findParId(Long demandeId) {
-        return jdbcClient.sql("SELECT * FROM demandeindividuel WHERE demandeindividuel_id = :id")
+        return jdbcClient.sql("SELECT *, demandeindividuel_id AS \"demandeIndividuelId\", numid AS \"numId\", createdat AS \"createdAt\" FROM demandeindividuel WHERE demandeindividuel_id = :id")
                 .param("id", demandeId)
                 .query(DemandeIndividuel.class).optional();
     }
