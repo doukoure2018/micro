@@ -391,6 +391,16 @@ export interface DemandeIndividuel {
     detailObjectCredit: string;
     statutCredit: 'Nouveau' | 'Renouvellement';
     rangCredit?: number;
+    /** V236 : SAF (statut et rang calculés par le serveur) ou SAISIE (SAF muet, valeurs de l'agent). */
+    statutCreditSource?: 'SAF' | 'SAISIE' | null;
+
+    // ==================== PRÉ-SAISIE / RENOUVELLEMENT (V236) ====================
+    /** Demande précédente du même membre dont les champs stables ont été repris. */
+    demandeOrigineId?: number | null;
+    /** Origine de chaque champ pré-rempli : DOSSIER, SAF ou SAISIE. */
+    originePrefill?: Record<string, string> | null;
+    /** Motif donné par l'agent pour modifier un champ d'identité repris. */
+    identiteDeverrouilleeMotif?: string | null;
 
     // ==================== CHAMPS SYSTÈME ====================
     tipCredito: number;
