@@ -903,6 +903,77 @@ public class PortefeuilleRepository {
                     dt(rs, "DAT_PREM_IMP"),
                     rs.getBigDecimal("MNT_CAP_IMP"), rs.getBigDecimal("MNT_INT_IMP"));
 
+    /**
+     * Les credits d'UN membre avec, par credit, ce que son plan de paiement dit de lui : combien
+     * d'echeances payees, combien echues et impayees, et le plus grand retard jamais constate
+     * (une echeance payee avec 40 jours de retard compte 40, une echeance impayee compte depuis
+     * sa date). C'est la matiere du dossier de pre-saisie d'un client qui revient.
+     *
+     * <p>La borne de retard d'une echeance est sa date de paiement, sinon la cloture du credit,
+     * sinon aujourd'hui : un credit solde par anticipation ne traine pas des echeances
+     * « en retard » jusqu'a la fin des temps.</p>
+     */
+    private static final String SQL_SYNTHESE_CREDITS_MEMBRE = """
+            SELECT cr.COD_AGENCIA, ag.DES_AGENCIA, cr.NUM_CREDITO, cr.TIP_CREDITO, tc.DES_TIP_CREDITO,
+                   cr.IND_ESTADO, cr.MON_CREDITO, cr.MON_DESEMBOLSADO, cr.MON_SALDO,
+                   cr.PLAZO_CREDITO, cr.CANT_CUOTAS,
+                   cr.FEC_APERTURA, cr.FEC_VENCIMIENTO, cr.FEC_CANCELACION,
+                   imp.DAT_PREM_IMP, imp.MNT_CAP_IMP, imp.MNT_INT_IMP,
+                   pl.NB_ECHEANCES, pl.NB_PAYEES, pl.NB_IMPAYEES_ECHUES, pl.RETARD_MAX_JOURS
+            FROM PR.PR_CREDITOS cr
+            LEFT JOIN PR.PR_TIPO_CREDITO tc
+                ON tc.COD_EMPRESA = cr.COD_EMPRESA AND tc.TIP_CREDITO = cr.TIP_CREDITO
+            LEFT JOIN CF.CF_AGENCIAS ag
+                ON ag.COD_EMPRESA = cr.COD_EMPRESA AND ag.COD_AGENCIA = cr.COD_AGENCIA
+            OUTER APPLY (
+                SELECT MIN(pp.FEC_CUOTA)      AS DAT_PREM_IMP,
+                       SUM(pp.SAL_PRINCIPAL)  AS MNT_CAP_IMP,
+                       SUM(pp.SAL_INT)        AS MNT_INT_IMP
+                FROM PR.PR_PLAN_PAGOS pp
+                WHERE pp.COD_EMPRESA = cr.COD_EMPRESA AND pp.COD_AGENCIA = cr.COD_AGENCIA
+                  AND pp.NUM_CREDITO = cr.NUM_CREDITO AND pp.NUM_CUOTA <> 0
+                  AND pp.FEC_CANCELACION IS NULL AND pp.FEC_CUOTA < :aujourdhui
+                  AND cr.FEC_CANCELACION IS NULL
+            ) imp
+            OUTER APPLY (
+                SELECT COUNT(*) AS NB_ECHEANCES,
+                       SUM(CASE WHEN pp.FEC_CANCELACION IS NOT NULL THEN 1 ELSE 0 END) AS NB_PAYEES,
+                       SUM(CASE WHEN pp.FEC_CANCELACION IS NULL AND cr.FEC_CANCELACION IS NULL
+                                 AND pp.FEC_CUOTA < :aujourdhui THEN 1 ELSE 0 END) AS NB_IMPAYEES_ECHUES,
+                       MAX(CASE WHEN pp.FEC_CUOTA < COALESCE(pp.FEC_CANCELACION, cr.FEC_CANCELACION, :aujourdhui)
+                                THEN DATEDIFF(day, pp.FEC_CUOTA,
+                                              COALESCE(pp.FEC_CANCELACION, cr.FEC_CANCELACION, :aujourdhui))
+                                ELSE 0 END) AS RETARD_MAX_JOURS
+                FROM PR.PR_PLAN_PAGOS pp
+                WHERE pp.COD_EMPRESA = cr.COD_EMPRESA AND pp.COD_AGENCIA = cr.COD_AGENCIA
+                  AND pp.NUM_CREDITO = cr.NUM_CREDITO AND pp.NUM_CUOTA <> 0
+            ) pl
+            WHERE cr.COD_EMPRESA = '00000' AND cr.COD_CLIENTE = :codCliente
+            ORDER BY cr.FEC_APERTURA DESC, cr.NUM_CREDITO DESC
+            """;
+
+    /** Lu dans la SAUVEGARDE, comme les credits des membres : le depot force la cible. */
+    public List<io.digiservices.clients.portefeuille.CreditSyntheseMembreDto> findSyntheseCreditsMembre(String codCliente) {
+        if (codCliente == null || codCliente.isBlank()) {
+            return List.of();
+        }
+        MapSqlParameterSource p = new MapSqlParameterSource()
+                .addValue("codCliente", codCliente.trim())
+                .addValue("aujourdhui", java.sql.Date.valueOf(LocalDate.now()));
+        return surLaSauvegarde(() -> execute("portefeuille.syntheseCreditsMembre",
+                () -> primary.query(SQL_SYNTHESE_CREDITS_MEMBRE, p, (rs, n) ->
+                        new io.digiservices.clients.portefeuille.CreditSyntheseMembreDto(
+                                str(rs, "COD_AGENCIA"), str(rs, "DES_AGENCIA"), rs.getLong("NUM_CREDITO"),
+                                entier(rs, "TIP_CREDITO"), str(rs, "DES_TIP_CREDITO"), str(rs, "IND_ESTADO"),
+                                rs.getBigDecimal("MON_CREDITO"), rs.getBigDecimal("MON_DESEMBOLSADO"),
+                                rs.getBigDecimal("MON_SALDO"),
+                                entier(rs, "PLAZO_CREDITO"), entier(rs, "CANT_CUOTAS"),
+                                dt(rs, "FEC_APERTURA"), dt(rs, "FEC_VENCIMIENTO"), dt(rs, "FEC_CANCELACION"),
+                                dt(rs, "DAT_PREM_IMP"), rs.getBigDecimal("MNT_CAP_IMP"), rs.getBigDecimal("MNT_INT_IMP"),
+                                entier(rs, "NB_ECHEANCES"), entier(rs, "NB_PAYEES"),
+                                entier(rs, "NB_IMPAYEES_ECHUES"), entier(rs, "RETARD_MAX_JOURS"), null))));
+    }
+
     private <R> R execute(String op, Supplier<R> action) {
         long start = System.currentTimeMillis();
         try {
