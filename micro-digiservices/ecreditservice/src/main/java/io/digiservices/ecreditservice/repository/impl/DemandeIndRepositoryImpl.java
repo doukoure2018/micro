@@ -1352,6 +1352,12 @@ public class DemandeIndRepositoryImpl implements DemandeIndRepository {
             demande.setDetailObjectCredit((String) demandeMap.get("detail_object_credit"));
             demande.setStatutCredit((String) demandeMap.get("statut_credit"));
             demande.setRangCredit(getIntegerValue(demandeMap, "rang_credit"));
+            // Pre-saisie / renouvellement (V236) : le DA voit d'ou vient le dossier
+            demande.setStatutCreditSource((String) demandeMap.get("statut_credit_source"));
+            demande.setDemandeOrigineId(getLongValue(demandeMap, "demande_origine_id"));
+            demande.setIdentiteDeverrouilleeMotif((String) demandeMap.get("identite_deverrouillee_motif"));
+            demande.setCreditSafEnCours(mapOuNull(demandeMap.get("pre_saisie_credit_en_cours")));
+            demande.setScoreConfianceSaisie(mapOuNull(demandeMap.get("pre_saisie_score")));
 
             // Système
             demande.setTipCredito(getIntegerValue(demandeMap, "tip_credito"));
@@ -1479,6 +1485,12 @@ public class DemandeIndRepositoryImpl implements DemandeIndRepository {
 
     // Méthodes utilitaires pour gérer les conversions
     /** Booleen nullable du JSON : null reste null, le dossier anterieur au controle ne doit pas passer pour « non verifie ». */
+    /** Une colonne jsonb rendue par row_to_json arrive deja en objet ; tout autre contenu est ignore. */
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> mapOuNull(Object valeur) {
+        return valeur instanceof Map<?, ?> m ? (Map<String, Object>) m : null;
+    }
+
     private Boolean getBooleanValue(Map<String, Object> map, String key) {
         Object v = map.get(key);
         if (v == null) return null;

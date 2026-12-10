@@ -148,7 +148,7 @@ public class DemandeIndResource {
             }
 
             membreSaf.marquer(result.getDemandeId(), verifications);
-            preSaisie.tracer(result.getDemandeId(), demandeIndividuel);
+            preSaisie.tracer(authentication == null ? null : authentication.getName(), result.getDemandeId(), demandeIndividuel);
 
             if (circuitAccueil && saisissant != null) {
                 // Trace du saisissant (saisie_par) : indispensable au retour accueil
