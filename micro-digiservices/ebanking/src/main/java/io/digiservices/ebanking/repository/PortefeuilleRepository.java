@@ -952,6 +952,38 @@ public class PortefeuilleRepository {
             ORDER BY cr.FEC_APERTURA DESC, cr.NUM_CREDITO DESC
             """;
 
+    /**
+     * Le membre titulaire d'un credit, par agence et numero de credit, lu en PRODUCTION : la cle
+     * secondaire de la pre-saisie quand l'agent n'a sous les yeux que le contrat precedent.
+     */
+    public java.util.Optional<io.digiservices.clients.portefeuille.MembreSafDto> findMembreDuCredit(String codAgencia, Long numCredito) {
+        io.digiservices.ebanking.config.SafRoutage.Cible avant = io.digiservices.ebanking.config.SafRoutage.courante();
+        io.digiservices.ebanking.config.SafRoutage.forcer(io.digiservices.ebanking.config.SafRoutage.Cible.PRODUCTION);
+        try {
+            List<io.digiservices.clients.portefeuille.MembreSafDto> lignes = execute("portefeuille.membreDuCredit",
+                    () -> primary.query("""
+                            SELECT c.COD_CLIENTE, c.NOM_CLIENTE, c.COD_AGENCIA, a.DES_AGENCIA, c.IND_PERSONA,
+                                   c.CAT_CLIENTE, c.FEC_INGRESO, c.TEL_PRINCIPAL
+                            FROM PR.PR_CREDITOS cr
+                            JOIN CL.CL_CLIENTES c ON c.COD_EMPRESA = cr.COD_EMPRESA AND c.COD_CLIENTE = cr.COD_CLIENTE
+                            LEFT JOIN CF.CF_AGENCIAS a ON a.COD_EMPRESA = c.COD_EMPRESA AND a.COD_AGENCIA = c.COD_AGENCIA
+                            WHERE cr.COD_EMPRESA = '00000' AND cr.COD_AGENCIA = :codAgencia AND cr.NUM_CREDITO = :numCredito
+                            """,
+                            new MapSqlParameterSource("codAgencia", codAgencia).addValue("numCredito", numCredito),
+                            (rs, n) -> new io.digiservices.clients.portefeuille.MembreSafDto(
+                                    str(rs, "COD_CLIENTE"), str(rs, "NOM_CLIENTE"), str(rs, "COD_AGENCIA"),
+                                    str(rs, "DES_AGENCIA"), str(rs, "IND_PERSONA"), str(rs, "CAT_CLIENTE"),
+                                    dt(rs, "FEC_INGRESO"), tel(rs, "TEL_PRINCIPAL"))));
+            return lignes.isEmpty() ? java.util.Optional.empty() : java.util.Optional.of(lignes.get(0));
+        } finally {
+            if (avant == null) {
+                io.digiservices.ebanking.config.SafRoutage.effacer();
+            } else {
+                io.digiservices.ebanking.config.SafRoutage.forcer(avant);
+            }
+        }
+    }
+
     /** Lu dans la SAUVEGARDE, comme les credits des membres : le depot force la cible. */
     public List<io.digiservices.clients.portefeuille.CreditSyntheseMembreDto> findSyntheseCreditsMembre(String codCliente) {
         if (codCliente == null || codCliente.isBlank()) {

@@ -264,6 +264,15 @@ public class PortefeuilleController {
         return mapper.convertValue(score, io.digiservices.clients.domain.EvaluationRisqueDTO.class);
     }
 
+    /** Le membre titulaire d'un credit (PRODUCTION) ; 404 si le credit n'existe pas dans cette agence. */
+    @GetMapping("/credits/{codAgencia}/{numCredito}/membre")
+    public ResponseEntity<io.digiservices.clients.portefeuille.MembreSafDto> getMembreDuCredit(
+            @PathVariable("codAgencia") String codAgencia, @PathVariable("numCredito") Long numCredito) {
+        return repository.findMembreDuCredit(codAgencia, numCredito)
+                .map(ResponseEntity::ok)
+                .orElseGet(() -> ResponseEntity.notFound().build());
+    }
+
     /** L'etat d'un credit a l'instant, dans la base de PRODUCTION ; 404 si le credit n'existe pas. */
     @GetMapping("/credits/{codAgencia}/{numCredito}/etat")
     public ResponseEntity<io.digiservices.clients.portefeuille.CreditEtatDto> getEtatCredit(

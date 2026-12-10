@@ -7,6 +7,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -45,6 +46,12 @@ public class PreSaisieRepository {
                 .query(DemandeIndividuel.class).optional();
     }
 
+    public Optional<DemandeIndividuel> findParId(Long demandeId) {
+        return jdbcClient.sql("SELECT * FROM demandeindividuel WHERE demandeindividuel_id = :id")
+                .param("id", demandeId)
+                .query(DemandeIndividuel.class).optional();
+    }
+
     public List<GarantiePropose> findGaranties(Long demandeId) {
         return jdbcClient.sql("SELECT * FROM garantie_propose WHERE demandeindividuel_id = :id ORDER BY garantie_propose_id")
                 .param("id", demandeId)
@@ -56,6 +63,36 @@ public class PreSaisieRepository {
         return jdbcClient.sql("SELECT numero_membre FROM demandeindividuel WHERE demandeindividuel_id = :id")
                 .param("id", demandeId)
                 .query(String.class).optional();
+    }
+
+    /** Les colonnes JSON de la trace, en texte : le mapping automatique du DTO les ignore volontairement. */
+    public Map<String, Object> lireTraces(Long demandeId) {
+        return jdbcClient.sql("""
+                        SELECT pre_saisie_origine::text AS origine,
+                               pre_saisie_credit_en_cours::text AS credit_en_cours,
+                               pre_saisie_score::text AS score
+                        FROM demandeindividuel WHERE demandeindividuel_id = :id
+                        """)
+                .param("id", demandeId)
+                .query().singleRow();
+    }
+
+    /**
+     * Agence et delegation digi d'un code de point de service SAF. Les codes en double (337, 958)
+     * se departagent sur l'agence du demandeur. Vide si le code est inconnu de digi.
+     */
+    public Optional<Map<String, Object>> rattachementDuPointSaf(String codeSaf, Long agencePreferee) {
+        List<Map<String, Object>> lignes = jdbcClient.sql("""
+                        SELECT pv.agence_id, pv.delegation_id
+                        FROM pointvente pv
+                        WHERE pv.code = :code
+                        ORDER BY (pv.agence_id = CAST(:agence AS BIGINT)) DESC NULLS LAST, pv.id
+                        LIMIT 1
+                        """)
+                .param("code", codeSaf)
+                .param("agence", agencePreferee)
+                .query().listOfRows();
+        return lignes.isEmpty() ? Optional.empty() : Optional.of(lignes.get(0));
     }
 
     /** Trace de la pre-saisie sur la demande creee (colonnes V236, toutes nullables). */

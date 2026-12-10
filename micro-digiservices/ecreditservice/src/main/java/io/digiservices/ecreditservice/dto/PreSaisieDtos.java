@@ -8,6 +8,7 @@ import lombok.Data;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Le dossier de pre-saisie d'une demande de credit : tout ce que digi et SAF savent d'un
@@ -39,6 +40,10 @@ public final class PreSaisieDtos {
 
     /** Age au-dela duquel une demande de reference n'est plus assez sure pour figer des champs. */
     public static final int AGE_MAX_MOIS_POUR_FIGER = 24;
+
+    /** Ecrans du journal audit_consultation (V195) poses par la pre-saisie. */
+    public static final String ECRAN_PRE_SAISIE = "PRE_SAISIE";
+    public static final String ECRAN_IDENTITE_DEVERROUILLEE = "IDENTITE_DEVERROUILLEE";
 
     @Data
     @Builder
@@ -122,6 +127,43 @@ public final class PreSaisieDtos {
         private Bloc<SyntheseCreditsMembreDto> credits;
         private Bloc<Reference> reference;
         private Bloc<Doublon> doublon;
+        /** Fiche signaletique SAF (production), telle que la rend ebanking : codes + libelles calcules. */
+        private Bloc<Map<String, Object>> fiche;
+        /** Comptes et soldes (production + middleware) ; ABSENT quand le compte n'y a pas droit. */
+        private Bloc<Map<String, Object>> comptes;
+        /** Le demandeur a-t-il droit aux soldes et aux operations ? */
+        private boolean soldesAutorises;
+        /** L'agence SAF du membre est-elle dans le perimetre du demandeur ? Hors perimetre : credits et comptes retenus. */
+        private boolean dansPerimetre;
         private LocalDateTime genereLe;
+    }
+
+    /** Un champ dont la valeur a change entre le dossier d'origine et la nouvelle demande. */
+    @Data
+    @Builder
+    public static class ChampModifie {
+        private String champ;
+        private String libelle;
+        private Object avant;
+        private Object apres;
+        /** Origine declaree a la saisie : DOSSIER, SAF, SAISIE ; null si le champ n'a pas ete pre-rempli. */
+        private String origine;
+    }
+
+    /** Ce que le DA lit sur un dossier de renouvellement : d'ou il vient et ce qui a change. */
+    @Data
+    @Builder
+    public static class Renouvellement {
+        private Long demandeIndividuelId;
+        private String statutCredit;
+        private Integer rangCredit;
+        private String statutCreditSource;
+        private DemandeIndividuel origine;
+        private List<ChampModifie> champsModifies;
+        private int nbChampsRepris;
+        private Map<String, String> originePrefill;
+        private Map<String, Object> creditSafEnCours;
+        private Map<String, Object> scoreConfianceSaisie;
+        private String identiteDeverrouilleeMotif;
     }
 }
