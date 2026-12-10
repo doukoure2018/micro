@@ -1,5 +1,19 @@
-:host ::ng-deep .volet-saf-drawer {
-    width: min(44rem, 100vw);
+:host ::ng-deep .p-drawer.volet-saf-drawer {
+    width: min(52rem, 100vw) !important;
+
+    .p-drawer-title {
+        font-size: 1.05rem;
+        line-height: 1.3;
+    }
+
+    .p-drawer-content {
+        padding-top: 0.5rem;
+    }
+}
+
+.volet-defilant {
+    overflow-x: auto;
+    max-width: 100%;
 }
 
 .volet-saf {
@@ -42,13 +56,14 @@
 
         .volet-bloc-titre {
             font-weight: 600;
+            white-space: nowrap;
         }
 
         .volet-source {
             margin-left: auto;
             font-size: 0.75rem;
             color: #64748b;
-            white-space: nowrap;
+            text-align: right;
         }
     }
 
@@ -95,6 +110,12 @@
     .volet-libelle {
         color: #475569;
         width: 38%;
+        white-space: nowrap;
+    }
+
+    &.volet-comptes td,
+    &.volet-comptes th {
+        white-space: nowrap;
     }
 
     .volet-action {
