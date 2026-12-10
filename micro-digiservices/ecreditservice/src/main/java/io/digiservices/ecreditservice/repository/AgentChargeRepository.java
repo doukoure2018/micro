@@ -51,17 +51,45 @@ public class AgentChargeRepository {
      * l'agence de depart. La charge reste donc forcement derriere, et c'est a elle de dire ou
      * elle se trouve (DSIG, 03/11/2026).</p>
      */
+    /**
+     * Les points de service ou se trouve la charge de l'agent : ses dossiers digi en cours, mais
+     * aussi ses credits SAF affectes et ses designations de rapport, qui sont rattaches a un code
+     * SAF. Ne regarder que les dossiers digi laissait un agent sans dossier mais avec un
+     * portefeuille SAF (64 credits a Kakoni, 10/12/2026) sans aucun point d'ancrage des que sa
+     * rotation etait desactivee — le compte perd alors son point de service — et la rotation
+     * suivante butait sur « aucun agent disponible » alors qu'un collegue servait le point.
+     *
+     * <p>Un code SAF porte par deux points de service (337 et 958 au 10/12/2026) se resout sur
+     * celui de l'agence de l'agent.</p>
+     */
     public List<Long> pointsDeServiceDeLaCharge(Long userId) {
-        return jdbcClient.sql("SELECT DISTINCT d.pos FROM demandeindividuel d WHERE " + EN_COURS
+        return jdbcClient.sql("SELECT DISTINCT ps FROM ("
+                        + " SELECT d.pos AS ps FROM demandeindividuel d WHERE " + EN_COURS
                         + " AND d.pos IS NOT NULL AND (d.agent_credit_affecte = :id"
-                        + " OR (d.saisie_par = :id AND d.validation_state = 'CORRECTION_ACCUEIL')) ORDER BY 1")
+                        + " OR (d.saisie_par = :id AND d.validation_state = 'CORRECTION_ACCUEIL'))"
+                        + " UNION"
+                        + " SELECT x.ps FROM ("
+                        + "   SELECT DISTINCT ON (c.cod_agencia) pv.id AS ps"
+                        + "     FROM (SELECT cod_agencia FROM portefeuille_affectation WHERE actif AND agent_user_id = :id"
+                        + "           UNION SELECT cod_agencia FROM rapport_saisie_designation WHERE actif AND agent_user_id = :id) c"
+                        + "     JOIN pointvente pv ON pv.code = c.cod_agencia"
+                        + "     LEFT JOIN users u ON u.user_id = :id"
+                        + "    ORDER BY c.cod_agencia, (pv.agence_id = u.agence_id) DESC NULLS LAST, pv.id) x"
+                        + ") t ORDER BY 1")
                 .param("id", userId).query(Long.class).list();
+    }
+
+    /** Le point de service de la derniere rotation de l'agent, active ou non : la ou il servait en dernier. */
+    public Long dernierPointDeServiceDeRotation(Long userId) {
+        return jdbcClient.sql("SELECT ps FROM rotation WHERE id_user = :id ORDER BY statut DESC, date_rotation DESC LIMIT 1")
+                .param("id", userId).query(Long.class).optional().orElse(null);
     }
 
     /**
      * Le point de service sur lequel chercher un repreneur : celui de la charge quand elle tient
-     * sur un seul, celui du compte sinon. Une charge etalee sur plusieurs points de service se
-     * reattribue dossier par dossier, pas en bloc.
+     * sur un seul, celui du compte sinon, et a defaut celui de la derniere rotation de l'agent.
+     * Une charge etalee sur plusieurs points de service se reattribue dossier par dossier, pas
+     * en bloc.
      */
     public Long ancreDeLaCharge(Long userId, Long pointventeDuCompte) {
         List<Long> ps = pointsDeServiceDeLaCharge(userId);
@@ -71,7 +99,10 @@ public class AgentChargeRepository {
         if (pointventeDuCompte != null && ps.contains(pointventeDuCompte)) {
             return pointventeDuCompte;
         }
-        return ps.isEmpty() ? pointventeDuCompte : ps.get(0);
+        if (!ps.isEmpty()) {
+            return ps.get(0);
+        }
+        return pointventeDuCompte != null ? pointventeDuCompte : dernierPointDeServiceDeRotation(userId);
     }
 
     /**
