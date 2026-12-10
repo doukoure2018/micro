@@ -70,47 +70,20 @@
                             #numeroMembreRef="ngModel" [disabled]="state().submitting" required
                             pattern="^\d{11}$" maxlength="11" minlength="11" inputmode="numeric"
                             (keypress)="onlyDigits($event)" (blur)="verifierDemandeEnCours()"
-                            (ngModelChange)="demandeEnCours = null; histoSaf = null; membreSaf = null">
+                            (ngModelChange)="reinitialiserPreSaisie()">
                         <small *ngIf="numeroMembreRef.invalid && (numeroMembreRef.dirty || numeroMembreRef.touched)"
                             class="text-red-500 block mt-1">
                             <span *ngIf="numeroMembreRef.errors?.['required']">Le N° Membre est obligatoire.</span>
                             <span *ngIf="!numeroMembreRef.errors?.['required']">Le N° Membre doit contenir exactement 11 chiffres.</span>
                         </small>
-                        <small *ngIf="membreSafEnCours" class="text-gray-500 block mt-1">
-                            <i class="pi pi-spinner pi-spin mr-1"></i>Vérification du membre dans SAF…
-                        </small>
-                        <small *ngIf="membreSaf?.etat === 'TROUVE'" class="text-green-700 block mt-1">
-                            <i class="pi pi-check-circle mr-1"></i>{{ membreSaf?.nomClient }}
-                            <span *ngIf="membreSaf?.agence"> — {{ membreSaf?.agence }}</span>
-                            <span *ngIf="membreSaf?.dateAdhesion"> · membre depuis le {{ membreSaf?.dateAdhesion | date: 'dd/MM/yyyy' }}</span>
+                        <small *ngIf="preSaisieEnCours" class="text-gray-500 block mt-1">
+                            <i class="pi pi-spinner pi-spin mr-1"></i>Recherche en cours : membre SAF, crédits, dossier précédent…
                         </small>
                         <small *ngIf="membreSaf?.etat === 'INCONNU' || membreSaf?.etat === 'FORME_INVALIDE'" class="text-red-600 font-semibold block mt-1">
                             <i class="pi pi-times-circle mr-1"></i>{{ membreSaf?.message }}
                         </small>
                         <small *ngIf="membreSaf?.etat === 'SAF_INDISPONIBLE'" class="text-orange-600 block mt-1">
                             <i class="pi pi-exclamation-triangle mr-1"></i>{{ membreSaf?.message }}
-                        </small>
-                        <small *ngIf="demandeEnCours && demandeEnCours.bloquante" class="text-red-600 font-semibold block mt-1">
-                            <i class="pi pi-ban mr-1"></i>
-                            Demande déjà en cours pour ce membre (n° {{ demandeEnCours.demandeIndividuelId }},
-                            {{ demandeEnCours.prenom }} {{ demandeEnCours.nom }}, état {{ demandeEnCours.validationState }},
-                            saisie il y a {{ demandeEnCours.ageJours }} jour(s)) — nouvelle saisie refusée ; si c'est un doublon, le DA peut l'annuler.
-                        </small>
-                        <small *ngIf="demandeEnCours && !demandeEnCours.bloquante" class="text-orange-600 block mt-1">
-                            <i class="pi pi-exclamation-triangle mr-1"></i>
-                            Ancienne demande restée ouverte (n° {{ demandeEnCours.demandeIndividuelId }}, état {{ demandeEnCours.validationState }},
-                            saisie il y a {{ demandeEnCours.ageJours }} jours) — la saisie passera ; à finaliser ou annuler par le DA.
-                        </small>
-                        <small *ngIf="histoSaf?.creditActif" class="text-amber-700 font-semibold block mt-1">
-                            <i class="pi pi-exclamation-triangle mr-1"></i>
-                            Crédit SAF non soldé : n° {{ histoSaf?.creditActif?.numCredito }},
-                            solde restant {{ histoSaf?.creditActif?.monSaldo | number:'1.0-0':'fr-FR' }} GNF.
-                        </small>
-                        <small *ngIf="histoSaf && !histoSaf.creditActif && histoSaf.nbCreditsSoldes > 0"
-                            class="text-emerald-700 block mt-1">
-                            <i class="pi pi-refresh mr-1"></i>
-                            Client connu : {{ histoSaf.nbCreditsSoldes }} crédit(s) soldé(s) — demande marquée
-                            Renouvellement (rang {{ histoSaf.nbCreditsSoldes + 1 }}).
                         </small>
                     </td>
                     <td class="label-cell">N° de la demande</td>
@@ -121,6 +94,42 @@
                 </tr>
             </tbody>
         </table>
+
+        <!-- BANDEAU DE VERDICT (pré-saisie V236) : membre, profil, dossier précédent, doublon -->
+        @if (bandeau) {
+        <div class="bandeau-verdict" [ngClass]="'bandeau-' + bandeau.severite">
+            <div class="bandeau-titre">
+                <i class="pi mr-2" [ngClass]="{ 'pi-check-circle': bandeau.severite === 'success', 'pi-info-circle': bandeau.severite === 'info', 'pi-exclamation-triangle': bandeau.severite === 'warn', 'pi-ban': bandeau.severite === 'error' }"></i>
+                <strong>{{ bandeau.titre }}</strong>
+            </div>
+            <ul class="bandeau-lignes">
+                @for (ligne of bandeau.lignes; track $index) {
+                <li>{{ ligne }}</li>
+                }
+            </ul>
+            @if (reference && !referenceReprise && !demandeEnCours) {
+            <div class="bandeau-actions">
+                <button type="button" pButton icon="pi pi-history"
+                    [label]="reference.validee ? ('Reprendre le dossier n° ' + reference.demande.demandeIndividuelId) : ('Reprendre la demande n° ' + reference.demande.demandeIndividuelId + ' (non validée)')"
+                    class="p-button-sm" [class.p-button-warning]="!reference.figeable" (click)="reprendreReference()"
+                    [disabled]="state().submitting">
+                </button>
+                <span class="bandeau-aide">Identité et nature reprises{{ reference.figeable ? ' et figées' : '' }} ; adresse, activité, contact et garanties proposés ; le crédit demandé reste à saisir.</span>
+            </div>
+            }
+            @if (referenceReprise) {
+            <div class="bandeau-actions">
+                <span class="bandeau-aide"><i class="pi pi-check mr-1"></i>Dossier n° {{ reference?.demande?.demandeIndividuelId }} repris.</span>
+                @if (identiteFigee) {
+                <button type="button" pButton icon="pi pi-lock-open" label="Corriger l'identité" class="p-button-sm p-button-text"
+                    (click)="demanderDeverrouillage()" [disabled]="state().submitting"></button>
+                } @else if (identiteDeverrouillee) {
+                <span class="bandeau-aide text-orange-700"><i class="pi pi-lock-open mr-1"></i>Identité déverrouillée (motif enregistré).</span>
+                }
+            </div>
+            }
+        </div>
+        }
 
         <!-- SECTION: TYPE DE DEMANDE -->
         <div class="form-section">
@@ -136,7 +145,7 @@
                         <td colspan="5">
                             <p-dropdown [(ngModel)]="formData.natureClient" name="natureClient"
                                 [options]="natureClientOptions" optionLabel="label" optionValue="value"
-                                [style]="{'width': '350px', 'max-width': '100%'}" [disabled]="state().submitting"
+                                [style]="{'width': '350px', 'max-width': '100%'}" [disabled]="state().submitting || verrouille('natureClient')"
                                 (onChange)="onNatureClientChange($event)" required placeholder="Sélectionner la nature"
                                 [appendTo]="'body'">
                             </p-dropdown>
@@ -260,9 +269,9 @@
                         <td colspan="5">
                             <div class="flex gap-2">
                                 <input pInputText [(ngModel)]="formData.prenom" name="prenom" placeholder="Prénom(s)"
-                                    class="flex-1" [disabled]="state().submitting" required>
+                                    class="flex-1" [disabled]="state().submitting" required [readonly]="verrouille('prenom')" [ngClass]="classeChamp('prenom')" (input)="toucher('prenom')">
                                 <input pInputText [(ngModel)]="formData.nom" name="nom" placeholder="Nom" class="flex-1"
-                                    [disabled]="state().submitting" required>
+                                    [disabled]="state().submitting" required [readonly]="verrouille('nom')" [ngClass]="classeChamp('nom')" (input)="toucher('nom')">
                             </div>
                         </td>
                     </tr>
@@ -273,7 +282,7 @@
                         <td class="label-cell">Autres nom (surnom)</td>
                         <td colspan="5">
                             <input pInputText [(ngModel)]="formData.sernom" name="sernom" class="w-full"
-                                [disabled]="state().submitting">
+                                [disabled]="state().submitting" [readonly]="verrouille('sernom')" [ngClass]="classeChamp('sernom')" (input)="toucher('sernom')">
                         </td>
                     </tr>
                     }
@@ -292,20 +301,20 @@
                         <td [attr.colspan]="isFonctionnaire() ? 5 : null">
                             <p-dropdown [(ngModel)]="formData.genre" name="genre" [options]="genreOptions"
                                 optionLabel="label" optionValue="value" styleClass="w-full"
-                                [disabled]="state().submitting" required [appendTo]="'body'">
+                                [disabled]="state().submitting || verrouille('genre')" required [appendTo]="'body'">
                             </p-dropdown>
                         </td>
                         @if (!isParticulier() && !isFonctionnaire()) {
                         <td class="label-cell">Catégories</td>
                         <td>
                             <input pInputText [(ngModel)]="formData.categorie" name="categorie" class="w-full"
-                                [disabled]="state().submitting">
+                                [disabled]="state().submitting" [readonly]="verrouille('categorie')" [ngClass]="classeChamp('categorie')" (input)="toucher('categorie')">
                         </td>
                         } @else if (isParticulier()) {
                         <td class="label-cell highlight-yellow">Profession *</td>
                         <td>
                             <input pInputText [(ngModel)]="formData.profession" name="profession" class="w-full"
-                                [disabled]="state().submitting" required placeholder="Ex: Commerçant, Enseignant...">
+                                [disabled]="state().submitting" required placeholder="Ex: Commerçant, Enseignant..." [ngClass]="classeChamp('profession')" (input)="toucher('profession')">
                         </td>
                         }
                     </tr>
@@ -316,7 +325,7 @@
                         <td class="label-cell highlight-yellow">Secteur d'activité *</td>
                         <td colspan="5">
                             <input pInputText [(ngModel)]="formData.secteurActivite" name="secteurActivite"
-                                class="w-full" [disabled]="state().submitting" required
+                                class="w-full" [disabled]="state().submitting" required [ngClass]="classeChamp('secteurActivite')" (input)="toucher('secteurActivite')"
                                 placeholder="Ex: Commerce, Agriculture, Services...">
                         </td>
                     </tr>
@@ -326,7 +335,7 @@
                     <tr>
                         <td class="label-cell">Nature de la pièce d'identité *</td>
                         <td colspan="2">
-                            <p-dropdown [(ngModel)]="formData.typePiece" name="typePiece" [options]="typePieceOptions"
+                            <p-dropdown [(ngModel)]="formData.typePiece" name="typePiece" [options]="typePieceOptions" (onChange)="toucher('typePiece')"
                                 optionLabel="label" optionValue="value" styleClass="w-full"
                                 [disabled]="state().submitting" required [appendTo]="'body'">
                             </p-dropdown>
@@ -334,7 +343,7 @@
                         <td class="label-cell">Numéro de la pièce *</td>
                         <td colspan="2">
                             <input pInputText [(ngModel)]="formData.numId" name="numId" placeholder="Numéro de la pièce"
-                                class="w-full" [disabled]="state().submitting" required>
+                                class="w-full" [disabled]="state().submitting" required [ngClass]="classeChamp('numId')" (input)="toucher('numId')">
                         </td>
                     </tr>
 
@@ -343,14 +352,14 @@
                         <td class="label-cell">Date de naissance *</td>
                         <td>
                             <p-calendar [(ngModel)]="formData.dateNaissance" name="dateNaissance" dateFormat="dd/mm/yy"
-                                [showIcon]="true" styleClass="w-full" [disabled]="state().submitting" required>
+                                [showIcon]="true" styleClass="w-full" [disabled]="state().submitting || verrouille('dateNaissance')" required>
                             </p-calendar>
                         </td>
                         @if (!isFonctionnaire()) {
                         <td class="label-cell" colspan="2">Lieu de naissance *</td>
                         <td colspan="2">
                             <input pInputText [(ngModel)]="formData.lieuxNaissance" name="lieuxNaissance" class="w-full"
-                                [disabled]="state().submitting" required>
+                                [disabled]="state().submitting" required [readonly]="verrouille('lieuxNaissance')" [ngClass]="classeChamp('lieuxNaissance')" (input)="toucher('lieuxNaissance')">
                         </td>
                         }
                     </tr>
@@ -360,7 +369,7 @@
                         <td class="label-cell">Adresse personnelle *</td>
                         <td colspan="5">
                             <input pInputText [(ngModel)]="formData.addresseDomicileContact"
-                                name="addresseDomicileContact" class="w-full" [disabled]="state().submitting" required>
+                                name="addresseDomicileContact" class="w-full" [disabled]="state().submitting" required [ngClass]="classeChamp('addresseDomicileContact')" (input)="toucher('addresseDomicileContact')">
                         </td>
                     </tr>
 
@@ -370,13 +379,13 @@
                         <td class="label-cell">Nombre d'années à cette adresse *</td>
                         <td>
                             <p-inputNumber [(ngModel)]="formData.nombreAnneeHabitation" name="nombreAnneeHabitation"
-                                [min]="0" styleClass="w-full" [disabled]="state().submitting" required>
+                                [min]="0" styleClass="w-full" [disabled]="state().submitting" required (onInput)="toucher('nombreAnneeHabitation')">
                             </p-inputNumber>
                         </td>
                         <td class="label-cell" colspan="2">Repère</td>
                         <td colspan="2">
                             <input pInputText [(ngModel)]="formData.typePropriete" name="typePropriete" class="w-full"
-                                maxlength="255" [disabled]="state().submitting">
+                                maxlength="255" [disabled]="state().submitting" [ngClass]="classeChamp('typePropriete')" (input)="toucher('typePropriete')">
                             <small class="text-color-secondary" *ngIf="(formData.typePropriete?.length || 0) > 200">
                                 {{ formData.typePropriete?.length }}/255 caractères
                             </small>
@@ -401,13 +410,13 @@
                         <td class="label-cell">Téléphone *</td>
                         <td>
                             <input pInputText [(ngModel)]="formData.telephone" name="telephone" class="w-full"
-                                [disabled]="state().submitting" required>
+                                [disabled]="state().submitting" required [ngClass]="classeChamp('telephone')" (input)="toucher('telephone')">
                         </td>
                         @if (!isFonctionnaire()) {
                         <td class="label-cell" colspan="2">Email</td>
                         <td colspan="2">
                             <input pInputText [(ngModel)]="formData.email" name="email" type="email" class="w-full"
-                                [disabled]="state().submitting" placeholder="exemple@email.com">
+                                [disabled]="state().submitting" placeholder="exemple@email.com" [ngClass]="classeChamp('email')" (input)="toucher('email')">
                         </td>
                         }
                     </tr>
@@ -416,7 +425,7 @@
                     <tr>
                         <td class="label-cell">Situation de famille *</td>
                         <td>
-                            <p-dropdown [(ngModel)]="formData.situationMatrimoniale" name="situationMatrimoniale"
+                            <p-dropdown [(ngModel)]="formData.situationMatrimoniale" name="situationMatrimoniale" (onChange)="toucher('situationMatrimoniale')"
                                 [options]="situationMatrimonialeOptions" optionLabel="label" optionValue="value"
                                 styleClass="w-full" [disabled]="state().submitting" required>
                             </p-dropdown>
@@ -441,12 +450,12 @@
                         <td class="label-cell">Nom du père</td>
                         <td colspan="2">
                             <input pInputText [(ngModel)]="formData.nomPere" name="nomPere" class="w-full"
-                                [disabled]="state().submitting">
+                                [disabled]="state().submitting" [readonly]="verrouille('nomPere')" [ngClass]="classeChamp('nomPere')" (input)="toucher('nomPere')">
                         </td>
                         <td class="label-cell">Nom de la mère</td>
                         <td colspan="2">
                             <input pInputText [(ngModel)]="formData.nomMere" name="nomMere" class="w-full"
-                                [disabled]="state().submitting">
+                                [disabled]="state().submitting" [readonly]="verrouille('nomMere')" [ngClass]="classeChamp('nomMere')" (input)="toucher('nomMere')">
                         </td>
                     </tr>
 
@@ -455,7 +464,7 @@
                         <td class="label-cell">Nom du conjoint</td>
                         <td colspan="5">
                             <input pInputText [(ngModel)]="formData.nomConjoint" name="nomConjoint" class="w-full"
-                                [disabled]="state().submitting">
+                                [disabled]="state().submitting" [ngClass]="classeChamp('nomConjoint')" (input)="toucher('nomConjoint')">
                         </td>
                     </tr>
                     }
@@ -466,7 +475,7 @@
                         <td class="label-cell highlight-yellow">Nature de l'activité ou de l'entreprise</td>
                         <td colspan="5">
                             <input pInputText [(ngModel)]="formData.natureActivite" name="natureActivite" class="w-full"
-                                [disabled]="state().submitting">
+                                [disabled]="state().submitting" [ngClass]="classeChamp('natureActivite')" (input)="toucher('natureActivite')">
                         </td>
                     </tr>
 
@@ -519,7 +528,7 @@
                         <td class="label-cell">Description de l'activité</td>
                         <td colspan="5">
                             <textarea pTextarea [(ngModel)]="formData.descriptionActivite" name="descriptionActivite"
-                                rows="3" class="w-full" [disabled]="state().submitting"
+                                rows="3" class="w-full" [disabled]="state().submitting" [ngClass]="classeChamp('descriptionActivite')" (input)="toucher('descriptionActivite')"
                                 placeholder="Décrivez votre activité en détail..."></textarea>
                         </td>
                     </tr>
@@ -528,7 +537,7 @@
                     <tr>
                         <td class="label-cell">Nombre d'années d'expérience dans cette activité *</td>
                         <td colspan="5">
-                            <p-inputNumber [(ngModel)]="formData.nombreAnneeActivite" name="nombreAnneeActivite"
+                            <p-inputNumber [(ngModel)]="formData.nombreAnneeActivite" name="nombreAnneeActivite" (onInput)="toucher('nombreAnneeActivite')"
                                 [min]="0" styleClass="w-15rem" suffix=" an(s)" [disabled]="state().submitting" required>
                             </p-inputNumber>
                         </td>
@@ -539,7 +548,7 @@
                         <td class="label-cell">Autres activités génératrices de revenus</td>
                         <td colspan="5">
                             <input pInputText [(ngModel)]="formData.autreActivite" name="autreActivite" class="w-full"
-                                [disabled]="state().submitting">
+                                [disabled]="state().submitting" [ngClass]="classeChamp('autreActivite')" (input)="toucher('autreActivite')">
                         </td>
                     </tr>
 
@@ -548,7 +557,7 @@
                         <td class="label-cell">Adresse de l'entreprise *</td>
                         <td colspan="5">
                             <input pInputText [(ngModel)]="formData.adresseLieuActivite" name="adresseLieuActivite"
-                                class="w-full" [disabled]="state().submitting" required>
+                                class="w-full" [disabled]="state().submitting" required [ngClass]="classeChamp('adresseLieuActivite')" (input)="toucher('adresseLieuActivite')">
                         </td>
                     </tr>
 
@@ -567,7 +576,7 @@
                         <td class="label-cell">Lieu de l'activité</td>
                         <td>
                             <input pInputText [(ngModel)]="formData.lieuActivite" name="lieuActivite" class="w-full"
-                                [disabled]="state().submitting">
+                                [disabled]="state().submitting" [ngClass]="classeChamp('lieuActivite')" (input)="toucher('lieuActivite')">
                         </td>
                     </tr>
                     }
@@ -579,6 +588,15 @@
         <div class="form-section">
             <div class="section-header">
                 <span>2. Caractéristiques du prêt</span>
+                @if (dernierCredit) {
+                <span class="header-note rappel-credit">
+                    <i class="pi pi-history mr-1"></i>Crédit précédent : {{ dernierCredit.monCredito | number:'1.0-0':'fr-FR' }} GNF
+                    @if (dernierCredit.plazoCredito) { · {{ dernierCredit.plazoCredito }} mois }
+                    @if (dernierCredit.desTipCredito) { · {{ dernierCredit.desTipCredito }} }
+                    @if (dernierCredit.fecCancelacion) { · soldé le {{ dernierCredit.fecCancelacion | date:'dd/MM/yyyy' }} }
+                    · {{ dernierCredit.retardMaxJours ? ('retard max. ' + dernierCredit.retardMaxJours + ' j') : 'sans retard' }}
+                </span>
+                }
             </div>
 
             <table class="form-table">
@@ -676,7 +694,7 @@
                                 @for(option of statutCreditOptions; track option.value) {
                                 <div class="field-radiobutton">
                                     <p-radioButton [(ngModel)]="formData.statutCredit" name="statutCredit"
-                                        [value]="option.value" [inputId]="option.value" [disabled]="state().submitting">
+                                        [value]="option.value" [inputId]="option.value" [disabled]="state().submitting || profilSource === 'SAF'">
                                     </p-radioButton>
                                     <label [for]="option.value" class="ml-1">{{ option.label }}</label>
                                 </div>
@@ -686,8 +704,13 @@
                         <td class="label-cell">Rang</td>
                         <td>
                             <p-inputNumber [(ngModel)]="formData.rangCredit" name="rangCredit" [min]="1"
-                                styleClass="w-full" [disabled]="state().submitting">
+                                styleClass="w-full" [disabled]="state().submitting || profilSource === 'SAF'">
                             </p-inputNumber>
+                            @if (profilSource === 'SAF' && profil) {
+                            <small class="text-color-secondary block mt-1"><i class="pi pi-lock mr-1"></i>Calculés depuis SAF ({{ profil.nbCreditsSoldes }} soldé(s), {{ profil.nbCreditsEnCours }} en cours).</small>
+                            } @else if (preSaisie) {
+                            <small class="text-orange-600 block mt-1"><i class="pi pi-exclamation-triangle mr-1"></i>SAF indisponible : statut et rang à renseigner, la demande le mentionnera.</small>
+                            }
                         </td>
                         <td class="label-cell" colspan="2">Type de crédit *</td>
                         <td>
@@ -713,6 +736,33 @@
                     [disabled]="state().submitting">
                 </button>
             </div>
+
+            @if (garantiesProposees.length) {
+            <div class="garanties-proposees">
+                <div class="garanties-proposees-titre">
+                    <i class="pi pi-history mr-1"></i>Garanties du dossier précédent — à reconfirmer une par une, valeur à ressaisir
+                </div>
+                <table class="form-table">
+                    <tbody>
+                        @for (g of garantiesProposees; track $index) {
+                        <tr>
+                            <td class="label-cell" style="width: 180px;">{{ g.typeGarantie }}</td>
+                            <td>{{ g.descriptionGarantie }}</td>
+                            <td class="text-right" style="width: 180px;">{{ g.valeurGarantie | number:'1.0-0' }} <small class="text-color-secondary">(ancienne valeur)</small></td>
+                            <td class="text-center" style="width: 140px;">
+                                @if (garantieReprise($index)) {
+                                <span class="text-green-700"><i class="pi pi-check mr-1"></i>Reprise</span>
+                                } @else {
+                                <button type="button" pButton icon="pi pi-plus" label="Reprendre" class="p-button-sm p-button-outlined"
+                                    (click)="reprendreGarantie(g, $index)" [disabled]="state().submitting"></button>
+                                }
+                            </td>
+                        </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            }
 
             <table class="form-table garantie-table">
                 <thead>
@@ -892,6 +942,25 @@
                            !state().currentGarantie.descriptionGarantie ||
                            state().currentGarantie.valeurGarantie <= 0">
             </button>
+        </ng-template>
+    </p-dialog>
+
+    <!-- Déverrouillage de l'identité reprise du dossier précédent (motif obligatoire, journalisé) -->
+    <p-dialog [(visible)]="showDeverrouillageDialog" header="Corriger l'identité reprise" [modal]="true"
+        [style]="{ width: '520px' }" [draggable]="false" [resizable]="false">
+        <p class="mb-2">
+            Nom, prénom, sexe, date et lieu de naissance, parents et nature de la demande ont été repris du dossier
+            n° {{ reference?.demande?.demandeIndividuelId }}. Une différence est une erreur à tracer : indiquez le motif
+            (20 caractères au moins). Il sera enregistré avec la demande et visible par le Directeur d'Agence.
+        </p>
+        <textarea pTextarea [(ngModel)]="motifDeverrouillage" [ngModelOptions]="{ standalone: true }" rows="3" class="w-full"
+            placeholder="Ex. : prénom mal orthographié sur le dossier précédent, pièce d'identité à jour présentée"></textarea>
+        <small class="text-color-secondary block mt-1">{{ (motifDeverrouillage || '').trim().length }}/20 caractères minimum</small>
+        <ng-template pTemplate="footer">
+            <button type="button" pButton icon="pi pi-times" label="Annuler" class="p-button-text"
+                (click)="showDeverrouillageDialog = false"></button>
+            <button type="button" pButton icon="pi pi-lock-open" label="Déverrouiller" class="p-button-warning"
+                (click)="confirmerDeverrouillage()" [disabled]="(motifDeverrouillage || '').trim().length < 20"></button>
         </ng-template>
     </p-dialog>
 </div>

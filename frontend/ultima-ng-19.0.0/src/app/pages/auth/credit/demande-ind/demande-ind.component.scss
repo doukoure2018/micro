@@ -408,3 +408,100 @@ $title-bg: #e9ecef;
         padding: 0;
     }
 }
+
+// ======================== Pré-saisie / renouvellement (V236) ========================
+
+// Bandeau de verdict sous l'en-tête : membre, profil, dossier précédent, doublon
+.bandeau-verdict {
+    border: 2px solid $border-color;
+    border-top: none;
+    margin-top: -2px;
+    padding: 0.6rem 1rem;
+    font-size: 0.875rem;
+    background: #f8fafc;
+
+    .bandeau-titre {
+        font-size: 0.95rem;
+        margin-bottom: 0.25rem;
+    }
+
+    .bandeau-lignes {
+        margin: 0;
+        padding-left: 1.25rem;
+
+        li {
+            margin: 0.1rem 0;
+        }
+    }
+
+    .bandeau-actions {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+        flex-wrap: wrap;
+        margin-top: 0.5rem;
+    }
+
+    .bandeau-aide {
+        color: #475569;
+    }
+
+    &.bandeau-success {
+        background: #ecfdf5;
+        border-left: 6px solid #059669;
+    }
+
+    &.bandeau-info {
+        background: #eff6ff;
+        border-left: 6px solid #2563eb;
+    }
+
+    &.bandeau-warn {
+        background: #fffbeb;
+        border-left: 6px solid #d97706;
+    }
+
+    &.bandeau-error {
+        background: #fef2f2;
+        border-left: 6px solid #dc2626;
+    }
+}
+
+// Champs repris : cadenas (identité figée) ou pastille d'origine tant que l'agent n'a pas touché
+.form-table {
+    input.champ-verrouille,
+    textarea.champ-verrouille {
+        background-color: #f1f5f9 !important;
+        color: #334155;
+        border-left: 4px solid #64748b !important;
+        cursor: not-allowed;
+    }
+
+    input.prefill-dossier,
+    textarea.prefill-dossier {
+        border-left: 4px solid #2563eb !important;
+        background-color: #eff6ff !important;
+    }
+
+    input.prefill-saf,
+    textarea.prefill-saf {
+        border-left: 4px solid #059669 !important;
+        background-color: #ecfdf5 !important;
+    }
+}
+
+.rappel-credit {
+    color: #1e40af;
+}
+
+.garanties-proposees {
+    border-bottom: 2px solid $border-color;
+
+    .garanties-proposees-titre {
+        padding: 0.4rem 1rem;
+        font-size: 0.85rem;
+        background: #eff6ff;
+        color: #1e40af;
+        border-bottom: 1px solid $border-color;
+    }
+}

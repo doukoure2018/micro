@@ -2411,6 +2411,10 @@ export class UserService {
     getPiecesDemande$ = (demandeId: number) =>
         <Observable<IResponse>>this.http.get<IResponse>(`${this.server}/ecredit/fonctionnaire/pieces/${demandeId}`).pipe(catchError(this.handleError));
 
+    /** Dossier de pré-saisie (V236) : membre SAF, crédits et score, verdict Renouvellement, demande de référence, anti-doublon. */
+    getPreSaisie$ = (numeroMembre: string) =>
+        <Observable<IResponse>>this.http.get<IResponse>(`${this.server}/ecredit/demandes/pre-saisie/${encodeURIComponent(numeroMembre)}`).pipe(catchError(this.handleError));
+
     /** Anti-doublon : demande encore en cours d'un membre (ni rejetée ni validée définitivement). */
     getDemandeEnCours$ = (numeroMembre: string) =>
         <Observable<IResponse>>this.http.get<IResponse>(`${this.server}/ecredit/demande-en-cours/${numeroMembre}`).pipe(catchError(this.handleError));

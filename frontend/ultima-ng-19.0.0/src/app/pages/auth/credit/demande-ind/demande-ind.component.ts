@@ -1,4 +1,5 @@
 import { VerificationMembre, verificationBloquante } from '@/interface/membre-saf';
+import { CHAMPS_IDENTITE_FIGES, CHAMPS_REPRIS_MODIFIABLES, CreditSyntheseMembre, DossierPreSaisie, DoublonPreSaisie, OrigineChamp, ProfilRenouvellement, ReferencePreSaisie } from '@/interface/pre-saisie';
 import { Agence } from '@/interface/agence';
 import { Delegation } from '@/interface/delegation';
 import { DemandeFonctionnaire, DemandeIndividuel, GarantiePropose, NATURE_CREDIT_FONCTIONNAIRE, TYPE_CONTRAT_OPTIONS_FONCTIONNAIRE, demandeFonctionnaireVide, quotiteCessibleFonctionnaire } from '@/interface/demande-individuel.interface';
@@ -11,6 +12,14 @@ import localeFr from '@angular/common/locales/fr';
 import { Component, DestroyRef, inject, OnInit, signal } from '@angular/core';
 
 registerLocaleData(localeFr, 'fr-FR');
+
+/** Montant en GNF pour le bandeau de verdict (jamais dans un binding : texte construit une fois). */
+const montantFr = (n: number | null | undefined): string => (n === null || n === undefined ? '—' : Math.round(n).toLocaleString('fr-FR'));
+const dateFr = (s: string | Date | null | undefined): string => {
+    if (!s) return '—';
+    const d = new Date(s);
+    return isNaN(d.getTime()) ? '—' : d.toLocaleDateString('fr-FR');
+};
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule, NgForm } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -309,162 +318,308 @@ export class DemandeIndComponent implements OnInit {
     }
 
     /**
-     * Anti-doublon : demande encore en cours pour le N° membre saisi (renseigné
-     * dès que le numéro fait 11 chiffres ; bloque la soumission si présent).
+     * Anti-doublon : demande vivante de moins de 30 jours pour le N° membre saisi (bloque la
+     * soumission, comme le serveur). Une demande plus ancienne restée ouverte est signalée.
      */
-    demandeEnCours: { demandeIndividuelId?: number; prenom?: string; nom?: string; montantDemande?: number; validationState?: string; createdAt?: string; bloquante?: boolean; ageJours?: number } | null = null;
+    demandeEnCours: DoublonPreSaisie | null = null;
+    doublonAncien: DoublonPreSaisie | null = null;
 
     /**
      * Vérification du membre dans SAF production (26/10/2026). Inconnu ou mal formé bloque la
      * saisie ; SAF indisponible laisse passer avec avertissement, le serveur marque le dossier.
      */
     membreSaf: VerificationMembre | null = null;
-    membreSafEnCours = false;
 
-    private verifierMembreSaf(numero: string): void {
-        this.membreSafEnCours = true;
+    // ======================== PRÉ-SAISIE / RENOUVELLEMENT (V236) ========================
+
+    /** Le dossier de pré-saisie rendu par le serveur à la sortie du champ N° membre (un seul appel). */
+    preSaisie: DossierPreSaisie | null = null;
+    preSaisieEnCours = false;
+    /** Verdict affiché sous l'en-tête ; construit une fois par chargement, jamais dans un binding. */
+    bandeau: { severite: 'info' | 'success' | 'warn' | 'error'; titre: string; lignes: string[] } | null = null;
+    /** SAF : statut et rang calculés par le serveur et verrouillés ; SAISIE : SAF muet, à renseigner. */
+    profilSource: 'SAF' | 'SAISIE' = 'SAISIE';
+    profil: ProfilRenouvellement | null = null;
+    /** Dernier crédit soldé, rappelé à côté des caractéristiques du nouveau prêt. */
+    dernierCredit: CreditSyntheseMembre | null = null;
+    /** Demande de référence proposée à la reprise ; vrai une fois reprise. */
+    reference: ReferencePreSaisie | null = null;
+    referenceReprise = false;
+    /** Origine de chaque champ pré-rempli (DOSSIER, SAF, SAISIE), envoyée avec la demande. */
+    origine: Record<string, OrigineChamp> = {};
+    private verrous = new Set<string>();
+    identiteDeverrouillee = false;
+    motifDeverrouillage = '';
+    showDeverrouillageDialog = false;
+    /** Garanties du dossier précédent, proposées une par une (la valeur est à ressaisir). */
+    garantiesProposees: GarantiePropose[] = [];
+    private garantiesReprises = new Set<number>();
+
+    /** À chaque frappe dans le N° membre : tout ce qui dépendait de l'ancien numéro tombe. */
+    reinitialiserPreSaisie(): void {
+        this.preSaisie = null;
+        this.bandeau = null;
+        this.profil = null;
+        this.dernierCredit = null;
+        this.reference = null;
+        this.referenceReprise = false;
+        this.origine = {};
+        this.verrous = new Set<string>();
+        this.identiteDeverrouillee = false;
+        this.motifDeverrouillage = '';
+        this.garantiesProposees = [];
+        this.garantiesReprises = new Set<number>();
+        this.demandeEnCours = null;
+        this.doublonAncien = null;
+        this.membreSaf = null;
+        this.profilSource = 'SAISIE';
+    }
+
+    /** Sortie du champ N° membre : un seul appel charge le dossier de pré-saisie. */
+    verifierDemandeEnCours(): void {
+        const numero = (this.formData.numeroMembre || '').trim();
+        this.reinitialiserPreSaisie();
+        if (!/^\d{11}$/.test(numero)) return;
+        this.preSaisieEnCours = true;
         this.creditService
-            .verifierMembreSaf$(numero)
+            .getPreSaisie$(numero)
             .pipe(takeUntilDestroyed(this.destroyRef))
             .subscribe({
                 next: (response) => {
-                    this.membreSafEnCours = false;
-                    this.membreSaf = ((response.data as any)?.verification ?? null) as VerificationMembre | null;
-                    if (this.membreSaf?.etat === 'INCONNU') {
-                        this.messageService.add({ severity: 'error', summary: 'Membre inconnu dans SAF', detail: this.membreSaf.message, life: 9000 });
-                    } else if (this.membreSaf?.etat === 'SAF_INDISPONIBLE') {
-                        this.messageService.add({ severity: 'warn', summary: 'SAF ne répond pas', detail: this.membreSaf.message, life: 7000 });
-                    }
+                    this.preSaisieEnCours = false;
+                    const dossier = (response.data as any)?.dossier as DossierPreSaisie | undefined;
+                    if (!dossier || (this.formData.numeroMembre || '').trim() !== numero) return;
+                    this.appliquerDossier(dossier);
                 },
                 error: () => {
-                    // Le serveur revérifie à la soumission : ici on ne bloque pas sur une panne réseau.
-                    this.membreSafEnCours = false;
-                    this.membreSaf = null;
+                    // Le serveur revérifie tout à la soumission (membre SAF, doublon, statut) : la saisie continue.
+                    this.preSaisieEnCours = false;
+                    this.messageService.add({
+                        severity: 'warn',
+                        summary: 'Pré-saisie indisponible',
+                        detail: "Le dossier du membre n'a pas pu être lu : saisie sans reprise, le serveur revérifiera à la soumission.",
+                        life: 7000
+                    });
                 }
             });
     }
 
-    verifierDemandeEnCours(): void {
-        const numero = (this.formData.numeroMembre || '').trim();
-        this.demandeEnCours = null;
-        this.histoSaf = null;
-        this.membreSaf = null;
-        if (!/^\d{11}$/.test(numero)) return;
-        this.verifierMembreSaf(numero);
-        this.creditService
-            .getDemandeEnCours$(numero)
-            .pipe(takeUntilDestroyed(this.destroyRef))
-            .subscribe({
-                next: (response) => {
-                    const data = response.data as any;
-                    if (data?.enCours && data.bloquante) {
-                        this.demandeEnCours = data;
-                        this.messageService.add({
-                            severity: 'error',
-                            summary: 'Demande déjà en cours',
-                            detail: `Ce membre a déjà une demande en cours (n° ${data.demandeIndividuelId}, état ${data.validationState}, saisie il y a ${data.ageJours} jour(s)). Une nouvelle saisie sera refusée ; si c'est un doublon, le Directeur d'Agence peut l'annuler.`,
-                            life: 10000
-                        });
-                    } else if (data?.enCours) {
-                        this.demandeEnCours = data;
-                        this.messageService.add({
-                            severity: 'warn',
-                            summary: 'Une ancienne demande est restée ouverte',
-                            detail: `Demande n° ${data.demandeIndividuelId}, état ${data.validationState}, saisie il y a ${data.ageJours} jours. La nouvelle saisie passera ; signalez l'ancienne au Directeur d'Agence pour qu'elle soit finalisée ou annulée.`,
-                            life: 10000
-                        });
-                    }
-                },
-                error: () => {
-                    // Contrôle indicatif : en cas d'échec réseau, le backend bloquera de toute façon à la soumission
-                }
-            });
-        this.analyserHistoriqueSaf(numero);
-        this.preremplirDepuisDerniereDemande(numero);
+    private appliquerDossier(dossier: DossierPreSaisie): void {
+        this.preSaisie = dossier;
+        this.membreSaf = dossier.membre ?? null;
+        if (this.membreSaf?.etat === 'TROUVE' && !this.formData.dateAdhesion && this.membreSaf.dateAdhesion) {
+            this.formData.dateAdhesion = new Date(this.membreSaf.dateAdhesion);
+            this.origine['dateAdhesion'] = 'SAF';
+        }
+        const doublon = dossier.doublon?.etat === 'OK' ? dossier.doublon.donnees : null;
+        if (doublon?.enCours) {
+            if (doublon.bloquante) this.demandeEnCours = doublon;
+            else this.doublonAncien = doublon;
+        }
+        this.appliquerProfil(dossier);
+        this.reference = dossier.reference?.etat === 'OK' ? dossier.reference.donnees : null;
+        this.garantiesProposees = this.reference?.garanties ?? [];
+        this.construireBandeau(dossier);
+        if (this.membreSaf?.etat === 'INCONNU') {
+            this.messageService.add({ severity: 'error', summary: 'Membre inconnu dans SAF', detail: this.membreSaf.message, life: 9000 });
+        }
+    }
+
+    private appliquerProfil(dossier: DossierPreSaisie): void {
+        const bloc = dossier.profil;
+        if (bloc?.etat === 'OK' && bloc.donnees) {
+            this.profil = bloc.donnees;
+            this.profilSource = 'SAF';
+            this.formData.statutCredit = bloc.donnees.statutCredit;
+            this.formData.rangCredit = bloc.donnees.rangCredit;
+            this.dernierCredit = bloc.donnees.dernierCreditSolde;
+        } else {
+            this.profil = null;
+            this.profilSource = 'SAISIE';
+            this.dernierCredit = null;
+        }
+    }
+
+    private construireBandeau(d: DossierPreSaisie): void {
+        const lignes: string[] = [];
+        let severite: 'info' | 'success' | 'warn' | 'error' = 'info';
+        let titre: string;
+        const m = d.membre;
+        if (m?.etat === 'INCONNU' || m?.etat === 'FORME_INVALIDE') {
+            this.bandeau = { severite: 'error', titre: 'Numéro de membre refusé', lignes: [m.message] };
+            return;
+        }
+        if (m?.etat === 'TROUVE') {
+            titre = `${m.nomClient}${m.agence ? ' — ' + m.agence : ''}${m.dateAdhesion ? ' · membre depuis le ' + dateFr(m.dateAdhesion) : ''}`;
+        } else {
+            titre = 'Membre non vérifié';
+            lignes.push(m?.message || 'SAF ne répond pas');
+            severite = 'warn';
+        }
+        if (this.profil) {
+            const p = this.profil;
+            lignes.push(p.statutCredit === 'Renouvellement' ? `Renouvelant, rang ${p.rangCredit} — ${p.message}` : `Nouveau client — ${p.message}`);
+            if (p.dernierCreditSolde) {
+                const c = p.dernierCreditSolde;
+                lignes.push(
+                    `Dernier crédit soldé : n° ${c.numCredito}, ${montantFr(c.monCredito)} GNF${c.desTipCredito ? ', ' + c.desTipCredito : ''}` +
+                        `${c.fecCancelacion ? ', soldé le ' + dateFr(c.fecCancelacion) : ''}${c.retardMaxJours ? ', retard maximal ' + c.retardMaxJours + ' j' : ', sans retard'}`
+                );
+            }
+            if (p.creditEnCours) {
+                severite = 'warn';
+                const c = p.creditEnCours;
+                lignes.push(
+                    `Crédit SAF en cours : n° ${c.numCredito}, solde ${montantFr(c.monSaldo)} GNF, ${(c.situation || '').toLowerCase()}` +
+                        `${p.creditEnCoursConfirmeProduction ? ' (confirmé en production)' : ' (copie de la veille)'} — la saisie reste possible, le dossier sera marqué`
+                );
+            }
+            const score = d.credits?.donnees?.evaluationRisque;
+            if (score && !score.nouveauMembre && score.classe) {
+                lignes.push(`Score de confiance ${score.classe}${score.classeLibelle ? ' — ' + score.classeLibelle : ''}`);
+            }
+            if (d.credits?.dateDonnee) lignes.push(`Crédits lus dans la copie SAF du ${dateFr(d.credits.dateDonnee)}`);
+        } else {
+            severite = 'warn';
+            lignes.push(d.profil?.message || 'Statut et rang non calculés : SAF indisponible, à renseigner');
+        }
+        if (this.reference) {
+            const r = this.reference;
+            lignes.push(
+                r.validee
+                    ? `Dossier précédent n° ${r.demande.demandeIndividuelId} du ${dateFr(r.demande.createdAt)} (validé)${r.figeable ? '' : ', de plus de 24 mois : rien ne sera figé'}`
+                    : `Dernière demande n° ${r.demande.demandeIndividuelId} du ${dateFr(r.demande.createdAt)} (non validée : reprise seulement proposée, rien ne sera figé)`
+            );
+        } else if (d.reference?.etat === 'ABSENT') {
+            lignes.push('Aucun dossier digi antérieur : saisie complète');
+        }
+        if (this.demandeEnCours) {
+            severite = 'error';
+            lignes.push(
+                `Demande déjà en cours (n° ${this.demandeEnCours.demandeIndividuelId}, état ${this.demandeEnCours.validationState}, saisie il y a ${this.demandeEnCours.ageJours} jour(s)) — nouvelle saisie refusée ; si c'est un doublon, le DA peut l'annuler`
+            );
+        } else if (this.doublonAncien) {
+            if (severite === 'info') severite = 'warn';
+            lignes.push(
+                `Ancienne demande restée ouverte (n° ${this.doublonAncien.demandeIndividuelId}, état ${this.doublonAncien.validationState}, il y a ${this.doublonAncien.ageJours} jours) — la saisie passera ; à finaliser ou annuler par le DA`
+            );
+        }
+        if (severite === 'info' && this.profil?.statutCredit === 'Renouvellement') severite = 'success';
+        this.bandeau = { severite, titre, lignes };
     }
 
     /**
-     * Historique SAF du membre (consultatif, dégradation gracieuse si VPN/SAF indisponible) :
-     * - crédit encore non soldé -> avertissement non bloquant ;
-     * - crédits antérieurs soldés -> la demande passe automatiquement en Renouvellement
-     *   avec le rang calculé (nb crédits soldés + 1).
+     * Reprend du dossier précédent les champs stables. Identité et nature figées quand la
+     * référence est validée et récente ; sinon tout est proposé et reste modifiable.
+     * Le crédit demandé, la proposition et le circuit ne sont jamais repris.
      */
-    histoSaf: { creditActif: any | null; nbCreditsSoldes: number } | null = null;
-
-    private analyserHistoriqueSaf(numeroMembre: string): void {
-        this.creditService
-            .getHistoCreditsSaf$(numeroMembre)
-            .pipe(takeUntilDestroyed(this.destroyRef))
-            .subscribe({
-                next: (response) => {
-                    const credits: any[] = (response.data as any)?.histoCredits?.creditos || [];
-                    const actif = credits.find((c) => Number(c.monSaldo) > 0) || null;
-                    const nbSoldes = credits.filter((c) => Number(c.monSaldo) <= 0).length;
-                    this.histoSaf = { creditActif: actif, nbCreditsSoldes: nbSoldes };
-
-                    if (actif) {
-                        this.messageService.add({
-                            severity: 'warn',
-                            summary: 'Crédit SAF non soldé',
-                            detail: `Ce membre a un crédit en cours dans SAF (n° ${actif.numCredito}, solde restant ${Number(actif.monSaldo).toLocaleString('fr-FR')} GNF). Vérifiez avant de poursuivre.`,
-                            life: 9000
-                        });
-                    } else if (nbSoldes > 0) {
-                        this.formData.statutCredit = 'Renouvellement';
-                        this.formData.rangCredit = nbSoldes + 1;
-                        this.messageService.add({
-                            severity: 'info',
-                            summary: 'Client connu — renouvellement',
-                            detail: `${nbSoldes} crédit(s) antérieur(s) soldé(s) : la demande est marquée Renouvellement (rang ${nbSoldes + 1}).`,
-                            life: 6000
-                        });
-                    }
-                },
-                error: () => {
-                    // SAF/VPN indisponible : contrôle simplement absent, la saisie continue normalement
-                }
-            });
+    reprendreReference(): void {
+        const ref = this.reference;
+        if (!ref || this.referenceReprise) return;
+        const d: any = ref.demande;
+        // Nature d'abord : son changement remet à zéro des champs remplis ensuite.
+        if (d.natureClient && d.natureClient !== this.formData.natureClient) {
+            this.onNatureClientChange({ value: d.natureClient });
+        }
+        const anneesEcoulees = d.createdAt ? Math.max(0, Math.floor((Date.now() - new Date(d.createdAt).getTime()) / (365.25 * 24 * 3600 * 1000))) : 0;
+        const copier = (champ: string, valeur: any) => {
+            if (valeur === null || valeur === undefined || valeur === '') return;
+            (this.formData as any)[champ] = valeur;
+            this.origine[champ] = 'DOSSIER';
+        };
+        for (const champ of CHAMPS_IDENTITE_FIGES) {
+            if (champ === 'dateNaissance') {
+                if (d.dateNaissance) copier(champ, new Date(d.dateNaissance));
+            } else if (champ === 'natureClient') {
+                if (d.natureClient) this.origine[champ] = 'DOSSIER';
+            } else {
+                copier(champ, d[champ]);
+            }
+        }
+        for (const champ of CHAMPS_REPRIS_MODIFIABLES) {
+            if (champ === 'nombreAnneeHabitation' || champ === 'nombreAnneeActivite') {
+                // L'ancienneté a continué de courir depuis le dossier précédent.
+                if (d[champ] !== null && d[champ] !== undefined) copier(champ, Number(d[champ]) + anneesEcoulees);
+            } else {
+                copier(champ, d[champ]);
+            }
+        }
+        this.reprendreActivite(d);
+        this.verrous = new Set<string>(ref.figeable ? [...CHAMPS_IDENTITE_FIGES] : []);
+        this.identiteDeverrouillee = false;
+        this.referenceReprise = true;
+        this.messageService.add({
+            severity: 'info',
+            summary: ref.figeable ? 'Dossier repris, identité figée' : 'Dossier repris',
+            detail: ref.figeable
+                ? "Identité et nature verrouillées (« Corriger l'identité » pour les modifier avec motif). Adresse, activité et contact sont pré-remplis : vérifiez-les. Le crédit demandé est à saisir."
+                : 'Champs proposés depuis une demande non validée ou ancienne : tout reste modifiable, vérifiez chaque valeur.',
+            life: 8000
+        });
     }
 
-    /** Pré-remplit l'identité depuis la dernière demande connue du membre (champs vides uniquement). */
-    private preremplirDepuisDerniereDemande(numeroMembre: string): void {
-        this.creditService
-            .getLastDemandeInd$(numeroMembre)
-            .pipe(takeUntilDestroyed(this.destroyRef))
-            .subscribe({
-                next: (response) => {
-                    const derniere = (response.data as any)?.demandeIndividuel;
-                    if (!derniere) return;
-                    const champs = ['nom', 'prenom', 'sernom', 'telephone', 'email', 'lieuxNaissance', 'genre',
-                        'situationMatrimoniale', 'nombrePersonneEnCharge', 'nombrePersonneScolarise',
-                        'nomPere', 'nomMere', 'nomConjoint', 'prefecture', 'sousPrefecture',
-                        'typePiece', 'numId', 'profession', 'secteurActivite'] as const;
-                    let rempli = false;
-                    for (const champ of champs) {
-                        const actuel = (this.formData as any)[champ];
-                        const valeur = (derniere as any)[champ];
-                        if ((actuel === '' || actuel === null || actuel === undefined) && valeur !== null && valeur !== undefined && valeur !== '') {
-                            (this.formData as any)[champ] = valeur;
-                            rempli = true;
-                        }
-                    }
-                    if (!this.formData.dateNaissance && derniere.dateNaissance) {
-                        this.formData.dateNaissance = new Date(derniere.dateNaissance);
-                        rempli = true;
-                    }
-                    if (rempli) {
-                        this.messageService.add({
-                            severity: 'info',
-                            summary: 'Identité pré-remplie',
-                            detail: 'Les informations du membre ont été reprises de sa dernière demande — vérifiez et complétez.',
-                            life: 5000
-                        });
-                    }
-                },
-                error: () => {
-                    // Pas de demande antérieure : rien à pré-remplir
-                }
-            });
+    /** La cascade activité → sous-activité → filière se rejoue depuis les codes enregistrés. */
+    private reprendreActivite(d: any): void {
+        const code = Number(d.typeActivite);
+        if (!code || this.isParticulier() || this.isFonctionnaire()) return;
+        this.onActiviteChange({ value: code });
+        const sous = Number(d.sousActivite);
+        if (sous) {
+            this.onSousActiviteChange({ value: sous });
+            const filiere = Number(d.sousSousActivite);
+            if (filiere) this.onSousSousActiviteChange({ value: filiere });
+        }
+        this.origine['typeActivite'] = 'DOSSIER';
+    }
+
+    verrouille(champ: string): boolean {
+        return this.verrous.has(champ) && !this.identiteDeverrouillee;
+    }
+
+    /** Classe CSS d'un champ : cadenas, ou pastille d'origine tant que l'agent ne l'a pas touché. */
+    classeChamp(champ: string): string {
+        if (this.verrouille(champ)) return 'champ-verrouille';
+        const o = this.origine[champ];
+        return o === 'DOSSIER' ? 'prefill-dossier' : o === 'SAF' ? 'prefill-saf' : '';
+    }
+
+    toucher(champ: string): void {
+        if (this.origine[champ] && this.origine[champ] !== 'SAISIE') this.origine[champ] = 'SAISIE';
+    }
+
+    get identiteFigee(): boolean {
+        return this.verrous.size > 0 && !this.identiteDeverrouillee;
+    }
+
+    demanderDeverrouillage(): void {
+        this.motifDeverrouillage = '';
+        this.showDeverrouillageDialog = true;
+    }
+
+    confirmerDeverrouillage(): void {
+        if ((this.motifDeverrouillage || '').trim().length < 20) return;
+        this.identiteDeverrouillee = true;
+        this.showDeverrouillageDialog = false;
+        this.messageService.add({ severity: 'warn', summary: 'Identité déverrouillée', detail: "Le motif sera enregistré avec la demande et visible par le Directeur d'Agence.", life: 6000 });
+    }
+
+    /** Une garantie du dossier précédent : type et description proposés, valeur à ressaisir. */
+    reprendreGarantie(g: GarantiePropose, index: number): void {
+        this.garantiesReprises.add(index);
+        this.state.update((state) => ({
+            ...state,
+            showGarantieDialog: true,
+            currentGarantie: {
+                typeGarantie: this.convertTypeGarantie(g.typeGarantie || 'Autre Garantie') as GarantiePropose['typeGarantie'],
+                descriptionGarantie: g.descriptionGarantie || '',
+                valeurGarantie: 0
+            },
+            editingGarantieIndex: undefined
+        }));
+    }
+
+    garantieReprise(index: number): boolean {
+        return this.garantiesReprises.has(index);
     }
 
     /**
@@ -1023,6 +1178,13 @@ export class DemandeIndComponent implements OnInit {
                       ...g,
                       typeGarantie: this.convertTypeGarantie(g.typeGarantie!)
                   })),
+            // Pré-saisie (V236) : origine des champs, dossier repris, motif de déverrouillage.
+            // Statut et rang sont recalculés par le serveur depuis SAF ; la valeur saisie ne
+            // compte que si SAF ne répond pas.
+            demandeOrigineId: this.referenceReprise && this.reference ? this.reference.demande.demandeIndividuelId : null,
+            originePrefill: Object.keys(this.origine).length ? { ...this.origine } : null,
+            identiteDeverrouilleeMotif: this.identiteDeverrouillee ? this.motifDeverrouillage.trim() : null,
+            statutCreditSource: this.profilSource,
             statutDemande: 'EN_ATTENTE',
             validationState: this.isAccueilMode ? 'EN_ATTENTE_DA' : 'NOUVEAU',
             currentActivite: this.getActiviteLibelle(),
@@ -1116,6 +1278,7 @@ export class DemandeIndComponent implements OnInit {
         this.fonctionnaire = this.getInitialFonctionnaire();
         this.resetActiviteSelections();
         this.selectedAgence = null;
+        this.reinitialiserPreSaisie();
     }
 
     private getInitialFormData(): Partial<DemandeIndividuel> & {
