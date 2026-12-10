@@ -96,6 +96,20 @@ public class DemandeIndividuel {
     private String detailObjectCredit;
     private String statutCredit;
     private Integer rangCredit;
+    /** V236 : SAF (statut et rang calcules par le serveur) ou SAISIE (SAF muet, valeurs de l'agent). */
+    private String statutCreditSource;
+
+    // ==================== PRE-SAISIE / RENOUVELLEMENT (V236) ====================
+    /** Demande precedente du meme membre dont les champs stables ont ete repris. */
+    private Long demandeOrigineId;
+    /** Origine de chaque champ pre-rempli : DOSSIER, SAF ou SAISIE (non relu depuis la base : colonne pre_saisie_origine). */
+    private java.util.Map<String, String> originePrefill;
+    /** Credit SAF encore ouvert a la saisie, pose par le serveur (colonne pre_saisie_credit_en_cours). */
+    private java.util.Map<String, Object> creditSafEnCours;
+    /** Score de confiance du membre a la saisie, pose par le serveur (colonne pre_saisie_score). */
+    private java.util.Map<String, Object> scoreConfianceSaisie;
+    /** Motif donne par l'agent pour modifier un champ d'identite repris. */
+    private String identiteDeverrouilleeMotif;
 
     // ==================== CHAMPS SYSTÈME ====================
     private Integer tipCredito;

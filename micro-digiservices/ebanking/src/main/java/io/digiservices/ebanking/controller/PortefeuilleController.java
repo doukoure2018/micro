@@ -213,6 +213,57 @@ public class PortefeuilleController {
                 .orElseGet(() -> ResponseEntity.notFound().build());
     }
 
+    /**
+     * Les credits d'un membre avec leur comportement de remboursement et le score de confiance
+     * calcule sur ces memes credits, en une lecture de la sauvegarde. Un membre sans credit
+     * rend une liste vide et un score « nouveau membre », jamais une erreur : c'est une
+     * reponse, pas une absence.
+     */
+    @GetMapping("/membres/{codCliente}/credits")
+    public ResponseEntity<io.digiservices.clients.portefeuille.SyntheseCreditsMembreDto> getSyntheseCreditsMembre(
+            @PathVariable("codCliente") String codCliente) {
+        List<io.digiservices.clients.portefeuille.CreditSyntheseMembreDto> credits =
+                repository.findSyntheseCreditsMembre(codCliente);
+        List<io.digiservices.ebanking.domain.CreditoDTO> pourScore = credits.stream()
+                .map(c -> io.digiservices.ebanking.domain.CreditoDTO.builder()
+                        .codEmpresa("00000").codAgencia(c.getCodAgencia()).numCredito(c.getNumCredito())
+                        .tipCredito(c.getTipCredito()).codCliente(codCliente)
+                        .monCredito(c.getMonCredito()).monSaldo(c.getMonSaldo())
+                        .monDesembolsado(c.getMonDesembolsado()).plazoCredito(c.getPlazoCredito())
+                        .cantCuotas(c.getCantCuotas()).indEstado(c.getIndEstado())
+                        .fecApertura(c.getFecApertura() == null ? null : c.getFecApertura().atStartOfDay())
+                        .fecVencimiento(c.getFecVencimiento() == null ? null : c.getFecVencimiento().atStartOfDay())
+                        .fecCancelacion(c.getFecCancelacion() == null ? null : c.getFecCancelacion().atStartOfDay())
+                        .build())
+                .toList();
+        io.digiservices.clients.domain.EvaluationRisqueDTO score = convertirScore(
+                io.digiservices.ebanking.service.score.ScoreConfiance.surCredits(pourScore, java.time.LocalDateTime.now()));
+        java.time.LocalDateTime dateCopie;
+        try {
+            dateCopie = repository.dateCopieSauvegarde();
+        } catch (RuntimeException e) {
+            log.warn("[PRE-SAISIE] date de la copie SAF illisible : {}", e.getMessage());
+            dateCopie = null;
+        }
+        return ResponseEntity.ok(new io.digiservices.clients.portefeuille.SyntheseCreditsMembreDto(
+                codCliente, dateCopie, credits, score));
+    }
+
+    /**
+     * Le score voyage entre services sous la forme du module {@code clients} : memes champs,
+     * memes noms. Le passage par JSON evite de maintenir deux copies champ par champ.
+     */
+    private static io.digiservices.clients.domain.EvaluationRisqueDTO convertirScore(
+            io.digiservices.ebanking.dto.EvaluationRisqueDTO score) {
+        if (score == null) {
+            return null;
+        }
+        com.fasterxml.jackson.databind.ObjectMapper mapper = new com.fasterxml.jackson.databind.ObjectMapper()
+                .findAndRegisterModules()
+                .configure(com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
+        return mapper.convertValue(score, io.digiservices.clients.domain.EvaluationRisqueDTO.class);
+    }
+
     /** L'etat d'un credit a l'instant, dans la base de PRODUCTION ; 404 si le credit n'existe pas. */
     @GetMapping("/credits/{codAgencia}/{numCredito}/etat")
     public ResponseEntity<io.digiservices.clients.portefeuille.CreditEtatDto> getEtatCredit(

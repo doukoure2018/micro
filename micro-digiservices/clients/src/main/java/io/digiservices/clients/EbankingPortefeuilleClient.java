@@ -47,6 +47,14 @@ public interface EbankingPortefeuilleClient {
     List<io.digiservices.clients.portefeuille.CreditMembreSafDto> getCreditsDesMembres(
             @RequestParam(value = "membres") List<String> membres);
 
+    /**
+     * Les credits d'UN membre avec leur comportement de remboursement et le score de confiance,
+     * lus dans la sauvegarde ; sert au dossier de pre-saisie d'une demande de credit.
+     */
+    @GetMapping("/ebanking/portefeuille/membres/{codCliente}/credits")
+    io.digiservices.clients.portefeuille.SyntheseCreditsMembreDto getSyntheseCreditsMembre(
+            @PathVariable("codCliente") String codCliente);
+
     /** Tout le reseau par agence SAF et par type de credit, credits en cours (portefeuille a risque, lot 2). */
     @GetMapping("/ebanking/portefeuille/indicateurs-reseau-produit")
     List<io.digiservices.clients.portefeuille.IndicateursProduitAgenceDto> getIndicateursReseauParProduit();

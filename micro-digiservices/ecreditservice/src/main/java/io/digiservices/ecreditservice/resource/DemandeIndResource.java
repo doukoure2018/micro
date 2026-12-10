@@ -43,6 +43,7 @@ public class DemandeIndResource {
 
     private final DemandeIndService demandeIndService;
     private final io.digiservices.ecreditservice.service.MembreSafService membreSaf;
+    private final io.digiservices.ecreditservice.service.PreSaisieService preSaisie;
     private final SelectionService selectionService;
     private final UserClient userClient;
     private final EbankingClient ebankingClient;
@@ -132,6 +133,10 @@ public class DemandeIndResource {
             io.digiservices.ecreditservice.service.MembreSafService.Verifications verifications =
                     membreSaf.controler(demandeIndividuel);
 
+            // Statut Nouveau / Renouvellement et rang : calcules ici depuis SAF (V236). La valeur
+            // du navigateur n'est gardee que si SAF ne repond pas, et la demande le dit.
+            preSaisie.figerProfil(demandeIndividuel);
+
             DemandeResponse result = demandeIndService.addDemandeIndWithGaranties(demandeIndividuel);
 
             if (!result.isSuccess() || result.getDemandeId() == null || result.getDemandeId() <= 0) {
@@ -143,6 +148,7 @@ public class DemandeIndResource {
             }
 
             membreSaf.marquer(result.getDemandeId(), verifications);
+            preSaisie.tracer(result.getDemandeId(), demandeIndividuel);
 
             if (circuitAccueil && saisissant != null) {
                 // Trace du saisissant (saisie_par) : indispensable au retour accueil
