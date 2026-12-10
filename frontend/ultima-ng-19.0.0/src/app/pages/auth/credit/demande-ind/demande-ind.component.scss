@@ -505,3 +505,17 @@ $title-bg: #e9ecef;
         border-bottom: 1px solid $border-color;
     }
 }
+
+.recherche-credit {
+    display: flex;
+    gap: 0.35rem;
+    align-items: center;
+
+    .recherche-credit-agence {
+        width: 150px;
+    }
+
+    .recherche-credit-numero input {
+        width: 150px;
+    }
+}

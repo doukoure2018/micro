@@ -1,0 +1,372 @@
+<p-drawer [visible]="visible" (visibleChange)="visibleChange.emit($event)" position="right" styleClass="volet-saf-drawer"
+    [header]="'Ce que SAF sait du membre ' + (dossier?.numeroMembre || '')">
+    @if (!dossier) {
+    <p class="text-color-secondary">Saisissez d'abord un numéro de membre.</p>
+    } @else {
+    <div class="volet-saf">
+
+        @if (!dossier.dansPerimetre) {
+        <div class="volet-alerte volet-alerte-warn">
+            <i class="pi pi-exclamation-triangle mr-2"></i>
+            Membre rattaché à une agence SAF hors de votre périmètre : crédits et comptes ne sont pas affichés.
+        </div>
+        }
+
+        @if (proposerPreremplissage && champs.length) {
+        <div class="volet-actions">
+            <button type="button" pButton icon="pi pi-download" label="Pré-remplir l'identité depuis SAF" class="p-button-sm"
+                (click)="preremplir()" pTooltip="Identité, pièce, adresse, téléphone, profession : chaque champ restera modifiable et marqué « origine SAF »"></button>
+        </div>
+        }
+
+        <!-- 1. Identité -->
+        <section class="volet-bloc">
+            <header (click)="basculer('identite')">
+                <i class="pi" [ngClass]="ouverts['identite'] ? 'pi-chevron-down' : 'pi-chevron-right'"></i>
+                <span class="volet-bloc-titre">Identité SAF</span>
+                <span class="volet-source">{{ sourceLibelle(dossier.fiche) }}</span>
+            </header>
+            @if (ouverts['identite']) {
+            <div class="volet-corps">
+                @if (dossier.fiche?.etat !== 'OK') {
+                <p class="volet-vide">{{ dossier.fiche?.message || 'Fiche signalétique non disponible' }}</p>
+                } @else {
+                <table class="volet-table">
+                    <tbody>
+                        @for (cle of ['prenom', 'nom', 'genre', 'dateNaissance', 'lieuxNaissance', 'situationMatrimoniale', 'nomConjoint', 'nombrePersonneEnCharge', 'nombrePersonneScolarise']; track cle) {
+                        @if (champ(cle); as c) {
+                        <tr>
+                            <td class="volet-libelle">{{ c.libelle }}</td>
+                            <td>{{ c.affichage }}</td>
+                            <td class="volet-action">
+                                @if (reprisePossible(cle)) {
+                                <button type="button" pButton icon="pi pi-arrow-left" class="p-button-text p-button-sm" (click)="reprendreChamp(cle)" pTooltip="Reprendre dans le formulaire"></button>
+                                } @else if (verrous.has(cle)) {
+                                <i class="pi pi-lock text-color-secondary" pTooltip="Champ figé : repris du dossier précédent"></i>
+                                }
+                            </td>
+                        </tr>
+                        }
+                        }
+                        @if (fiche?.nacionalidad) {
+                        <tr><td class="volet-libelle">Nationalité</td><td colspan="2">{{ fiche?.nacionalidad }}</td></tr>
+                        }
+                    </tbody>
+                </table>
+                }
+            </div>
+            }
+        </section>
+
+        <!-- 2. Pièce d'identité -->
+        <section class="volet-bloc">
+            <header (click)="basculer('piece')">
+                <i class="pi" [ngClass]="ouverts['piece'] ? 'pi-chevron-down' : 'pi-chevron-right'"></i>
+                <span class="volet-bloc-titre">Pièce d'identité</span>
+                @if (pieceExpiree) { <span class="volet-badge volet-badge-warn">périmée</span> }
+                <span class="volet-source">{{ sourceLibelle(dossier.fiche) }}</span>
+            </header>
+            @if (ouverts['piece']) {
+            <div class="volet-corps">
+                @if (!fiche) {
+                <p class="volet-vide">{{ dossier.fiche?.message || 'Non disponible' }}</p>
+                } @else {
+                <table class="volet-table">
+                    <tbody>
+                        <tr><td class="volet-libelle">Type (code SAF)</td><td colspan="2">{{ fiche.codTipoId || '—' }}</td></tr>
+                        <tr>
+                            <td class="volet-libelle">Numéro</td>
+                            <td>{{ fiche.numId || '—' }}</td>
+                            <td class="volet-action">
+                                @if (reprisePossible('numId')) {
+                                <button type="button" pButton icon="pi pi-arrow-left" class="p-button-text p-button-sm" (click)="reprendreChamp('numId')" pTooltip="Reprendre dans le formulaire"></button>
+                                }
+                            </td>
+                        </tr>
+                        <tr>
+                            <td class="volet-libelle">Péremption</td>
+                            <td colspan="2" [class.text-orange-700]="pieceExpiree">{{ fiche.fecVencim ? (fiche.fecVencim | date:'dd/MM/yyyy') : '—' }}
+                                @if (pieceExpiree) { <span class="ml-1">(pièce périmée dans SAF : demander la nouvelle)</span> }
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+                }
+            </div>
+            }
+        </section>
+
+        <!-- 3. Adresse et téléphones -->
+        <section class="volet-bloc">
+            <header (click)="basculer('adresse')">
+                <i class="pi" [ngClass]="ouverts['adresse'] ? 'pi-chevron-down' : 'pi-chevron-right'"></i>
+                <span class="volet-bloc-titre">Adresse et téléphones</span>
+                <span class="volet-source">{{ sourceLibelle(dossier.fiche) }}</span>
+            </header>
+            @if (ouverts['adresse']) {
+            <div class="volet-corps">
+                @if (!fiche) {
+                <p class="volet-vide">{{ dossier.fiche?.message || 'Non disponible' }}</p>
+                } @else {
+                <table class="volet-table">
+                    <tbody>
+                        @for (cle of ['addresseDomicileContact', 'telephone', 'nombreAnneeHabitation']; track cle) {
+                        @if (champ(cle); as c) {
+                        <tr>
+                            <td class="volet-libelle">{{ c.libelle }}</td>
+                            <td>{{ c.affichage }}</td>
+                            <td class="volet-action">
+                                @if (reprisePossible(cle)) {
+                                <button type="button" pButton icon="pi pi-arrow-left" class="p-button-text p-button-sm" (click)="reprendreChamp(cle)" pTooltip="Reprendre dans le formulaire"></button>
+                                }
+                            </td>
+                        </tr>
+                        }
+                        }
+                        @if (fiche.telSecundario || fiche.telOtro) {
+                        <tr><td class="volet-libelle">Autres téléphones</td><td colspan="2">{{ fiche.telSecundario }} {{ fiche.telOtro }}</td></tr>
+                        }
+                        @if (fiche.codProvincia || fiche.codCanton || fiche.codDistrito) {
+                        <tr><td class="volet-libelle">Province / canton / district (codes)</td><td colspan="2">{{ fiche.codProvincia || '—' }} / {{ fiche.codCanton || '—' }} / {{ fiche.codDistrito || '—' }}</td></tr>
+                        }
+                        @if (fiche.typeHabitationLibelle) {
+                        <tr><td class="volet-libelle">Logement</td><td colspan="2">{{ fiche.typeHabitationLibelle }}</td></tr>
+                        }
+                    </tbody>
+                </table>
+                }
+            </div>
+            }
+        </section>
+
+        <!-- 4. Activité et revenus -->
+        <section class="volet-bloc">
+            <header (click)="basculer('activite')">
+                <i class="pi" [ngClass]="ouverts['activite'] ? 'pi-chevron-down' : 'pi-chevron-right'"></i>
+                <span class="volet-bloc-titre">Activité et revenus</span>
+                <span class="volet-source">{{ sourceLibelle(dossier.fiche) }}</span>
+            </header>
+            @if (ouverts['activite']) {
+            <div class="volet-corps">
+                @if (!fiche) {
+                <p class="volet-vide">{{ dossier.fiche?.message || 'Non disponible' }}</p>
+                } @else {
+                <table class="volet-table">
+                    <tbody>
+                        @for (cle of ['profession', 'adresseLieuActivite', 'nombreAnneeActivite']; track cle) {
+                        @if (champ(cle); as c) {
+                        <tr>
+                            <td class="volet-libelle">{{ c.libelle }}</td>
+                            <td>{{ c.affichage }}</td>
+                            <td class="volet-action">
+                                @if (reprisePossible(cle)) {
+                                <button type="button" pButton icon="pi pi-arrow-left" class="p-button-text p-button-sm" (click)="reprendreChamp(cle)" pTooltip="Reprendre dans le formulaire"></button>
+                                }
+                            </td>
+                        </tr>
+                        }
+                        }
+                        <tr><td class="volet-libelle">Profession / activité / secteur (codes)</td><td colspan="2">{{ fiche.codProfesion || '—' }} / {{ fiche.codActividad || '—' }} / {{ fiche.codSector || '—' }}</td></tr>
+                        @if (fiche.typeTravailLibelle) {
+                        <tr><td class="volet-libelle">Type d'emploi</td><td colspan="2">{{ fiche.typeTravailLibelle }}</td></tr>
+                        }
+                        @if (fiche.salario) {
+                        <tr><td class="volet-libelle">Salaire déclaré</td><td colspan="2">{{ fiche.salario | number:'1.0-0':'fr-FR' }} GNF</td></tr>
+                        }
+                    </tbody>
+                </table>
+                }
+            </div>
+            }
+        </section>
+
+        <!-- 5. Sociétariat -->
+        <section class="volet-bloc">
+            <header (click)="basculer('societariat')">
+                <i class="pi" [ngClass]="ouverts['societariat'] ? 'pi-chevron-down' : 'pi-chevron-right'"></i>
+                <span class="volet-bloc-titre">Sociétariat</span>
+                <span class="volet-source">SAF production, à l'instant</span>
+            </header>
+            @if (ouverts['societariat']) {
+            <div class="volet-corps">
+                <table class="volet-table">
+                    <tbody>
+                        <tr><td class="volet-libelle">Membre</td><td colspan="2">{{ dossier.membre?.nomClient || '—' }} ({{ dossier.membre?.etat }})</td></tr>
+                        <tr><td class="volet-libelle">Agence de rattachement</td><td colspan="2">{{ dossier.membre?.agence || '—' }} <span class="text-color-secondary">{{ dossier.membre?.codAgencia }}</span></td></tr>
+                        <tr><td class="volet-libelle">Membre depuis</td><td colspan="2">{{ dossier.membre?.dateAdhesion ? (dossier.membre?.dateAdhesion | date:'dd/MM/yyyy') : '—' }}</td></tr>
+                        <tr><td class="volet-libelle">Type de personne</td><td colspan="2">{{ dossier.membre?.typePersonne === 'J' ? 'Personne morale' : dossier.membre?.typePersonne === 'F' ? 'Personne physique' : (dossier.membre?.typePersonne || '—') }}</td></tr>
+                        @if (fiche?.statutClientLibelle) {
+                        <tr><td class="volet-libelle">Statut client</td><td colspan="2">{{ fiche?.statutClientLibelle }}</td></tr>
+                        }
+                        @if (fiche?.catCliente) {
+                        <tr><td class="volet-libelle">Catégorie</td><td colspan="2">{{ fiche?.catCliente }}</td></tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            }
+        </section>
+
+        <!-- 6. Historique des crédits -->
+        <section class="volet-bloc">
+            <header (click)="basculer('credits')">
+                <i class="pi" [ngClass]="ouverts['credits'] ? 'pi-chevron-down' : 'pi-chevron-right'"></i>
+                <span class="volet-bloc-titre">Historique des crédits</span>
+                <span class="volet-badge">{{ credits.length }}</span>
+                <span class="volet-source">{{ sourceLibelle(dossier.credits) }}</span>
+            </header>
+            @if (ouverts['credits']) {
+            <div class="volet-corps">
+                @if (dossier.credits?.etat !== 'OK') {
+                <p class="volet-vide">{{ dossier.credits?.message || 'Crédits non disponibles' }}</p>
+                } @else if (!credits.length) {
+                <p class="volet-vide">Aucun crédit SAF pour ce membre.</p>
+                } @else {
+                <p-table [value]="credits" styleClass="p-datatable-sm volet-credits" [scrollable]="true" scrollHeight="320px">
+                    <ng-template pTemplate="header">
+                        <tr>
+                            <th>N°</th>
+                            <th>Produit</th>
+                            <th class="text-right">Montant</th>
+                            <th>Ouvert</th>
+                            <th>Issue</th>
+                            <th class="text-right">Solde</th>
+                            <th>Échéances</th>
+                            <th class="text-right">Retard max.</th>
+                        </tr>
+                    </ng-template>
+                    <ng-template pTemplate="body" let-c>
+                        <tr [class.volet-credit-vivant]="c.vivant" [class.volet-credit-exclu]="c.excluDuRang">
+                            <td>{{ c.numCredito }}<br><small class="text-color-secondary">{{ c.codAgencia }}</small></td>
+                            <td>{{ c.desTipCredito || c.tipCredito }}</td>
+                            <td class="text-right">{{ c.monCredito | number:'1.0-0':'fr-FR' }}</td>
+                            <td>{{ c.fecApertura ? (c.fecApertura | date:'dd/MM/yy') : '—' }}</td>
+                            <td>
+                                {{ c.situation }}
+                                @if (c.fecCancelacion) { <br><small class="text-color-secondary">le {{ c.fecCancelacion | date:'dd/MM/yy' }}</small> }
+                                @if (c.confirmeProduction) { <br><small class="text-green-700">confirmé en production</small> }
+                            </td>
+                            <td class="text-right" [class.text-orange-700]="c.monSaldo > 0">{{ c.monSaldo | number:'1.0-0':'fr-FR' }}</td>
+                            <td>{{ c.nbPayees ?? '—' }} / {{ c.nbEcheances ?? '—' }}
+                                @if (c.nbImpayeesEchues) { <br><small class="text-red-600">{{ c.nbImpayeesEchues }} impayée(s)</small> }
+                            </td>
+                            <td class="text-right" [class.text-red-600]="c.retardMaxJours > 30">{{ c.retardMaxJours ? (c.retardMaxJours + ' j') : '—' }}</td>
+                        </tr>
+                    </ng-template>
+                </p-table>
+                <small class="text-color-secondary block mt-1">Annulés et transférés ne comptent pas dans le rang ; seul le crédit encore ouvert est relu en production.</small>
+                }
+            </div>
+            }
+        </section>
+
+        <!-- 7. Score de confiance -->
+        <section class="volet-bloc">
+            <header (click)="basculer('score')">
+                <i class="pi" [ngClass]="ouverts['score'] ? 'pi-chevron-down' : 'pi-chevron-right'"></i>
+                <span class="volet-bloc-titre">Score de confiance</span>
+                @if (score) { <span class="volet-badge volet-badge-score">{{ etiquetteScore() }}</span> }
+                <span class="volet-source">{{ sourceLibelle(dossier.credits) }}</span>
+            </header>
+            @if (ouverts['score']) {
+            <div class="volet-corps">
+                @if (!score) {
+                <p class="volet-vide">{{ dossier.credits?.message || 'Score non disponible' }}</p>
+                } @else {
+                <p class="mb-2"><strong>{{ niveauScore() }}</strong> — {{ conduiteScore() }}</p>
+                @if (scoreComposantes.length) {
+                <table class="volet-table">
+                    <tbody>
+                        @for (comp of scoreComposantes; track comp.libelle) {
+                        <tr>
+                            <td class="volet-libelle" [pTooltip]="comp.aide">{{ comp.libelle }}</td>
+                            <td colspan="2">{{ comp.note ?? '—' }} / {{ comp.max }}</td>
+                        </tr>
+                        }
+                    </tbody>
+                </table>
+                }
+                @if (scoreExplications.length) {
+                <ul class="volet-explications">
+                    @for (e of scoreExplications; track $index) { <li>{{ e }}</li> }
+                </ul>
+                }
+                }
+            </div>
+            }
+        </section>
+
+        <!-- 8. Comptes et soldes -->
+        <section class="volet-bloc">
+            <header (click)="basculer('comptes')">
+                <i class="pi" [ngClass]="ouverts['comptes'] ? 'pi-chevron-down' : 'pi-chevron-right'"></i>
+                <span class="volet-bloc-titre">Comptes et soldes</span>
+                @if (synthese) { <span class="volet-badge">{{ synthese.totalComptes ?? comptes.length }}</span> }
+                <span class="volet-source">{{ dossier.comptes?.etat === 'OK' ? sourceLibelle(dossier.comptes) : '' }}</span>
+            </header>
+            @if (ouverts['comptes']) {
+            <div class="volet-corps">
+                @if (dossier.comptes?.etat !== 'OK') {
+                <p class="volet-vide"><i class="pi pi-lock mr-1"></i>{{ dossier.comptes?.message || 'Comptes non disponibles' }}</p>
+                } @else if (!comptes.length) {
+                <p class="volet-vide">Aucun compte rendu par SAF.</p>
+                } @else {
+                <div class="volet-actions">
+                    <button type="button" pButton [icon]="soldesVisibles ? 'pi pi-eye-slash' : 'pi pi-eye'"
+                        [label]="soldesVisibles ? 'Masquer les soldes' : 'Afficher les soldes'" class="p-button-sm p-button-text"
+                        (click)="soldesVisibles = !soldesVisibles"></button>
+                    @if (soldesVisibles && synthese?.totalSoldeDisponible !== null && synthese?.totalSoldeDisponible !== undefined) {
+                    <span class="volet-total">Total disponible : <strong>{{ synthese?.totalSoldeDisponible | number:'1.0-0':'fr-FR' }} GNF</strong></span>
+                    }
+                </div>
+                <table class="volet-table volet-comptes">
+                    <thead>
+                        <tr><th>Compte</th><th>Catégorie</th><th>État</th><th class="text-right">Disponible</th><th>Dernier mvt</th><th></th></tr>
+                    </thead>
+                    <tbody>
+                        @for (cpt of comptes; track cpt.numCuenta) {
+                        <tr>
+                            <td>{{ cpt.numCuenta }}</td>
+                            <td>{{ cpt.categorieLibelle || cpt.codProducto || '—' }}</td>
+                            <td>{{ cpt.statutCompte || cpt.indEstado || '—' }}</td>
+                            <td class="text-right">{{ soldesVisibles ? ((cpt.salDisponible | number:'1.0-0':'fr-FR') + ' GNF') : '••••••' }}</td>
+                            <td>{{ cpt.fecUltMovimiento ? (cpt.fecUltMovimiento | date:'dd/MM/yy') : '—' }}
+                                @if (cpt.joursSansMouvement) { <br><small class="text-color-secondary">{{ cpt.joursSansMouvement }} j sans mvt</small> }
+                            </td>
+                            <td class="volet-action">
+                                <button type="button" pButton icon="pi pi-list" class="p-button-text p-button-sm" (click)="chargerTransactions(cpt)"
+                                    [loading]="!!transactionsEnCours[cpt.numCuenta]" pTooltip="5 dernières opérations (consultation journalisée)"></button>
+                            </td>
+                        </tr>
+                        @if (transactions[cpt.numCuenta]; as tx) {
+                        <tr class="volet-tx">
+                            <td colspan="6">
+                                @if (!tx.production?.length && !tx.middleware?.length) {
+                                <span class="text-color-secondary">Aucune opération récente.</span>
+                                } @else {
+                                <table class="volet-table volet-tx-table">
+                                    <tbody>
+                                        @for (t of (tx.production?.length ? tx.production : tx.middleware); track $index) {
+                                        <tr>
+                                            <td>{{ t.date ? (t.date | date:'dd/MM/yy') : '—' }}</td>
+                                            <td>{{ t.sens === 'DEPOT' ? 'Dépôt' : t.sens === 'RETRAIT' ? 'Retrait' : '—' }}</td>
+                                            <td class="text-right">{{ soldesVisibles ? (t.montant | number:'1.0-0':'fr-FR') : '••••' }}</td>
+                                            <td>{{ t.libelle }}</td>
+                                        </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                                }
+                            </td>
+                        </tr>
+                        }
+                        }
+                    </tbody>
+                </table>
+                }
+            </div>
+            }
+        </section>
+    </div>
+    }
+</p-drawer>

@@ -2415,6 +2415,14 @@ export class UserService {
     getPreSaisie$ = (numeroMembre: string) =>
         <Observable<IResponse>>this.http.get<IResponse>(`${this.server}/ecredit/demandes/pre-saisie/${encodeURIComponent(numeroMembre)}`).pipe(catchError(this.handleError));
 
+    /** Lecture DA d'un dossier : dossier d'origine, champs modifiés, crédit en cours et score à la saisie. */
+    getRenouvellementDossier$ = (demandeId: number) =>
+        <Observable<IResponse>>this.http.get<IResponse>(`${this.server}/ecredit/demandes/pre-saisie/dossiers/${demandeId}/renouvellement`).pipe(catchError(this.handleError));
+
+    /** Pré-saisie par clé secondaire : agence SAF + numéro de crédit → membre titulaire + dossier. */
+    getPreSaisieParCredit$ = (codAgencia: string, numCredito: number) =>
+        <Observable<IResponse>>this.http.get<IResponse>(`${this.server}/ecredit/demandes/pre-saisie/par-credit/${encodeURIComponent(codAgencia)}/${numCredito}`).pipe(catchError(this.handleError));
+
     /** Anti-doublon : demande encore en cours d'un membre (ni rejetée ni validée définitivement). */
     getDemandeEnCours$ = (numeroMembre: string) =>
         <Observable<IResponse>>this.http.get<IResponse>(`${this.server}/ecredit/demande-en-cours/${numeroMembre}`).pipe(catchError(this.handleError));

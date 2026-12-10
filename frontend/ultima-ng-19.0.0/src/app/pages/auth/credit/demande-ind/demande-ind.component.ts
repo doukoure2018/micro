@@ -1,5 +1,6 @@
 import { VerificationMembre, verificationBloquante } from '@/interface/membre-saf';
-import { CHAMPS_IDENTITE_FIGES, CHAMPS_REPRIS_MODIFIABLES, CreditSyntheseMembre, DossierPreSaisie, DoublonPreSaisie, OrigineChamp, ProfilRenouvellement, ReferencePreSaisie } from '@/interface/pre-saisie';
+import { CHAMPS_IDENTITE_FIGES, CHAMPS_REPRIS_MODIFIABLES, ChampSaf, CreditSyntheseMembre, DossierPreSaisie, DoublonPreSaisie, OrigineChamp, ProfilRenouvellement, ReferencePreSaisie } from '@/interface/pre-saisie';
+import { VoletSafComponent } from './volet-saf/volet-saf.component';
 import { Agence } from '@/interface/agence';
 import { Delegation } from '@/interface/delegation';
 import { DemandeFonctionnaire, DemandeIndividuel, GarantiePropose, NATURE_CREDIT_FONCTIONNAIRE, TYPE_CONTRAT_OPTIONS_FONCTIONNAIRE, demandeFonctionnaireVide, quotiteCessibleFonctionnaire } from '@/interface/demande-individuel.interface';
@@ -45,6 +46,7 @@ import { RippleModule } from 'primeng/ripple';
 import { TableModule } from 'primeng/table';
 import { TextareaModule } from 'primeng/textarea';
 import { ToastModule } from 'primeng/toast';
+import { TooltipModule } from 'primeng/tooltip';
 
 @Component({
     selector: 'app-demande-ind',
@@ -72,7 +74,9 @@ import { ToastModule } from 'primeng/toast';
         CardModule,
         PanelModule,
         ChipModule,
-        CheckboxModule
+        CheckboxModule,
+        TooltipModule,
+        VoletSafComponent
     ],
     templateUrl: './demande-ind.component.html',
     styleUrls: ['./demande-ind.component.scss'],
@@ -400,6 +404,73 @@ export class DemandeIndComponent implements OnInit {
                         detail: "Le dossier du membre n'a pas pu être lu : saisie sans reprise, le serveur revérifiera à la soumission.",
                         life: 7000
                     });
+                }
+            });
+    }
+
+    // ======================== VOLET « CE QUE SAF SAIT DU MEMBRE » (lot 2) ========================
+
+    voletVisible = false;
+    private static readonly AUCUN_VERROU: ReadonlySet<string> = new Set<string>();
+
+    /** Les champs figés, vus du volet : aucun quand l'identité est déverrouillée. Renvoie toujours la même instance. */
+    verrousActifs(): ReadonlySet<string> {
+        return this.identiteDeverrouillee ? DemandeIndComponent.AUCUN_VERROU : this.verrous;
+    }
+
+    /** Un champ repris de la fiche SAF : copié, marqué « origine SAF », modifiable. */
+    reprendreDepuisSaf(c: ChampSaf): void {
+        if (this.verrouille(c.champ)) {
+            this.messageService.add({ severity: 'warn', summary: 'Champ figé', detail: `${c.libelle} est repris du dossier précédent ; déverrouillez l'identité pour le modifier.`, life: 5000 });
+            return;
+        }
+        (this.formData as any)[c.champ] = c.valeur instanceof Date ? new Date(c.valeur) : c.valeur;
+        this.origine[c.champ] = 'SAF';
+        this.messageService.add({ severity: 'info', summary: 'Repris de SAF', detail: `${c.libelle} : ${c.affichage}`, life: 3000 });
+    }
+
+    /** Sociétaire sans dossier digi : identité, pièce, adresse, téléphone et profession proposés d'un coup. */
+    preremplirDepuisSaf(liste: ChampSaf[]): void {
+        let n = 0;
+        for (const c of liste) {
+            if (this.verrouille(c.champ)) continue;
+            (this.formData as any)[c.champ] = c.valeur instanceof Date ? new Date(c.valeur) : c.valeur;
+            this.origine[c.champ] = 'SAF';
+            n++;
+        }
+        this.messageService.add({ severity: 'info', summary: 'Identité pré-remplie depuis SAF', detail: `${n} champ(s) proposé(s) : chacun reste modifiable et porte la marque « origine SAF ». Vérifiez-les avec le client.`, life: 7000 });
+    }
+
+    /** Clé secondaire : l'agent n'a que le contrat du crédit précédent (agence SAF + n° de crédit). */
+    rechercheParCredit = false;
+    creditAgence = '';
+    creditNumero: number | null = null;
+
+    chercherParCredit(): void {
+        const agence = (this.creditAgence || '').trim();
+        const numero = this.creditNumero;
+        if (!/^\d{1,5}$/.test(agence) || !numero || numero <= 0) {
+            this.messageService.add({ severity: 'warn', summary: 'Recherche par crédit', detail: "Indiquez le code de l'agence SAF (chiffres) et le numéro du crédit.", life: 5000 });
+            return;
+        }
+        this.preSaisieEnCours = true;
+        this.creditService
+            .getPreSaisieParCredit$(agence, numero)
+            .pipe(takeUntilDestroyed(this.destroyRef))
+            .subscribe({
+                next: (response) => {
+                    this.preSaisieEnCours = false;
+                    const data = response.data as any;
+                    const dossier = data?.dossier as DossierPreSaisie | undefined;
+                    if (!dossier || !data?.numeroMembre) return;
+                    this.formData.numeroMembre = data.numeroMembre;
+                    this.reinitialiserPreSaisie();
+                    this.appliquerDossier(dossier);
+                    this.rechercheParCredit = false;
+                },
+                error: (error) => {
+                    this.preSaisieEnCours = false;
+                    this.messageService.add({ severity: 'error', summary: 'Crédit introuvable', detail: error?.message || error || `Aucun crédit n° ${numero} dans l'agence SAF ${agence}.`, life: 7000 });
                 }
             });
     }

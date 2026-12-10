@@ -1,5 +1,6 @@
 import { AnalyseChargesFonctionnaire, AnalyseCreditAgricole, DemandeFonctionnaire, DemandeIndividuel, Echeancier, NATURE_CREDIT_GROUPE, PieceJointeDemande, TYPES_GROUPE_OPTIONS, TYPE_CONTRAT_OPTIONS_FONCTIONNAIRE, demandeFonctionnaireVide, quotiteCessibleFonctionnaire } from '@/interface/demande-individuel.interface';
 import { NiveauValidationFinale, libelleNiveauValidation, niveauValidationFinale } from '@/interface/validation-seuils';
+import { RenouvellementDossier } from '@/interface/pre-saisie';
 import { EcheancierPrevisionnelComponent } from '@/pages/dashboard/credit/echeancier-previsionnel/echeancier-previsionnel.component';
 import { CreditActiviteData } from '@/service/credit-activite.model';
 import { registerLocaleData } from '@angular/common';
@@ -396,6 +397,34 @@ export class DetailComponent {
     }
 
     /**
+     * Encart « Renouvellement » (V236) : dossier d'origine, champs modifiés, crédit SAF en cours
+     * et score à la saisie, motif d'un déverrouillage de l'identité. Chargé à part : son absence
+     * ne doit jamais retarder le dossier.
+     */
+    renouvellement: RenouvellementDossier | null = null;
+
+    private chargerRenouvellement(demandeId: number): void {
+        this.renouvellement = null;
+        this.userService
+            .getRenouvellementDossier$(demandeId)
+            .pipe(takeUntilDestroyed(this.destroyRef))
+            .subscribe({
+                next: (response) => {
+                    this.renouvellement = ((response.data as any)?.renouvellement ?? null) as RenouvellementDossier | null;
+                },
+                error: () => {
+                    this.renouvellement = null;
+                }
+            });
+    }
+
+    valeurChamp(v: unknown): string {
+        if (v === null || v === undefined || v === '') return '—';
+        if (typeof v === 'number') return v.toLocaleString('fr-FR');
+        return String(v);
+    }
+
+    /**
      * Nouvelle méthode utilisant getDemandeWithGaranties$
      */
     private loadDemandeWithGaranties(): void {
@@ -474,6 +503,7 @@ export class DetailComponent {
                             error: undefined
                         }));
                         this.chargerDroitAnnulation(demandeData.demandeIndividuelId);
+                        this.chargerRenouvellement(+demandeData.demandeIndividuelId!);
 
                         this.messageService.add({
                             severity: 'success',
