@@ -1,0 +1,138 @@
+:host ::ng-deep .volet-saf-drawer {
+    width: min(44rem, 100vw);
+}
+
+.volet-saf {
+    font-size: 0.875rem;
+}
+
+.volet-alerte {
+    padding: 0.5rem 0.75rem;
+    border-radius: 6px;
+    margin-bottom: 0.75rem;
+
+    &.volet-alerte-warn {
+        background: #fffbeb;
+        border-left: 4px solid #d97706;
+        color: #92400e;
+    }
+}
+
+.volet-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+    margin-bottom: 0.5rem;
+}
+
+.volet-bloc {
+    border: 1px solid #e2e8f0;
+    border-radius: 6px;
+    margin-bottom: 0.5rem;
+
+    header {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        padding: 0.45rem 0.75rem;
+        background: #f8fafc;
+        cursor: pointer;
+        user-select: none;
+
+        .volet-bloc-titre {
+            font-weight: 600;
+        }
+
+        .volet-source {
+            margin-left: auto;
+            font-size: 0.75rem;
+            color: #64748b;
+            white-space: nowrap;
+        }
+    }
+
+    .volet-corps {
+        padding: 0.5rem 0.75rem;
+    }
+}
+
+.volet-badge {
+    font-size: 0.75rem;
+    background: #e2e8f0;
+    border-radius: 999px;
+    padding: 0 0.5rem;
+
+    &.volet-badge-warn {
+        background: #fef3c7;
+        color: #92400e;
+    }
+
+    &.volet-badge-score {
+        background: #dbeafe;
+        color: #1e40af;
+        font-weight: 600;
+    }
+}
+
+.volet-table {
+    width: 100%;
+    border-collapse: collapse;
+
+    td,
+    th {
+        padding: 0.25rem 0.4rem;
+        border-bottom: 1px solid #f1f5f9;
+        vertical-align: top;
+    }
+
+    th {
+        text-align: left;
+        font-weight: 600;
+        color: #475569;
+    }
+
+    .volet-libelle {
+        color: #475569;
+        width: 38%;
+    }
+
+    .volet-action {
+        width: 2.5rem;
+        text-align: right;
+    }
+}
+
+.volet-vide {
+    color: #64748b;
+    margin: 0;
+}
+
+.volet-explications {
+    margin: 0.25rem 0 0;
+    padding-left: 1.1rem;
+    color: #475569;
+}
+
+.volet-total {
+    color: #1e40af;
+}
+
+.volet-tx td {
+    background: #f8fafc;
+}
+
+.volet-tx-table td {
+    border-bottom: none;
+    padding: 0.15rem 0.4rem;
+}
+
+:host ::ng-deep .volet-credits {
+    .volet-credit-vivant td {
+        background: #fffbeb;
+    }
+
+    .volet-credit-exclu td {
+        color: #94a3b8;
+    }
+}

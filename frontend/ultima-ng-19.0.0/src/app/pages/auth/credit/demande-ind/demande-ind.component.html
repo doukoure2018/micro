@@ -79,6 +79,24 @@
                         <small *ngIf="preSaisieEnCours" class="text-gray-500 block mt-1">
                             <i class="pi pi-spinner pi-spin mr-1"></i>Recherche en cours : membre SAF, crédits, dossier précédent…
                         </small>
+                        @if (!preSaisieEnCours && !rechercheParCredit) {
+                        <small class="block mt-1">
+                            <a href="javascript:void(0)" class="text-primary" (click)="rechercheParCredit = true">
+                                <i class="pi pi-search mr-1"></i>Retrouver le membre par son n° de crédit SAF
+                            </a>
+                        </small>
+                        } @else if (rechercheParCredit) {
+                        <div class="recherche-credit mt-1">
+                            <input pInputText [(ngModel)]="creditAgence" [ngModelOptions]="{ standalone: true }" placeholder="Agence SAF (ex. 213)"
+                                class="recherche-credit-agence" inputmode="numeric" maxlength="5" (keypress)="onlyDigits($event)">
+                            <p-inputNumber [(ngModel)]="creditNumero" [ngModelOptions]="{ standalone: true }" placeholder="N° de crédit" [useGrouping]="false"
+                                [min]="1" styleClass="recherche-credit-numero"></p-inputNumber>
+                            <button type="button" pButton icon="pi pi-search" class="p-button-sm" (click)="chercherParCredit()"
+                                [disabled]="state().submitting" pTooltip="Retrouve le membre titulaire de ce crédit dans SAF"></button>
+                            <button type="button" pButton icon="pi pi-times" class="p-button-sm p-button-text"
+                                (click)="rechercheParCredit = false"></button>
+                        </div>
+                        }
                         <small *ngIf="membreSaf?.etat === 'INCONNU' || membreSaf?.etat === 'FORME_INVALIDE'" class="text-red-600 font-semibold block mt-1">
                             <i class="pi pi-times-circle mr-1"></i>{{ membreSaf?.message }}
                         </small>
@@ -107,6 +125,13 @@
                 <li>{{ ligne }}</li>
                 }
             </ul>
+            <div class="bandeau-actions">
+                <button type="button" pButton icon="pi pi-id-card" label="Voir ce que SAF sait du membre"
+                    class="p-button-sm p-button-outlined" (click)="voletVisible = true" [disabled]="state().submitting"></button>
+                @if (preSaisie?.fiche?.etat === 'OK' && !referenceReprise) {
+                <span class="bandeau-aide">Fiche signalétique SAF disponible : l'identité peut être pré-remplie depuis le volet.</span>
+                }
+            </div>
             @if (reference && !referenceReprise && !demandeEnCours) {
             <div class="bandeau-actions">
                 <button type="button" pButton icon="pi pi-history"
@@ -890,6 +915,11 @@
             </div>
         </div>
     </form>
+
+    <!-- Volet « Ce que SAF sait du membre » (lot 2) -->
+    <app-volet-saf [dossier]="preSaisie" [(visible)]="voletVisible" [verrous]="verrousActifs()"
+        [proposerPreremplissage]="!referenceReprise" (reprendre)="reprendreDepuisSaf($event)"
+        (preremplirTout)="preremplirDepuisSaf($event)"></app-volet-saf>
 
     <!-- Dialog Garantie -->
     <p-dialog [(visible)]="state().showGarantieDialog"

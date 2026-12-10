@@ -713,6 +713,82 @@
                     </tbody>
                 </table>
 
+                <!-- Renouvellement (V236) : d'où vient le dossier, ce qui a changé, ce que SAF disait à la saisie -->
+                @if (renouvellement && (renouvellement.origine || renouvellement.creditSafEnCours || renouvellement.scoreConfianceSaisie || renouvellement.identiteDeverrouilleeMotif || renouvellement.statutCreditSource === 'SAISIE')) {
+                <div class="mt-4 border border-blue-200 rounded-lg overflow-hidden">
+                    <div class="bg-blue-50 px-4 py-2 font-semibold text-blue-900 flex items-center gap-2">
+                        <i class="pi pi-history"></i>
+                        Renouvellement et pré-saisie
+                        @if (renouvellement.statutCreditSource === 'SAF') {
+                        <p-tag value="statut et rang calculés depuis SAF" severity="success" styleClass="ml-2"></p-tag>
+                        } @else if (renouvellement.statutCreditSource === 'SAISIE') {
+                        <p-tag value="SAF indisponible à la saisie : statut et rang déclarés par l'agent" severity="warn" styleClass="ml-2"></p-tag>
+                        }
+                    </div>
+                    <div class="px-4 py-3 text-sm">
+                        @if (renouvellement.origine; as o) {
+                        <p class="mb-2">
+                            Repris du dossier
+                            <a [routerLink]="['/dashboards/credit/individuel/attente/detail', o.demandeIndividuelId]" class="text-blue-700 font-semibold">n° {{ o.demandeIndividuelId }}</a>
+                            du {{ o.createdAt | date:'dd/MM/yyyy' }}
+                            ({{ o.montantDemande | number:'1.0-0':'fr-FR' }} GNF sur {{ o.dureeDemande }} mois, état {{ o.validationState }})
+                            — {{ renouvellement.nbChampsRepris }} champ(s) pré-rempli(s).
+                            @if (state().demandeIndividuel?.montantDemande && o.montantDemande) {
+                            <span class="ml-1">Montant demandé : <strong>{{ state().demandeIndividuel?.montantDemande | number:'1.0-0':'fr-FR' }}</strong> GNF
+                                ({{ ((state().demandeIndividuel?.montantDemande! - o.montantDemande) / o.montantDemande * 100) | number:'1.0-0' }} % par rapport au précédent).</span>
+                            }
+                        </p>
+                        }
+                        @if (renouvellement.creditSafEnCours; as c) {
+                        <p class="mb-2 text-orange-800">
+                            <i class="pi pi-exclamation-triangle mr-1"></i>
+                            Crédit SAF encore en cours à la saisie : n° {{ c.numCredito }} ({{ c.produit }}), solde {{ c.monSaldo | number:'1.0-0':'fr-FR' }} GNF,
+                            {{ c.situation }}{{ c.joursRetard ? ', ' + c.joursRetard + ' jour(s) de retard' : '' }}{{ c.confirmeProduction ? ' — confirmé en production' : ' — copie de la veille' }}.
+                        </p>
+                        }
+                        @if (renouvellement.scoreConfianceSaisie; as s) {
+                        <p class="mb-2">
+                            Score de confiance à la saisie :
+                            @if (s.nouveauMembre) { <strong>nouveau membre</strong> } @else { <strong>{{ s.classe }}</strong> — {{ s.classeLibelle }} ({{ s.score }}/100, {{ s.creditsAnalyses }} crédit(s)) }
+                        </p>
+                        }
+                        @if (renouvellement.identiteDeverrouilleeMotif) {
+                        <p class="mb-2 text-red-700">
+                            <i class="pi pi-lock-open mr-1"></i>
+                            Identité reprise puis modifiée par l'agent. Motif : « {{ renouvellement.identiteDeverrouilleeMotif }} »
+                        </p>
+                        }
+                        @if (renouvellement.champsModifies.length) {
+                        <details>
+                            <summary class="cursor-pointer text-blue-800">{{ renouvellement.champsModifies.length }} champ(s) différent(s) du dossier d'origine</summary>
+                            <table class="w-full mt-2">
+                                <thead>
+                                    <tr class="text-left text-gray-600">
+                                        <th class="py-1 pr-3">Champ</th>
+                                        <th class="py-1 pr-3">Dossier d'origine</th>
+                                        <th class="py-1 pr-3">Cette demande</th>
+                                        <th class="py-1">Origine</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @for (m of renouvellement.champsModifies; track m.champ) {
+                                    <tr class="border-t border-gray-100">
+                                        <td class="py-1 pr-3 text-gray-700">{{ m.libelle }}</td>
+                                        <td class="py-1 pr-3 text-gray-500">{{ valeurChamp(m.avant) }}</td>
+                                        <td class="py-1 pr-3 font-semibold">{{ valeurChamp(m.apres) }}</td>
+                                        <td class="py-1 text-gray-500">{{ m.origine === 'DOSSIER' ? 'repris puis modifié' : m.origine === 'SAF' ? 'repris de SAF' : m.origine === 'SAISIE' ? 'saisi' : '' }}</td>
+                                    </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </details>
+                        } @else if (renouvellement.origine) {
+                        <p class="text-gray-600 mb-0">Aucune différence avec le dossier d'origine sur l'identité, l'adresse, l'activité et les modalités comparées.</p>
+                        }
+                    </div>
+                </div>
+                }
+
                 <!-- Groupe agricole (CAS / CAS-R) : échéancier prévisionnel avec moratoire (V147), calcul backend -->
                 <div *ngIf="isGroupeAgricole() && (state().echeancier || state().echeancierErreur)" class="mt-6">
                     <app-echeancier-previsionnel [echeancier]="state().echeancier" [erreur]="state().echeancierErreur"
