@@ -937,16 +937,23 @@ public class PortefeuilleRepository {
             ) imp
             OUTER APPLY (
                 SELECT COUNT(*) AS NB_ECHEANCES,
-                       SUM(CASE WHEN pp.FEC_CANCELACION IS NOT NULL THEN 1 ELSE 0 END) AS NB_PAYEES,
-                       SUM(CASE WHEN pp.FEC_CANCELACION IS NULL AND cr.FEC_CANCELACION IS NULL
-                                 AND pp.FEC_CUOTA < :aujourdhui THEN 1 ELSE 0 END) AS NB_IMPAYEES_ECHUES,
-                       MAX(CASE WHEN pp.FEC_CUOTA < COALESCE(pp.FEC_CANCELACION, cr.FEC_CANCELACION, :aujourdhui)
-                                THEN DATEDIFF(day, pp.FEC_CUOTA,
-                                              COALESCE(pp.FEC_CANCELACION, cr.FEC_CANCELACION, :aujourdhui))
-                                ELSE 0 END) AS RETARD_MAX_JOURS
-                FROM PR.PR_PLAN_PAGOS pp
-                WHERE pp.COD_EMPRESA = cr.COD_EMPRESA AND pp.COD_AGENCIA = cr.COD_AGENCIA
-                  AND pp.NUM_CREDITO = cr.NUM_CREDITO AND pp.NUM_CUOTA <> 0
+                       SUM(x.PAYEE) AS NB_PAYEES,
+                       SUM(CASE WHEN x.PAYEE = 0 AND x.CREDIT_OUVERT = 1 AND x.FEC_CUOTA < :aujourdhui
+                                THEN 1 ELSE 0 END) AS NB_IMPAYEES_ECHUES,
+                       MAX(CASE WHEN x.FEC_CUOTA < x.BORNE THEN DATEDIFF(day, x.FEC_CUOTA, x.BORNE) ELSE 0 END)
+                           AS RETARD_MAX_JOURS
+                FROM (
+                    -- La borne (date de paiement, sinon cloture du credit, sinon aujourd'hui) est
+                    -- calculee ligne a ligne AVANT l'agregation : SQL Server refuse une colonne du
+                    -- credit (reference externe) melee a des colonnes du plan dans un agregat (8124).
+                    SELECT pp.FEC_CUOTA,
+                           CASE WHEN pp.FEC_CANCELACION IS NULL THEN 0 ELSE 1 END AS PAYEE,
+                           CASE WHEN cr.FEC_CANCELACION IS NULL THEN 1 ELSE 0 END AS CREDIT_OUVERT,
+                           COALESCE(pp.FEC_CANCELACION, cr.FEC_CANCELACION, :aujourdhui) AS BORNE
+                    FROM PR.PR_PLAN_PAGOS pp
+                    WHERE pp.COD_EMPRESA = cr.COD_EMPRESA AND pp.COD_AGENCIA = cr.COD_AGENCIA
+                      AND pp.NUM_CREDITO = cr.NUM_CREDITO AND pp.NUM_CUOTA <> 0
+                ) x
             ) pl
             WHERE cr.COD_EMPRESA = '00000' AND cr.COD_CLIENTE = :codCliente
             ORDER BY cr.FEC_APERTURA DESC, cr.NUM_CREDITO DESC
