@@ -41,4 +41,6 @@ export interface PersonnePhysique {
     createdAt?: string;
     updatedAt?: string;
     correctionStatut?: string;
+    /** V238 : date de la retouche du valideur avant validation ; absente si validee telle que saisie. */
+    retoucheLe?: string | number[] | null;
 }

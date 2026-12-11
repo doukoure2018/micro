@@ -296,6 +296,7 @@ export class UpdateCorrectionPersonnePhysiqueComponent implements OnInit {
                             this.processDateFields(personnePhysique);
                         }
 
+                        this.retouche = (response.data as any)?.retouche ?? null;
                         this.state.update((s) => ({
                             ...s,
                             correctionApres: personnePhysique,
@@ -966,6 +967,16 @@ export class UpdateCorrectionPersonnePhysiqueComponent implements OnInit {
     retouches = signal<ChampRetouche[]>([]);
     /** Le champ qu'un refus du serveur a nomme (V238 lot 2) : mis en evidence jusqu'a ce qu'il soit retouche. */
     champEnErreur = signal<string | null>(null);
+    /** Lot 3 : la retouche que porte une fiche deja validee (qui, quand, champs), lue avec la fiche. */
+    retouche: { retoucheParNom?: string; retoucheLe?: any; champs?: ChampRetouche[] } | null = null;
+
+    dateRetouche(): string {
+        const v = this.retouche?.retoucheLe;
+        if (!v) return '';
+        if (Array.isArray(v)) return this.arrayToDateTimeString(v);
+        const d = typeof v === 'number' ? new Date(v) : new Date(String(v));
+        return isNaN(d.getTime()) ? String(v) : d.toLocaleString('fr-FR');
+    }
     private referentielsSafCharges = false;
 
     private static readonly CHAMPS_FIGES = ['codCliente', 'codeAgence', 'pays'];

@@ -143,6 +143,7 @@ export class AuditActionsComponent implements OnInit {
         { label: 'Habilitations', value: 'HABILITATION' },
         { label: 'Signalements de téléphone', value: 'SIGNALEMENT' },
         { label: 'Crédits négatifs', value: 'CREDIT_NEGATIF' },
+        { label: 'Corrections retouchées par le valideur', value: 'RETOUCHE_CORRECTION' },
         { label: 'Consultations de l’Audit', value: 'CONSULTATION' }
     ];
 
@@ -237,7 +238,7 @@ export class AuditActionsComponent implements OnInit {
 
     severite(t: string): 'info' | 'success' | 'warn' | 'danger' | 'secondary' {
         if (t === 'COMPTE' || t === 'HABILITATION') return 'danger';
-        if (t === 'CORRECTION_NUMERO' || t === 'CREDIT_NEGATIF') return 'warn';
+        if (t === 'CORRECTION_NUMERO' || t === 'CREDIT_NEGATIF' || t === 'RETOUCHE_CORRECTION') return 'warn';
         if (t === 'DECISION') return 'info';
         if (t === 'CONSULTATION') return 'secondary';
         return 'success';

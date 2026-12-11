@@ -297,11 +297,11 @@ interface Etape {
             } @else {
             <h4 class="mt-0">Agents</h4>
             <p-table [value]="psAgents()" styleClass="p-datatable-sm mb-3">
-                <ng-template pTemplate="header"><tr><th>Agent</th><th class="text-right">Corrections saisies</th><th class="text-right">Validations</th><th class="text-right">Validations en 7 j</th></tr></ng-template>
+                <ng-template pTemplate="header"><tr><th>Agent</th><th class="text-right">Corrections saisies</th><th class="text-right">Validations</th><th class="text-right">Validations en 7 j</th><th class="text-right" pTooltip="Fiches dont il a retouché la saisie d'un autre agent avant de valider">Retouches</th></tr></ng-template>
                 <ng-template pTemplate="body" let-a>
-                    <tr><td>{{ a.nom }}</td><td class="text-right">{{ a.saisies }}</td><td class="text-right">{{ a.validations }}</td><td class="text-right" [class.text-red-600]="a.validations7j === 0">{{ a.validations7j }}</td></tr>
+                    <tr><td>{{ a.nom }}</td><td class="text-right">{{ a.saisies }}</td><td class="text-right">{{ a.validations }}</td><td class="text-right" [class.text-red-600]="a.validations7j === 0">{{ a.validations7j }}</td><td class="text-right" [class.text-blue-700]="a.retouches > 0">{{ a.retouches || 0 }}</td></tr>
                 </ng-template>
-                <ng-template pTemplate="emptymessage"><tr><td colspan="4" class="text-center text-gray-500 py-3">Aucun agent actif sur ce point de service.</td></tr></ng-template>
+                <ng-template pTemplate="emptymessage"><tr><td colspan="5" class="text-center text-gray-500 py-3">Aucun agent actif sur ce point de service.</td></tr></ng-template>
             </p-table>
             <h4>Fiches des lots ouverts</h4>
             <p-table [value]="psFiches()" styleClass="p-datatable-sm" [paginator]="true" [rows]="15">
@@ -309,7 +309,7 @@ interface Etape {
                 <ng-template pTemplate="body" let-f>
                     <tr>
                         <td class="font-mono">{{ f.codCliente }}</td><td>{{ f.nomMembre }}</td><td>{{ f.observation }} @if (f.reprise) {<span class="ml-1 px-2 py-0.5 rounded bg-orange-100 text-orange-800 text-xs font-semibold whitespace-nowrap" [title]="'Déjà corrigé et validé le ' + date(f.corrigeAvantLe) + ' : le fichier le montre encore en anomalie'">Reprise</span>}</td><td>{{ date(f.dateImport) }}</td><td>J+{{ f.jours }}</td>
-                        <td><p-tag [value]="libelleFiche(f.etat)" [severity]="severiteFiche(f.etat)"></p-tag>@if (f.etat === 'ECARTEE') {<div class="text-xs text-gray-600 mt-1">{{ f.motifEcartLibelle }}</div>}</td>
+                        <td><p-tag [value]="libelleFiche(f.etat)" [severity]="severiteFiche(f.etat)"></p-tag>@if (f.etat === 'ECARTEE') {<div class="text-xs text-gray-600 mt-1">{{ f.motifEcartLibelle }}</div>}@if (f.retouchee) {<div class="text-xs text-blue-700 mt-1" [title]="'Champs retouchés : ' + (f.retoucheeChamps || '')">après retouche par {{ f.retoucheePar || 'le valideur' }}</div>}</td>
                         <td>{{ f.saisiPar }}</td>
                     </tr>
                 </ng-template>
