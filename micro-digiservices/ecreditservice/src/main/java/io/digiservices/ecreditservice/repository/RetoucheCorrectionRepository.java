@@ -24,6 +24,35 @@ public class RetoucheCorrectionRepository {
     private final JdbcClient jdbcClient;
     private final ObjectMapper objectMapper;
 
+    /**
+     * Lot 3 — la retouche d'une fiche, pour l'ecran de detail : qui, quand, et les champs (liste JSON
+     * lue en texte puis convertie). Vide si la fiche a ete validee telle que saisie.
+     */
+    public java.util.Optional<java.util.Map<String, Object>> lire(String codCliente) {
+        java.util.List<java.util.Map<String, Object>> lignes = jdbcClient.sql("""
+                        SELECT pp.retouche_par_user_id AS "retoucheParUserId",
+                               TRIM(COALESCE(u.first_name, '') || ' ' || COALESCE(u.last_name, '')) AS "retoucheParNom",
+                               pp.retouche_le AS "retoucheLe",
+                               pp.retouche_champs::text AS "champsJson"
+                          FROM personne_physique pp
+                          LEFT JOIN users u ON u.user_id = pp.retouche_par_user_id
+                         WHERE pp.cod_cliente = :c AND pp.retouche_par_user_id IS NOT NULL
+                        """)
+                .param("c", codCliente).query().listOfRows();
+        if (lignes.isEmpty()) {
+            return java.util.Optional.empty();
+        }
+        java.util.Map<String, Object> l = new java.util.HashMap<>(lignes.get(0));
+        Object json = l.remove("champsJson");
+        try {
+            l.put("champs", json == null ? java.util.List.of()
+                    : objectMapper.readValue(String.valueOf(json), new com.fasterxml.jackson.core.type.TypeReference<java.util.List<java.util.Map<String, Object>>>() {}));
+        } catch (JsonProcessingException e) {
+            l.put("champs", java.util.List.of());
+        }
+        return java.util.Optional.of(l);
+    }
+
     public int appliquer(RetoucheValidationDTO retouche, Long validateurId) {
         UpdateFicheSignaletiqueDTO f = retouche.getFiche();
         String champsJson;

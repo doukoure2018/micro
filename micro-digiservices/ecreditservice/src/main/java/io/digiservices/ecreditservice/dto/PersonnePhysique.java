@@ -79,6 +79,8 @@ public class PersonnePhysique {
     private Integer idUser;
     private Integer idManagerAgent;
     private String correctionStatut;
+    /** V238 : date de la retouche du valideur avant validation ; nulle si validee telle que saisie. */
+    private LocalDateTime retoucheLe;
 
     // Métadonnées
     private LocalDateTime createdAt;

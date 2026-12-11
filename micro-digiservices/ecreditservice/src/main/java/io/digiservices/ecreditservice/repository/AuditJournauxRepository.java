@@ -451,6 +451,18 @@ public class AuditJournauxRepository {
                 SELECT t.date_consultation, 'CONSULTATION', COALESCE(t.par_nom, ''),
                        COALESCE(t.objet, ''), t.ecran || COALESCE(' · ' || t.detail, ''), 'audit_consultation'
                   FROM audit_consultation t
+                UNION ALL
+                SELECT pp.retouche_le::timestamptz, 'RETOUCHE_CORRECTION',
+                       COALESCE((SELECT TRIM(COALESCE(u.first_name,'') || ' ' || COALESCE(u.last_name,''))
+                                   FROM users u WHERE u.user_id = pp.retouche_par_user_id), ''),
+                       'Membre ' || pp.cod_cliente || COALESCE(' · ' || NULLIF(TRIM(pp.nom_cliente), ''), ''),
+                       'saisie de ' || COALESCE((SELECT TRIM(COALESCE(u.first_name,'') || ' ' || COALESCE(u.last_name,''))
+                                   FROM users u WHERE u.user_id = pp.id_user), 'agent ' || pp.id_user)
+                           || ' retouchee puis validee : '
+                           || COALESCE((SELECT STRING_AGG(COALESCE(c->>'libelle', c->>'champ') || ' (' || COALESCE(c->>'valeurAgent', '') || ' → ' || COALESCE(c->>'valeurValideur', '') || ')', ' ; ')
+                                         FROM jsonb_array_elements(COALESCE(pp.retouche_champs, '[]'::jsonb)) c), ''),
+                       'personne_physique'
+                  FROM personne_physique pp WHERE pp.retouche_le IS NOT NULL
             )
             SELECT quand, type, compte, objet, detail, origine
               FROM actions

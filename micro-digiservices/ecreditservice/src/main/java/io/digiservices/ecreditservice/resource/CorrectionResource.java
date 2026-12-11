@@ -1129,6 +1129,8 @@ public class CorrectionResource {
 
                 // Ajouter le motif seulement s'il est présent
                 motifOpt.ifPresent(motif -> responseData.put("motif", motif));
+                // V238 lot 3 : la retouche du valideur, si la fiche en porte une
+                retoucheRepository.lire(codCliente).ifPresent(r -> responseData.put("retouche", r));
 
                 return ResponseEntity.ok(
                         getResponse(request,

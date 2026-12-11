@@ -274,12 +274,18 @@ public class CorrectionLotRepository {
                        l.date_import AS "dateImport", (CURRENT_DATE - l.date_import::date) AS "jours",
                        pp.id_user AS "saisiParUserId",
                        TRIM(COALESCE(us.first_name, '') || ' ' || COALESCE(us.last_name, '')) AS "saisiPar",
+                       pp.retouche_par_user_id IS NOT NULL AS "retouchee",
+                       TRIM(COALESCE(ur.first_name, '') || ' ' || COALESCE(ur.last_name, '')) AS "retoucheePar",
+                       pp.retouche_le AS "retoucheeLe",
+                       (SELECT STRING_AGG(COALESCE(c->>'libelle', c->>'champ'), ', ')
+                          FROM jsonb_array_elements(COALESCE(pp.retouche_champs, '[]'::jsonb)) c) AS "retoucheeChamps",
                 """ + ETAT + """
                        AS etat
                   FROM correction_lot_fiche f
                   JOIN correction_lot l ON l.id = f.lot_id
                   LEFT JOIN personne_physique pp ON pp.cod_cliente = f.cod_cliente
                   LEFT JOIN users us ON us.user_id = pp.id_user
+                  LEFT JOIN users ur ON ur.user_id = pp.retouche_par_user_id
                   LEFT JOIN correction_lot_motif_ecart me ON me.code = f.motif_ecart
                   LEFT JOIN\s""" + PV + """
                         pv ON pv.code = f.code_ps
@@ -515,7 +521,11 @@ public class CorrectionLotRepository {
                          WHERE f.code_ps = :code AND f.valide_par_user_id = u.user_id) AS "validations",
                        (SELECT COUNT(*) FROM correction_lot_fiche f JOIN correction_lot l ON l.id = f.lot_id AND l.statut = 'EN_COURS'
                          WHERE f.code_ps = :code AND f.valide_par_user_id = u.user_id
-                           AND f.date_fin >= NOW() - INTERVAL '7 days') AS "validations7j"
+                           AND f.date_fin >= NOW() - INTERVAL '7 days') AS "validations7j",
+                       (SELECT COUNT(*) FROM correction_lot_fiche f JOIN correction_lot l ON l.id = f.lot_id AND l.statut = 'EN_COURS'
+                          JOIN personne_physique pp ON pp.cod_cliente = f.cod_cliente
+                         WHERE f.code_ps = :code AND pp.retouche_par_user_id = u.user_id
+                           AND pp.retouche_le >= l.date_import) AS "retouches"
                   FROM users u
                   JOIN pointvente p ON p.id = u.pointvente_id
                  WHERE p.code = :code AND COALESCE(u.enabled, FALSE)
