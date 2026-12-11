@@ -278,8 +278,15 @@ interface Etape {
             </div>
 
             <!-- 4. Les directeurs d'agence : en fiches rapportées au stock SAF, jamais en lots -->
-            @if (s.scoreDa?.lignes?.length) {
-            <h3 class="text-base font-semibold mt-4">Directeurs d'agence <span class="font-normal text-gray-600">— score sur 100 en fiches rapportées au stock d'anomalies de l'agence (SAF), jamais en lots · calcul du {{ s.scoreDa.jour ? date(s.scoreDa.jour) : '—' }}, période de {{ s.parametres.scorePeriodeJours }} jours</span></h3>
+            <h3 class="text-base font-semibold mt-4">Directeurs d'agence <span class="font-normal text-gray-600">— score sur 100 en fiches rapportées au stock d'anomalies de l'agence (SAF), jamais en lots · {{ s.scoreDa?.jour ? 'calcul du ' + date(s.scoreDa.jour) : 'aucun calcul encore' }}, période de {{ s.parametres.scorePeriodeJours }} jours</span></h3>
+            @if (!s.scoreDa?.lignes?.length) {
+            <div class="p-4 rounded-xl border bg-gray-50 text-sm text-gray-700 mb-4">
+                <p class="m-0"><i class="pi pi-info-circle mr-2"></i>Le score n'est pas encore calculé. Il se calcule chaque nuit à 04h20 GMT après la photo du stock d'anomalies de chaque point de service dans SAF.</p>
+                @if (peutRegler()) {
+                <p class="mt-2 mb-0">Pour ne pas attendre : <button pButton type="button" icon="pi pi-star" label="Lancer la photo SAF et le calcul" class="p-button-sm" [loading]="scoreEnCours()" (click)="recalculerScoreDa()"></button> <span class="text-gray-600">(185 points de service, 10 à 20 minutes ; actualisez ensuite la page).</span></p>
+                }
+            </div>
+            } @else {
             <p-table [value]="s.scoreDa.lignes" styleClass="p-datatable-sm mb-4" [rowHover]="true" sortMode="single" sortField="_scoreTri" [sortOrder]="1">
                 <ng-template pTemplate="header">
                     <tr>
