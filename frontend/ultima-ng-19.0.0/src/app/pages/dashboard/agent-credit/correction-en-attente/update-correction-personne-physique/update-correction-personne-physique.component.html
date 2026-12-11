@@ -80,10 +80,9 @@
     <!-- Main Content -->
     <div class="content-grid">
         <!-- Left Panel - Correction AVANT (SAF) -->
-        <p-panel header="CORRECTION AVANT (SAF SQL Server)" [toggleable]="true">
+        <p-panel header="CORRECTION AVANT" [toggleable]="true">
             <ng-template pTemplate="icons">
-                <p-chip label="Source: SAF" styleClass="custom-chip-info">
-                </p-chip>
+                <span class="panel-sous-titre">Fiche actuelle du membre</span>
             </ng-template>
 
             <div class="panel-content">
@@ -91,7 +90,7 @@
                 <div *ngIf="state().loadingAvant" class="loading-state">
                     <p-progressSpinner styleClass="w-4rem h-4rem" strokeWidth="3">
                     </p-progressSpinner>
-                    <p>Chargement des données SAF...</p>
+                    <p>Chargement de la fiche actuelle...</p>
                 </div>
 
                 <!-- Error State -->
@@ -106,9 +105,9 @@
                 <!-- Data Display -->
                 <div *ngIf="state().correctionAvant && !state().loadingAvant" class="data-display">
                     <div class="info-grid">
-                        <div class="info-item" *ngFor="let item of state().comparisons">
+                        <div class="info-item" *ngFor="let item of state().comparisons" [class.info-item-modifiee]="item.isDifferent">
                             <label>{{ item.label }}</label>
-                            <span class="value">{{ getFormattedDisplayValue(item.avant, item.field, 'avant') }}</span>
+                            <span class="value" [class.valeur-remplacee]="item.isDifferent">{{ getFormattedDisplayValue(item.avant, item.field, 'avant') }}</span>
                         </div>
                     </div>
                 </div>
@@ -122,10 +121,12 @@
         </p-panel>
 
         <!-- Right Panel - Correction APRES (PostgreSQL) -->
-        <p-panel header="CORRECTION APRES (PostgreSQL)" [toggleable]="true">
+        <p-panel header="CORRECTION APRES" [toggleable]="true">
             <ng-template pTemplate="icons">
-                <p-chip label="Source: PostgreSQL" styleClass="custom-chip-success">
-                </p-chip>
+                <span class="panel-sous-titre">Correction saisie</span>
+                <p-tag *ngIf="hasBothData()" [value]="differenceCount() + ' champ(s) modifié(s)'"
+                    [severity]="differenceCount() > 0 ? 'warn' : 'success'" class="ml-2">
+                </p-tag>
             </ng-template>
 
             <div class="panel-content">
@@ -133,7 +134,7 @@
                 <div *ngIf="state().loadingApres" class="loading-state">
                     <p-progressSpinner styleClass="w-4rem h-4rem" strokeWidth="3">
                     </p-progressSpinner>
-                    <p>Chargement des données PostgreSQL...</p>
+                    <p>Chargement de la correction...</p>
                 </div>
 
                 <!-- Error State -->
@@ -148,7 +149,7 @@
                 <!-- Data Display -->
                 <div *ngIf="state().correctionApres && !state().loadingApres" class="data-display">
                     <div class="info-grid">
-                        <div class="info-item" *ngFor="let item of state().comparisons">
+                        <div class="info-item" *ngFor="let item of state().comparisons" [class.info-item-modifiee]="item.isDifferent">
                             <label>{{ item.label }}</label>
                             <span class="value" [class.highlight-difference]="item.isDifferent">
                                 {{ getFormattedDisplayValue(item.apres, item.field, 'apres') }}
@@ -165,78 +166,6 @@
             </div>
         </p-panel>
     </div>
-
-    <!-- Comparison Table (shown when both data are available) -->
-    <p-card *ngIf="hasBothData()" styleClass="comparison-card">
-        <ng-template pTemplate="header">
-            <div class="comparison-header">
-                <h3>
-                    <i class="pi pi-chart-line"></i>
-                    Tableau de Comparaison
-                </h3>
-                <p-chip [label]="differenceCount() + ' différence(s) trouvée(s)'"
-                    [styleClass]="differenceCount() > 0 ? 'custom-chip-warning' : 'custom-chip-success'">
-                </p-chip>
-            </div>
-        </ng-template>
-
-        <p-table [value]="state().comparisons" [paginator]="true" [rows]="10" [rowsPerPageOptions]="[10, 25, 50]"
-            styleClass="p-datatable-striped">
-
-            <ng-template pTemplate="header">
-                <tr>
-                    <th style="width: 25%">Champ</th>
-                    <th style="width: 30%">Avant (SAF)</th>
-                    <th style="width: 30%">Après (PostgreSQL)</th>
-                    <th style="width: 15%">État</th>
-                </tr>
-            </ng-template>
-
-            <ng-template pTemplate="body" let-comparison>
-                <tr [class.row-different]="comparison.isDifferent">
-                    <td>
-                        <strong>{{ comparison.label }}</strong>
-                    </td>
-                    <td>
-                        <span class="value-display">
-                            {{ getFormattedDisplayValue(comparison.avant, comparison.field, 'avant') }}
-                        </span>
-                    </td>
-                    <td>
-                        <span class="value-display" [class.text-warning]="comparison.isDifferent">
-                            {{ getFormattedDisplayValue(comparison.apres, comparison.field, 'apres') }}
-                        </span>
-                    </td>
-                    <td>
-                        <p-tag [value]="comparison.isDifferent ? 'Différent' : 'Identique'"
-                            [severity]="getDifferenceSeverity(comparison.isDifferent)">
-                        </p-tag>
-                    </td>
-                </tr>
-            </ng-template>
-
-            <ng-template pTemplate="emptymessage">
-                <tr>
-                    <td colspan="4" class="text-center">
-                        Aucune donnée à comparer
-                    </td>
-                </tr>
-            </ng-template>
-
-            <ng-template pTemplate="summary">
-                <div class="comparison-summary">
-                    <span class="summary-item">
-                        <i class="pi pi-check-circle text-success"></i>
-                        Identiques: <strong>{{ getIdentiquesCount() }}</strong>
-                    </span>
-                    <span class="summary-item">
-                        <i class="pi pi-exclamation-circle text-warning"></i>
-                        Différents: <strong>{{ differenceCount() }}</strong>
-                    </span>
-                </div>
-            </ng-template>
-        </p-table>
-    </p-card>
 
     <!-- Rejection Dialog -->
     <p-dialog [(visible)]="state().showRejectionDialog" header="Rejeter la Correction" [modal]="true"

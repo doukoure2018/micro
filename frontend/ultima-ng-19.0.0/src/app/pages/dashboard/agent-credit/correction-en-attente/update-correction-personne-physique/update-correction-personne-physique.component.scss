@@ -97,6 +97,11 @@
                             border-bottom: none;
                         }
 
+                        &.info-item-modifiee {
+                            background: var(--orange-50);
+                            box-shadow: inset 3px 0 0 var(--orange-400);
+                        }
+
                         label {
                             font-weight: 600;
                             color: var(--text-color-secondary);
@@ -111,6 +116,12 @@
                                 color: var(--orange-600);
                                 font-weight: 600;
                             }
+
+                            &.valeur-remplacee {
+                                color: var(--text-color-secondary);
+                                text-decoration: line-through;
+                                text-decoration-color: var(--orange-400);
+                            }
                         }
                     }
                 }
@@ -118,110 +129,11 @@
         }
     }
 
-    .comparison-card {
-        ::ng-deep .p-card-header {
-            padding: 1rem 1.5rem;
-            border-bottom: 1px solid var(--surface-border);
-        }
-
-        .comparison-header {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-
-            h3 {
-                margin: 0;
-                font-size: 1.25rem;
-                font-weight: 600;
-                display: flex;
-                align-items: center;
-                gap: 0.5rem;
-
-                i {
-                    color: var(--primary-color);
-                }
-            }
-        }
-
-        .row-different {
-            background-color: var(--orange-50) !important;
-
-            @media (prefers-color-scheme: dark) {
-                background-color: rgba(251, 146, 60, 0.1) !important;
-            }
-        }
-
-        .value-display {
-            font-size: 0.95rem;
-
-            &.text-warning {
-                color: var(--orange-600);
-                font-weight: 600;
-            }
-        }
-
-        .comparison-summary {
-            display: flex;
-            gap: 2rem;
-            padding: 1rem 0;
-
-            .summary-item {
-                display: flex;
-                align-items: center;
-                gap: 0.5rem;
-                color: var(--text-color-secondary);
-
-                i {
-                    font-size: 1rem;
-
-                    &.text-success {
-                        color: var(--green-500);
-                    }
-
-                    &.text-warning {
-                        color: var(--orange-500);
-                    }
-                }
-
-                strong {
-                    color: var(--text-color);
-                    font-weight: 600;
-                }
-            }
-        }
-    }
 
     // Custom chip styles
     ::ng-deep {
-        .custom-chip-info {
-            background-color: var(--blue-100);
-            color: var(--blue-700);
 
-            .p-chip-text {
-                font-weight: 600;
-                font-size: 0.875rem;
-            }
-        }
 
-        .custom-chip-success {
-            background-color: var(--green-100);
-            color: var(--green-700);
-
-            .p-chip-text {
-                font-weight: 600;
-                font-size: 0.875rem;
-            }
-        }
-
-        .custom-chip-warning {
-            background-color: var(--orange-100);
-            color: var(--orange-700);
-
-            .p-chip-text {
-                font-weight: 600;
-                font-size: 0.875rem;
-            }
-        }
     }
 }
 
@@ -229,20 +141,8 @@
 @media (prefers-color-scheme: dark) {
     .correction-detail-container {
         ::ng-deep {
-            .custom-chip-info {
-                background-color: rgba(59, 130, 246, 0.2);
-                color: var(--blue-300);
-            }
 
-            .custom-chip-success {
-                background-color: rgba(34, 197, 94, 0.2);
-                color: var(--green-300);
-            }
 
-            .custom-chip-warning {
-                background-color: rgba(251, 146, 60, 0.2);
-                color: var(--orange-300);
-            }
         }
     }
 }
@@ -289,12 +189,6 @@
             }
         }
 
-        .comparison-card {
-            .comparison-summary {
-                flex-direction: column;
-                gap: 0.5rem;
-            }
-        }
     }
 }
 
@@ -356,15 +250,9 @@
     }
 }
 
-// Also update the comparison card to show rejection status
-.comparison-card {
-    &.rejected {
-        ::ng-deep .p-card {
-            border: 2px solid var(--orange-400);
 
-            .p-card-header {
-                background-color: rgba(251, 191, 36, 0.05);
-            }
-        }
-    }
+.panel-sous-titre {
+    font-size: 0.8rem;
+    color: var(--text-color-secondary);
+    margin-right: 0.5rem;
 }
