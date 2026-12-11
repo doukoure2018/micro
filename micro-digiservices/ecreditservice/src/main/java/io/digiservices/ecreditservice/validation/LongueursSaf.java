@@ -32,6 +32,14 @@ public final class LongueursSaf {
         return erreurs.isEmpty() ? null : String.join(" ; ", erreurs);
     }
 
+    /** Le premier champ hors longueur, par son nom dans la fiche (conjoint, nomBeneficiario, relacBeneficiario) ; null si conforme. */
+    public static String champ(String conjoint, String nomBeneficiaire, String relationBeneficiaire) {
+        if (conjoint != null && conjoint.trim().length() > CONJOINT) return "conjoint";
+        if (nomBeneficiaire != null && nomBeneficiaire.trim().length() > NOM_BENEFICIAIRE) return "nomBeneficiario";
+        if (relationBeneficiaire != null && relationBeneficiaire.trim().length() > RELATION_BENEFICIAIRE) return "relacBeneficiario";
+        return null;
+    }
+
     private static void verifier(List<String> erreurs, String libelle, String valeur, int max) {
         if (valeur != null && valeur.trim().length() > max) {
             erreurs.add(libelle + " ne doit pas dépasser " + max + " caractères (saisi : "

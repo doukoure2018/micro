@@ -59,6 +59,7 @@ public class CorrectionResource {
 
     private final ConsultationTransactionsRepository consultationTransactionsRepository;
     private final RetoucheCorrectionRepository retoucheRepository;
+    private final io.digiservices.ecreditservice.notification.NotificationMobileService notificationsMobiles;
 
     /** Périmètre d'action de l'agent connecté : code de son point de service (préfixe des numéros membre). */
     @GetMapping("/perimetre/agent")
@@ -377,8 +378,9 @@ public class CorrectionResource {
                 updateFicheSignaletiqueDTO.getRelacBeneficiario());
         if (longueurs != null) {
             log.warn("Correction PP {} refusée avant SAF : {}", updateFicheSignaletiqueDTO.getCodCliente(), longueurs);
-            return ResponseEntity.badRequest()
-                    .body(getResponse(request, Map.of("error", longueurs), longueurs, BAD_REQUEST));
+            return refuser(request, longueurs, io.digiservices.ecreditservice.validation.LongueursSaf.champ(
+                    updateFicheSignaletiqueDTO.getConjoint(), updateFicheSignaletiqueDTO.getNomBeneficiario(),
+                    updateFicheSignaletiqueDTO.getRelacBeneficiario()));
         }
 
         try {
@@ -392,30 +394,26 @@ public class CorrectionResource {
             String refusActivite = controlerActiviteContreSaf(updateFicheSignaletiqueDTO, avertissements);
             if (refusActivite != null) {
                 log.warn("Correction PP {} refusée avant SAF : {}", updateFicheSignaletiqueDTO.getCodCliente(), refusActivite);
-                return ResponseEntity.badRequest()
-                        .body(getResponse(request, Map.of("error", refusActivite), refusActivite, BAD_REQUEST));
+                return refuser(request, refusActivite, "codActividad");
             }
 
             // V231 : une correction qui ne leve pas l'anomalie signalee par la BI n'a pas a partir vers SAF.
-            String refusAnomalie = refusAnomalieRestante(updateFicheSignaletiqueDTO);
+            Refus refusAnomalie = refusAnomalieRestante(updateFicheSignaletiqueDTO);
             if (refusAnomalie != null) {
-                log.warn("Correction PP {} refusée avant SAF : {}", updateFicheSignaletiqueDTO.getCodCliente(), refusAnomalie);
-                return ResponseEntity.badRequest()
-                        .body(getResponse(request, Map.of("error", refusAnomalie), refusAnomalie, BAD_REQUEST));
+                log.warn("Correction PP {} refusée avant SAF : {}", updateFicheSignaletiqueDTO.getCodCliente(), refusAnomalie.message());
+                return refuser(request, refusAnomalie.message(), refusAnomalie.champ());
             }
 
             String refusSecteur = controlerSecteurContreSaf(updateFicheSignaletiqueDTO, avertissements);
             if (refusSecteur != null) {
                 log.warn("Correction PP {} refusée avant SAF : {}", updateFicheSignaletiqueDTO.getCodCliente(), refusSecteur);
-                return ResponseEntity.badRequest()
-                        .body(getResponse(request, Map.of("error", refusSecteur), refusSecteur, BAD_REQUEST));
+                return refuser(request, refusSecteur, "codSector");
             }
 
             String refusDistrict = controlerDistrictContreSaf(updateFicheSignaletiqueDTO, avertissements);
             if (refusDistrict != null) {
                 log.warn("Correction PP {} refusée avant SAF : {}", updateFicheSignaletiqueDTO.getCodCliente(), refusDistrict);
-                return ResponseEntity.badRequest()
-                        .body(getResponse(request, Map.of("error", refusDistrict), refusDistrict, BAD_REQUEST));
+                return refuser(request, refusDistrict, "district");
             }
 
             // Call the ebanking service to update SAF ; si SAF refuse un code de référence (clé étrangère),
@@ -446,6 +444,7 @@ public class CorrectionResource {
                             retoucheRepository.appliquer(retouche, validateur == null ? null : validateur.getUserId());
                             log.info("Retouche du valideur enregistrée pour le client {} : {}",
                                     updateFicheSignaletiqueDTO.getCodCliente(), retouche.libellesChamps());
+                            notifierAgentDeLaRetouche(personnePhysique.get(), retouche, validateur);
                         }
 
                         // Update the correction status to VALIDE
@@ -515,15 +514,17 @@ public class CorrectionResource {
                 status = INTERNAL_SERVER_ERROR;
             }
 
-            // Le message de la réponse est celui affiché à l'agent : il doit dire QUOI corriger.
-            return ResponseEntity.status(status).body(
-                    getResponse(request,
-                            Map.of("error", e.getMessage(),
-                                    "messageSaf", messageSaf,
-                                    "client", updateFicheSignaletiqueDTO.getCodCliente()),
-                            messageSaf,
-                            status)
-            );
+            // Le message de la réponse est celui affiché à l'agent : il doit dire QUOI corriger,
+            // et « champ » dit à l'écran lequel mettre en évidence (lot 2 de la retouche, V238).
+            Map<String, Object> donnees = new HashMap<>();
+            donnees.put("error", e.getMessage());
+            donnees.put("messageSaf", messageSaf);
+            donnees.put("client", updateFicheSignaletiqueDTO.getCodCliente());
+            String champFk = champPourFk(cleFkDans(messageBrutEbanking(e)));
+            if (champFk != null) {
+                donnees.put("champ", champFk);
+            }
+            return ResponseEntity.status(status).body(getResponse(request, donnees, messageSaf, status));
         } catch (Exception e) {
             log.error("Erreur inattendue lors de la mise à jour - Client: {}",
                     updateFicheSignaletiqueDTO.getCodCliente(), e);
@@ -647,7 +648,7 @@ public class CorrectionResource {
             // Herite mais aucun remplacement legitime : le dire, au lieu de laisser croire a une faute de saisie.
             return "Validation refusee avant SAF : " + libelle + " '" + propre + "' porte par la fiche SAF "
                     + "n'existe pas dans le referentiel SAF, et aucune valeur de remplacement n'est utilisable "
-                    + "ici. Rejetez la fiche et corrigez ce champ avec une valeur valide : " + liste + ".";
+                    + "ici. Corrigez ce champ (bouton « Modifier ») ou rejetez la fiche ; valeurs valides : " + liste + ".";
         }
         return "Validation refusee avant SAF : " + libelle + " '" + propre + "' n'existe pas dans le referentiel "
                 + "SAF. Choisissez une valeur valide : " + liste + ".";
@@ -662,12 +663,60 @@ public class CorrectionResource {
      * pièce par (membre, type), donc un autre type AJOUTE une pièce et laisse en place l'ancienne,
      * sans date d'expiration — l'anomalie reste (membres 95400208981 et 95400209114).</p>
      */
-    private String refusAnomalieRestante(UpdateFicheSignaletiqueDTO dto) {
+    /** Un refus avant SAF : le message pour le valideur et le champ de la fiche à mettre en évidence (ou null). */
+    record Refus(String message, String champ) {
+    }
+
+    /** Invitation commune à tous les refus avant SAF depuis la V238 : corriger en place, ou rejeter. */
+    static final String CORRIGER_OU_REJETER =
+            " Corrigez ce champ ici (bouton « Modifier ») ou rejetez la fiche pour que l'agent la complète.";
+
+    private ResponseEntity<Response> refuser(HttpServletRequest request, String message, String champ) {
+        Map<String, Object> donnees = new HashMap<>();
+        donnees.put("error", message);
+        if (champ != null) {
+            donnees.put("champ", champ);
+        }
+        return ResponseEntity.badRequest().body(getResponse(request, donnees, message, BAD_REQUEST));
+    }
+
+    /**
+     * V238 lot 2 — l'agent auteur apprend ce que le valideur a changé sur sa saisie, sans avoir à
+     * refaire la fiche. Cloche mobile, catégorie « dossiers » (la seule que l'application connaisse
+     * pour une fiche de membre) ; un échec de notification ne remet pas en cause la validation.
+     */
+    private void notifierAgentDeLaRetouche(PersonnePhysique fiche, RetoucheValidationDTO retouche, User validateur) {
+        if (fiche.getIdUser() == null) {
+            return;
+        }
+        Long auteur = fiche.getIdUser().longValue();
+        if (validateur != null && auteur.equals(validateur.getUserId())) {
+            return;
+        }
+        String qui = validateur == null ? "le valideur"
+                : (Objects.toString(validateur.getFirstName(), "") + " " + Objects.toString(validateur.getLastName(), "")).trim();
+        int n = retouche.getChamps().size();
+        String titre = "Fiche " + fiche.getCodCliente() + " validée après retouche";
+        String corps = "Votre correction de la fiche de " + Objects.toString(fiche.getNomCliente(), "").trim()
+                + " (n° " + fiche.getCodCliente() + ") a été validée dans SAF par " + qui + " après retouche de "
+                + n + (n > 1 ? " champs : " : " champ : ") + retouche.libellesChamps()
+                + ". Rien à refaire de votre côté.";
+        try {
+            notificationsMobiles.publier(io.digiservices.ecreditservice.notification.NotificationMobile.APublier.de(
+                    auteur, io.digiservices.ecreditservice.notification.NotificationMobile.DOSSIER, titre, corps, null));
+        } catch (Exception e) {
+            log.warn("Retouche {} : cloche mobile non rangée pour l'agent {} : {}", fiche.getCodCliente(), auteur, e.getMessage());
+        }
+    }
+
+    private Refus refusAnomalieRestante(UpdateFicheSignaletiqueDTO dto) {
         String refus = correctionLots.refusDeCorrection(dto.getCodCliente(), dto.getCodActividad(),
                 dto.getFechNacimiento(), dto.getTelPrincipal(), dto.getTypePiece(), dto.getNumId(),
                 dto.getFecVencim(), dto.getCodProfesion());
         if (refus != null) {
-            return refus + " Rejetez la fiche pour que l'agent la complète.";
+            return new Refus(refus + CORRIGER_OU_REJETER, correctionLots.champDuRefus(dto.getCodCliente(),
+                    dto.getCodActividad(), dto.getFechNacimiento(), dto.getTelPrincipal(), dto.getTypePiece(),
+                    dto.getNumId(), dto.getFecVencim(), dto.getCodProfesion()));
         }
         String anomalies = correctionLots.anomaliesDuMembre(dto.getCodCliente());
         if (anomalies == null || !java.util.Arrays.asList(anomalies.split(",")).contains("EXPIRATION")) {
@@ -680,10 +729,11 @@ public class CorrectionResource {
         Object typeSaf = ficheSaf.get("codTipoId");
         if (!estVide(typeSaf) && estVide(ficheSaf.get("fecVencim")) && !estVide(dto.getTypePiece())
                 && !String.valueOf(typeSaf).trim().equals(dto.getTypePiece().trim())) {
-            return "SAF porte pour ce membre une pièce de type " + String.valueOf(typeSaf).trim() + " sans date "
+            String type = String.valueOf(typeSaf).trim();
+            return new Refus("SAF porte pour ce membre une pièce de type " + type + " sans date "
                     + "d'expiration. Changer le type de pièce ajouterait une deuxième pièce et laisserait l'ancienne "
-                    + "en anomalie. Rejetez la fiche : l'agent doit garder le type " + String.valueOf(typeSaf).trim()
-                    + " et renseigner sa date d'expiration.";
+                    + "en anomalie. Gardez le type " + type + " et renseignez sa date d'expiration ici (bouton "
+                    + "« Modifier »), ou rejetez la fiche pour que l'agent le fasse.", "fecVencim");
         }
         return null;
     }
@@ -1926,6 +1976,9 @@ public class CorrectionResource {
     }
 
     private static String champPourFk(String cleFk) {
+        if (cleFk == null) {
+            return null;
+        }
         return switch (cleFk) {
             case "CL_SECTOR" -> "codSector";
             case "PA_DISTRITOS" -> "district";
