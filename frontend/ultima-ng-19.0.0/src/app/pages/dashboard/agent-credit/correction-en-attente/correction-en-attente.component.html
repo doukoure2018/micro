@@ -207,6 +207,10 @@
                                     <p-tag [value]="getStatusLabel(pp.correctionStatut)"
                                         [severity]="getStatusSeverity(pp.correctionStatut)">
                                     </p-tag>
+                                    <small *ngIf="pp.retoucheLe" class="d-block text-muted"
+                                        pTooltip="Le valideur a retouché la saisie avant de valider ; le détail de la fiche liste les champs">
+                                        après retouche
+                                    </small>
                                 </td>
                                 <td>
                                     <span class="agence-code">{{ pp.codeAgence }}</span>

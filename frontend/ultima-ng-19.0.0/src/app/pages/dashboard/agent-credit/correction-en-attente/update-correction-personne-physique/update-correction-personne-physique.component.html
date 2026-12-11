@@ -77,6 +77,17 @@
                     <div>
                         <strong>Correction Validée</strong>
                         <p class="mt-1 mb-0">Cette correction a été validée et appliquée dans le système SAF.</p>
+                        <ng-container *ngIf="retouche">
+                            <p class="mt-1 mb-0">
+                                <strong>Validée après retouche</strong> de {{ retouche.champs?.length || 0 }} champ(s)
+                                par {{ retouche.retoucheParNom || 'le valideur' }}<span *ngIf="dateRetouche()"> le {{ dateRetouche() }}</span>.
+                            </p>
+                            <ul class="mt-1 mb-0 pl-3 text-sm">
+                                <li *ngFor="let c of retouche.champs">
+                                    {{ c.libelle || c.champ }} : « {{ c.valeurAgent || '-' }} » → « {{ c.valeurValideur || '-' }} »
+                                </li>
+                            </ul>
+                        </ng-container>
                         <p class="mt-1 mb-0 text-sm" *ngIf="state().correctionApres?.updatedAt">
                             Date de validation: {{ state().correctionApres.updatedAt }}
                         </p>
