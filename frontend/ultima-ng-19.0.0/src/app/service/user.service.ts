@@ -679,6 +679,8 @@ export class UserService {
     controleSafLotsCorrections$ = (appliquer: boolean) =>
         <Observable<IResponse>>this.http.post<IResponse>(`${this.server}/ecredit/corrections/lots/controle-saf?appliquer=${appliquer}`, {}).pipe(catchError(this.handleError));
     monLotCorrections$ = () => <Observable<IResponse>>this.http.get<IResponse>(`${this.server}/ecredit/corrections/lots/mon-lot`).pipe(catchError(this.handleError));
+    /** DSIG : relance la photo SAF du stock d'anomalies (si absente aujourd'hui) et le score des DA (V239). */
+    recalculerScoreDaCorrections$ = () => <Observable<IResponse>>this.http.post<IResponse>(`${this.server}/ecredit/corrections/lots/score-da/recalculer`, {}).pipe(catchError(this.handleError));
     analyserLotCorrections$ = (file: File) => {
         const fd = new FormData();
         fd.append('file', file);

@@ -169,9 +169,39 @@ public class CorrectionLotRepository {
                 SELECT jours_surveiller AS "joursSurveiller", pct_surveiller AS "pctSurveiller",
                        jours_retard AS "joursRetard", jours_critique AS "joursCritique",
                        plafond_lot AS "plafondLot", jours_sans_import AS "joursSansImport",
+                       score_periode_jours AS "scorePeriodeJours",
+                       score_poids_assainissement AS "scorePoidsAssainissement", score_poids_couverture AS "scorePoidsCouverture",
+                       score_poids_delai AS "scorePoidsDelai", score_poids_reactivite AS "scorePoidsReactivite",
+                       score_poids_qualite AS "scorePoidsQualite",
+                       score_delai_plein_jours AS "scoreDelaiPleinJours", score_delai_nul_jours AS "scoreDelaiNulJours",
+                       score_qualite_pleine_pct AS "scoreQualitePleinePct", score_qualite_nulle_pct AS "scoreQualiteNullePct",
+                       score_reactivite_jours AS "scoreReactiviteJours", score_stock_min AS "scoreStockMin",
+                       score_petits_lots_pct AS "scorePetitsLotsPct", score_petits_lots_reste AS "scorePetitsLotsReste",
                        modifie_par AS "modifiePar", modifie_le AS "modifieLe"
                   FROM correction_lot_parametre WHERE id = 1
                 """).query().listOfRows());
+    }
+
+    /** Les reglages du score des DA (V239) : les cles sont celles de {@link #parametres()} commencant par « score ». */
+    public static final List<String> CLES_SCORE = List.of("scorePeriodeJours", "scorePoidsAssainissement",
+            "scorePoidsCouverture", "scorePoidsDelai", "scorePoidsReactivite", "scorePoidsQualite",
+            "scoreDelaiPleinJours", "scoreDelaiNulJours", "scoreQualitePleinePct", "scoreQualiteNullePct",
+            "scoreReactiviteJours", "scoreStockMin", "scorePetitsLotsPct", "scorePetitsLotsReste");
+
+    public void reglerParametresScore(Map<String, Integer> valeurs, String par) {
+        jdbcClient.sql("""
+                UPDATE correction_lot_parametre
+                   SET score_periode_jours = :scorePeriodeJours,
+                       score_poids_assainissement = :scorePoidsAssainissement, score_poids_couverture = :scorePoidsCouverture,
+                       score_poids_delai = :scorePoidsDelai, score_poids_reactivite = :scorePoidsReactivite,
+                       score_poids_qualite = :scorePoidsQualite,
+                       score_delai_plein_jours = :scoreDelaiPleinJours, score_delai_nul_jours = :scoreDelaiNulJours,
+                       score_qualite_pleine_pct = :scoreQualitePleinePct, score_qualite_nulle_pct = :scoreQualiteNullePct,
+                       score_reactivite_jours = :scoreReactiviteJours, score_stock_min = :scoreStockMin,
+                       score_petits_lots_pct = :scorePetitsLotsPct, score_petits_lots_reste = :scorePetitsLotsReste,
+                       modifie_par = :par, modifie_le = CURRENT_TIMESTAMP
+                 WHERE id = 1
+                """).params(new java.util.HashMap<String, Object>(valeurs)).param("par", par).update();
     }
 
     public void reglerParametres(int joursSurveiller, int pctSurveiller, int joursRetard, int joursCritique,

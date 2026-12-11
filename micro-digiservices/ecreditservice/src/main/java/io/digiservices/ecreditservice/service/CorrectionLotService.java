@@ -65,6 +65,7 @@ public class CorrectionLotService {
     private final PerimetreCorrectionService perimetres;
     private final NotificationMobileService notifications;
     private final EbankingPortefeuilleClient portefeuilleClient;
+    private final CorrectionScoreDaService scores;
 
     /** Les memes criteres et le meme age limite que l'alerte quotidienne des membres en anomalie. */
     @Value("${membre.anomalie.criteres:" + MembreAnomalieVerdict.CRITERES_PAR_DEFAUT + "}")
@@ -128,6 +129,7 @@ public class CorrectionLotService {
         resultat.put("plafond", parametres.get("plafondLot"));
         resultat.put("historique", repository.lotsDeLAgence(user.getAgenceId(), 12));
         resultat.put("motifsEcart", repository.motifsEcart());
+        resultat.put("scoreDa", scores.scoreDeLAgence(user.getAgenceId()));
         if (lot != null) {
             List<Map<String, Object>> parPs = lignes(repository.suivi("PS", null, user.getAgenceId(), false, 0), parametres);
             resultat.put("parPointDeService", parPs);
@@ -764,6 +766,8 @@ public class CorrectionLotService {
         resultat.put("horsLot", repository.horsLot(niveau, delegationId, agenceId));
         resultat.put("evolution", repository.evolution(delegationId, agenceId, (int) entier(parametres.get("joursRetard"))));
         resultat.put("activite", repository.activiteParJour(delegationId, agenceId));
+        // Le score des DA du perimetre : la delegation (ou le reseau), ou la seule agence consultee.
+        resultat.put("scoreDa", scores.scores(agenceId != null ? null : delegationId, agenceId));
         resultat.put("parametres", parametres);
         return resultat;
     }
@@ -810,8 +814,22 @@ public class CorrectionLotService {
         if (!(js < jr && jr < jc)) {
             throw new ApiException("Les paliers doivent se suivre : à surveiller, puis en retard, puis critique");
         }
-        repository.reglerParametres(js, ps, jr, jc, pl, si,
-                ((user.getFirstName() == null ? "" : user.getFirstName()) + " " + (user.getLastName() == null ? "" : user.getLastName())).trim());
+        String par = ((user.getFirstName() == null ? "" : user.getFirstName()) + " " + (user.getLastName() == null ? "" : user.getLastName())).trim();
+        repository.reglerParametres(js, ps, jr, jc, pl, si, par);
+        // Les reglages du score des DA (V239) : poids en points, delais en jours, seuils en %.
+        Map<String, Integer> score = new LinkedHashMap<>();
+        for (String cle : CorrectionLotRepository.CLES_SCORE) {
+            int max = cle.endsWith("Pct") ? 100 : cle.startsWith("scorePoids") ? 100 : cle.endsWith("Jours") ? 730 : 100000;
+            score.put(cle, borne(corps, actuels, cle, 0, max));
+        }
+        if (score.get("scorePeriodeJours") < 1) {
+            throw new ApiException("La période du score doit être d'au moins un jour");
+        }
+        if (score.get("scoreDelaiPleinJours") >= score.get("scoreDelaiNulJours")
+                || score.get("scoreQualitePleinePct") >= score.get("scoreQualiteNullePct")) {
+            throw new ApiException("Le délai (ou le taux) « plein » doit être inférieur au « nul »");
+        }
+        repository.reglerParametresScore(score, par);
         return repository.parametres();
     }
 
