@@ -13,12 +13,10 @@ import { ProgressSpinnerModule } from 'primeng/progressspinner';
 import { ToastModule } from 'primeng/toast';
 import { DividerModule } from 'primeng/divider';
 import { TabViewModule } from 'primeng/tabview';
-import { TableModule } from 'primeng/table';
 import { TagModule } from 'primeng/tag';
 import { PanelModule } from 'primeng/panel';
 import { MessagesModule } from 'primeng/messages';
 
-import { ChipModule } from 'primeng/chip';
 import { TooltipModule } from 'primeng/tooltip';
 import { ReferenceData } from '@/interface/reference-data.interface';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
@@ -67,11 +65,9 @@ export interface Message {
         ToastModule,
         DividerModule,
         TabViewModule,
-        TableModule,
         TagModule,
         PanelModule,
         MessagesModule,
-        ChipModule,
         TooltipModule,
         ConfirmDialogModule,
         DialogModule,
@@ -933,9 +929,5 @@ export class UpdateCorrectionPersonnePhysiqueComponent implements OnInit {
      */
     private updateCorrectionStatus(): void {
         console.log('Mise à jour du statut de correction dans PostgreSQL');
-    }
-
-    getIdentiquesCount(): number {
-        return this.state().comparisons.filter((c) => !c.isDifferent).length;
     }
 }
