@@ -796,9 +796,22 @@ export class UserService {
 
     /** V238 : le valideur retouche la saisie puis valide, en un envoi (champs = trace de ce qu'il a change). */
     retoucherEtValiderCorrection$ = (codCliente: string, corps: { fiche: any; champs: any[] }): Observable<IResponse> =>
-        this.http.put<IResponse>(`${this.server}/ecredit/corrections/${codCliente}/retoucher-et-valider`, corps).pipe(catchError(this.handleError));
+        this.http.put<IResponse>(`${this.server}/ecredit/corrections/${codCliente}/retoucher-et-valider`, corps).pipe(catchError(this.erreurDeValidation));
 
-    updateFicheSignaletique$ = (updateData: any): Observable<IResponse> => this.http.put<IResponse>(`${this.server}/ecredit/update/fiche-signaletique`, updateData).pipe(tap(console.log), catchError(this.handleError));
+    updateFicheSignaletique$ = (updateData: any): Observable<IResponse> =>
+        this.http.put<IResponse>(`${this.server}/ecredit/update/fiche-signaletique`, updateData).pipe(tap(console.log), catchError(this.erreurDeValidation));
+
+    /**
+     * Un refus de validation d'une correction PP garde, en plus du message, le champ de la fiche en cause
+     * (data.champ, V238 lot 2) pour que l'ecran le mette en evidence au lieu de laisser chercher.
+     */
+    private erreurDeValidation = (httpErrorResponse: HttpErrorResponse): Observable<never> => {
+        const corps = httpErrorResponse.error;
+        if (corps && typeof corps === 'object' && corps.message) {
+            return throwError(() => ({ message: `${corps.message}`, champ: corps.data?.champ ?? null }));
+        }
+        return this.handleError(httpErrorResponse);
+    };
 
     // Mettre à jour la personne physique
     updatePersonnePhysique$(personnePhysique: PersonnePhysique): Observable<IResponse> {

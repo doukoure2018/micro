@@ -89,10 +89,13 @@
     <!-- Messages -->
     <p-messages [(value)]="messages" [enableService]="false" [closable]="true"></p-messages>
 
-    <div *ngIf="modeRetouche()" class="bandeau-retouche">
-        <i class="pi pi-pencil"></i>
-        <span>Vous retouchez la saisie de l'agent. Rien n'est écrit tant que vous n'avez pas cliqué sur
+    <div *ngIf="modeRetouche()" class="bandeau-retouche" [class.bandeau-retouche-erreur]="champEnErreur()">
+        <i class="pi" [ngClass]="champEnErreur() ? 'pi-exclamation-circle' : 'pi-pencil'"></i>
+        <span *ngIf="!champEnErreur()">Vous retouchez la saisie de l'agent. Rien n'est écrit tant que vous n'avez pas cliqué sur
             « Enregistrer et valider » ; les champs retouchés seront tracés à votre nom et signalés à l'agent.</span>
+        <span *ngIf="champEnErreur()"><strong>Champ à corriger : {{ libelleChampEnErreur() }}.</strong>
+            La validation a été refusée sur ce champ ; corrigez-le ci-dessous puis cliquez sur « Enregistrer et valider »,
+            ou rejetez la fiche.</span>
     </div>
 
     <!-- Main Content -->
@@ -170,9 +173,10 @@
                 <!-- Data Display -->
                 <div *ngIf="state().correctionApres && !state().loadingApres" class="data-display">
                     <div class="info-grid">
-                        <div class="info-item" *ngFor="let item of state().comparisons"
+                        <div class="info-item" *ngFor="let item of state().comparisons" [attr.id]="'champ-' + item.field"
                             [class.info-item-modifiee]="item.isDifferent && !modeRetouche()"
-                            [class.info-item-retouchee]="modeRetouche() && estRetouche(item.field)">
+                            [class.info-item-retouchee]="modeRetouche() && estRetouche(item.field)"
+                            [class.info-item-erreur]="champEnErreur() === item.field">
                             <label>{{ item.label }}</label>
                             <span *ngIf="!modeRetouche()" class="value" [class.highlight-difference]="item.isDifferent">
                                 {{ getFormattedDisplayValue(item.apres, item.field, 'apres') }}

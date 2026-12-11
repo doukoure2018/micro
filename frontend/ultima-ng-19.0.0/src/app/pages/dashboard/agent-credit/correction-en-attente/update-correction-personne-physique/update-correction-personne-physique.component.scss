@@ -107,6 +107,15 @@
                             box-shadow: inset 3px 0 0 var(--blue-500);
                         }
 
+                        &.info-item-erreur {
+                            background: var(--red-50);
+                            box-shadow: inset 3px 0 0 var(--red-500);
+
+                            label {
+                                color: var(--red-700);
+                            }
+                        }
+
                         .value-figee {
                             color: var(--text-color-secondary);
                         }
@@ -283,5 +292,11 @@
 
     i {
         margin-top: 0.15rem;
+    }
+
+    &.bandeau-retouche-erreur {
+        background: var(--red-50);
+        border-left-color: var(--red-500);
+        color: var(--red-900);
     }
 }
