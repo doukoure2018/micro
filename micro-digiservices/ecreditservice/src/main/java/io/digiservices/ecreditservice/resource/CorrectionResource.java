@@ -16,6 +16,8 @@ import io.digiservices.ecreditservice.dto.CorrectionPointVenteStat;
 import io.digiservices.ecreditservice.dto.CorrectionEvolutionStat;
 import io.digiservices.ecreditservice.exception.ValidationException;
 import io.digiservices.ecreditservice.repository.ConsultationTransactionsRepository;
+import io.digiservices.ecreditservice.repository.RetoucheCorrectionRepository;
+import io.digiservices.ecreditservice.dto.RetoucheValidationDTO;
 import io.digiservices.ecreditservice.service.CorrectionService;
 import io.digiservices.ecreditservice.service.PerimetreAgentService;
 import jakarta.servlet.http.HttpServletRequest;
@@ -56,6 +58,7 @@ public class CorrectionResource {
     private final io.digiservices.ecreditservice.service.CorrectionLotService correctionLots;
 
     private final ConsultationTransactionsRepository consultationTransactionsRepository;
+    private final RetoucheCorrectionRepository retoucheRepository;
 
     /** Périmètre d'action de l'agent connecté : code de son point de service (préfixe des numéros membre). */
     @GetMapping("/perimetre/agent")
@@ -330,6 +333,32 @@ public class CorrectionResource {
             @NotNull Authentication authentication,
             @Valid @RequestBody UpdateFicheSignaletiqueDTO updateFicheSignaletiqueDTO,
             HttpServletRequest request) {
+        return valider(authentication, updateFicheSignaletiqueDTO, request, null);
+    }
+
+    /**
+     * V238 — le valideur retouche la saisie de l'agent puis valide, en un envoi. Memes droits et
+     * memes controles que la validation ; la saisie retouchee n'est ecrite dans digi qu'une fois SAF
+     * a jour, et l'auteur de la fiche reste l'agent (voir {@link RetoucheCorrectionRepository}).
+     */
+    @PutMapping("/corrections/{codCliente}/retoucher-et-valider")
+    public ResponseEntity<Response> retoucherEtValider(
+            @NotNull Authentication authentication,
+            @PathVariable String codCliente,
+            @Valid @RequestBody RetoucheValidationDTO retouche,
+            HttpServletRequest request) {
+        if (retouche.getFiche().getCodCliente() == null || !codCliente.equals(retouche.getFiche().getCodCliente().trim())) {
+            String message = "La fiche retouchée ne correspond pas au membre demandé";
+            return ResponseEntity.badRequest().body(getResponse(request, Map.of("error", message), message, BAD_REQUEST));
+        }
+        log.info("Retouche par le valideur avant validation - Client: {} - champs: {}", codCliente, retouche.libellesChamps());
+        return valider(authentication, retouche.getFiche(), request, retouche);
+    }
+
+    private ResponseEntity<Response> valider(Authentication authentication,
+                                             UpdateFicheSignaletiqueDTO updateFicheSignaletiqueDTO,
+                                             HttpServletRequest request,
+                                             RetoucheValidationDTO retouche) {
 
         log.info("Mise à jour fiche signalétique via ecredit - Client: {}",
                 updateFicheSignaletiqueDTO.getCodCliente());
@@ -411,6 +440,14 @@ public class CorrectionResource {
                     if (personnePhysique.isPresent()) {
                         Long idPersonnePhysique = personnePhysique.get().getId();
 
+                        // V238 : la saisie retouchee par le valideur remplace celle de l'agent dans digi,
+                        // avec sa trace — seulement maintenant que SAF l'a acceptee.
+                        if (retouche != null) {
+                            retoucheRepository.appliquer(retouche, validateur == null ? null : validateur.getUserId());
+                            log.info("Retouche du valideur enregistrée pour le client {} : {}",
+                                    updateFicheSignaletiqueDTO.getCodCliente(), retouche.libellesChamps());
+                        }
+
                         // Update the correction status to VALIDE
                         correctionService.updateStatutPersonnePhysique(idPersonnePhysique, "VALIDE");
 
@@ -424,7 +461,9 @@ public class CorrectionResource {
                             MotifCorrection motifValidation = new MotifCorrection();
                             motifValidation.setUserId(validateur != null ? validateur.getUserId()
                                     : updateFicheSignaletiqueDTO.getIdUser().longValue());
-                            motifValidation.setLibele("Correction validée et appliquée dans le système SAF");
+                            motifValidation.setLibele(retouche == null
+                                    ? "Correction validée et appliquée dans le système SAF"
+                                    : retouche.libelleMotif(validateur));
                             motifValidation.setCodCliente(updateFicheSignaletiqueDTO.getCodCliente());
                             motifValidation.setCodAgence(updateFicheSignaletiqueDTO.getCodeAgence());
                             motifValidation.setStatut("VALIDE");
