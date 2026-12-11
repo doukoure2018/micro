@@ -38,8 +38,13 @@ import java.util.function.Supplier;
 public class PortefeuilleRepository {
 
     private final NamedParameterJdbcTemplate primary;
+    /** Meme source, delai de requete plus long : pour la photo du stock, lue point de service par point de service. */
+    private final NamedParameterJdbcTemplate lent;
     public PortefeuilleRepository(@Qualifier("jdbcTemplate") JdbcTemplate jdbcTemplate) {
         this.primary = new NamedParameterJdbcTemplate(jdbcTemplate);
+        JdbcTemplate patient = new JdbcTemplate(jdbcTemplate.getDataSource());
+        patient.setQueryTimeout(110);
+        this.lent = new NamedParameterJdbcTemplate(patient);
     }
 
     private static final String SQL_AGENCES = """
@@ -1422,19 +1427,46 @@ public class PortefeuilleRepository {
     /**
      * Toutes les personnes physiques d'un point de service SAF, quelle que soit la date
      * d'adhesion : le stock d'anomalies d'une agence, photographie chaque nuit pour le score des
-     * directeurs d'agence (11/12/2026). Memes colonnes et jointures que le releve, pour que le
-     * stock et l'alerte jugent un membre sur les memes donnees.
+     * directeurs d'agence (11/12/2026). Seules les colonnes que le verdict regarde (memes
+     * jointures que le releve pour elles) : les sous-requetes d'usager et de comptes du releve
+     * coutaient 5 ms par membre (7 102 membres de DOUNET en 63 s, au-dela du delai JDBC de 60 s).
      */
-    static final String SQL_MEMBRES_PAR_AGENCE = membresParAgence(SQL_MEMBRES_ANOMALIE);
+    static final String SQL_MEMBRES_PAR_AGENCE = """
+            SELECT c.COD_CLIENTE, c.NOM_CLIENTE, c.COD_AGENCIA, ag.DES_AGENCIA,
+                   c.FEC_INGRESO AS DATE_ADHESION, c.TEL_PRINCIPAL,
+                   p.COD_PROFESION, p.COD_ACTIVIDAD,
+                   na.FECH_NACIMIENTO AS DATE_NAISSANCE,
+                   ISNULL(pi.NB_PIECES, 0) AS NB_PIECES,
+                   ISNULL(pi.NB_SANS_DATE, 0) AS NB_SANS_DATE,
+                   ISNULL(pi.NB_SANS_NUMERO, 0) AS NB_SANS_NUMERO
+            FROM CL.CL_CLIENTES c
+            LEFT JOIN CL.CL_PERSONAS_FISICAS p
+                ON p.COD_EMPRESA = c.COD_EMPRESA AND p.COD_CLIENTE = c.COD_CLIENTE
+            LEFT JOIN CF.CF_AGENCIAS ag
+                ON ag.COD_EMPRESA = c.COD_EMPRESA AND ag.COD_AGENCIA = c.COD_AGENCIA
+            OUTER APPLY (SELECT MAX(d.FECH_NACIMIENTO) AS FECH_NACIMIENTO
+                           FROM CL.CL_DATOS_ASOCIADO d
+                          WHERE d.COD_EMPRESA = c.COD_EMPRESA AND d.COD_CLIENTE = c.COD_CLIENTE) na
+            OUTER APPLY (SELECT COUNT(*) AS NB_PIECES,
+                                SUM(CASE WHEN i.FEC_VENCIM IS NULL THEN 1 ELSE 0 END) AS NB_SANS_DATE,
+                                SUM(CASE WHEN LTRIM(RTRIM(ISNULL(i.NUM_ID, ''))) = '' THEN 1 ELSE 0 END) AS NB_SANS_NUMERO
+                           FROM CL.CL_ID_CLIENTES i
+                          WHERE i.COD_EMPRESA = c.COD_EMPRESA AND i.COD_CLIENTE = c.COD_CLIENTE
+                            AND i.COD_TIPO_ID <> '108') pi
+            WHERE c.IND_PERSONA = 'F'
+              AND c.COD_AGENCIA = :agence
+            ORDER BY c.COD_CLIENTE
+            """;
 
-    static String membresParAgence(String sqlDuReleve) {
-        String repere = "WHERE c.IND_PERSONA = 'F'";
-        int i = sqlDuReleve.indexOf(repere);
-        if (i < 0) {
-            throw new IllegalStateException("SQL_MEMBRES_ANOMALIE ne porte plus son filtre IND_PERSONA");
-        }
-        return sqlDuReleve.substring(0, i) + repere + "\n  AND c.COD_AGENCIA = :agence\nORDER BY c.COD_CLIENTE\n";
-    }
+    private static final RowMapper<io.digiservices.clients.portefeuille.MembreAnomalieDto>
+            MEMBRE_STOCK = (rs, n) -> new io.digiservices.clients.portefeuille.MembreAnomalieDto(
+                    str(rs, "COD_CLIENTE"), str(rs, "NOM_CLIENTE"),
+                    str(rs, "COD_AGENCIA"), str(rs, "DES_AGENCIA"),
+                    dt(rs, "DATE_ADHESION"), str(rs, "TEL_PRINCIPAL"),
+                    str(rs, "COD_PROFESION"), str(rs, "COD_ACTIVIDAD"),
+                    dt(rs, "DATE_NAISSANCE"),
+                    rs.getInt("NB_PIECES"), rs.getInt("NB_SANS_DATE"), rs.getInt("NB_SANS_NUMERO"),
+                    null, null, null, null, 0, null, null);
 
     /** Les personnes physiques d'un point de service SAF, lues dans la SAUVEGARDE ; vide si le code est inconnu. */
     public io.digiservices.clients.portefeuille.MembresAnomalieReleveDto findMembresParAgence(String code) {
@@ -1444,8 +1476,8 @@ public class PortefeuilleRepository {
         }
         java.time.LocalDateTime copie = dateCopieSauvegarde();
         List<io.digiservices.clients.portefeuille.MembreAnomalieDto> membres = surLaSauvegarde(() ->
-                execute("portefeuille.membresParAgence", () -> primary.query(SQL_MEMBRES_PAR_AGENCE,
-                        new MapSqlParameterSource("agence", propre), MEMBRE_ANOMALIE)));
+                execute("portefeuille.membresParAgence", () -> lent.query(SQL_MEMBRES_PAR_AGENCE,
+                        new MapSqlParameterSource("agence", propre), MEMBRE_STOCK)));
         return new io.digiservices.clients.portefeuille.MembresAnomalieReleveDto(
                 copie == null ? null : copie.toString(), membres);
     }

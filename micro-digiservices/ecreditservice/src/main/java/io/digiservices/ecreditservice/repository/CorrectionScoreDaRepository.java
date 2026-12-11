@@ -40,6 +40,22 @@ public class CorrectionScoreDaRepository {
                 .param("d", detailJson).param("c", dateCopie).update();
     }
 
+    /**
+     * Un point de service que SAF n'a pas pu rendre reprend sa derniere photo, marquee
+     * « reportee » : sans cela l'agence serait sous-comptee ce jour-la. Rien s'il n'en a jamais eu.
+     */
+    public int reporterDernierePhoto(LocalDate jour, String codePs) {
+        return jdbcClient.sql("""
+                INSERT INTO correction_stock_agence (jour, code_ps, nb_membres, nb_anomalies, detail, date_copie, releve_le)
+                SELECT :jour, s.code_ps, s.nb_membres, s.nb_anomalies,
+                       COALESCE(s.detail, '{}'::jsonb) || jsonb_build_object('_reporteDu', s.jour), s.date_copie, CURRENT_TIMESTAMP
+                  FROM correction_stock_agence s
+                 WHERE s.code_ps = :ps AND s.jour < :jour
+                 ORDER BY s.jour DESC LIMIT 1
+                ON CONFLICT (jour, code_ps) DO NOTHING
+                """).param("jour", jour).param("ps", codePs).update();
+    }
+
     /** Le nombre de points de service photographies ce jour-la. */
     public int pointsPhotographies(LocalDate jour) {
         return jdbcClient.sql("SELECT COUNT(*) FROM correction_stock_agence WHERE jour = :j")
