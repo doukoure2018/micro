@@ -54,8 +54,8 @@ public class CorrectionScoreDaService {
             long t0 = System.currentTimeMillis();
             Map<String, Object> photo = photographierLeStock(LocalDate.now());
             int n = calculer(LocalDate.now());
-            log.info("[SCORE DA] photo {} / {} points de service ({} membres, {} en anomalie), {} agences notees en {} ms",
-                    photo.get("reussis"), photo.get("total"), photo.get("membres"), photo.get("anomalies"), n,
+            log.info("[SCORE DA] photo {} / {} points de service ({} reportes ; {} membres, {} en anomalie), {} agences notees en {} ms",
+                    photo.get("reussis"), photo.get("total"), photo.get("reportes"), photo.get("membres"), photo.get("anomalies"), n,
                     System.currentTimeMillis() - t0);
         } catch (Exception e) {
             log.error("[SCORE DA] echec du passage nocturne", e);
@@ -72,7 +72,7 @@ public class CorrectionScoreDaService {
      */
     public Map<String, Object> photographierLeStock(LocalDate jour) {
         List<Map<String, Object>> points = repository.pointsDeService();
-        int reussis = 0, membres = 0, enAnomalie = 0;
+        int reussis = 0, reportes = 0, membres = 0, enAnomalie = 0;
         for (Map<String, Object> ps : points) {
             String code = String.valueOf(ps.get("code"));
             try {
@@ -96,12 +96,16 @@ public class CorrectionScoreDaService {
                 membres += liste.size();
                 enAnomalie += anomalies;
             } catch (Exception e) {
-                log.warn("[SCORE DA] photo du point de service {} impossible : {}", code, e.getMessage());
+                int reporte = repository.reporterDernierePhoto(jour, code);
+                reportes += reporte;
+                log.warn("[SCORE DA] photo du point de service {} impossible ({}) : {}", code,
+                        reporte > 0 ? "derniere photo reportee" : "aucune photo a reporter", e.getMessage());
             }
         }
         Map<String, Object> bilan = new LinkedHashMap<>();
         bilan.put("total", points.size());
         bilan.put("reussis", reussis);
+        bilan.put("reportes", reportes);
         bilan.put("membres", membres);
         bilan.put("anomalies", enAnomalie);
         return bilan;
