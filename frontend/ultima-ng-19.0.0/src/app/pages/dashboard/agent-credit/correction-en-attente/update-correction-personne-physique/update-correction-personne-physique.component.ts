@@ -879,8 +879,10 @@ export class UpdateCorrectionPersonnePhysiqueComponent implements OnInit {
                     this.messageService.add({
                         severity: 'error',
                         summary: 'Erreur',
-                        detail: 'Erreur lors de la mise à jour: ' + (error.message || error)
+                        detail: 'Erreur lors de la mise à jour: ' + (error.message || error),
+                        life: 12000
                     });
+                    this.signalerChampEnErreur(error?.champ);
 
                     console.error('Erreur de validation:', error);
                 }
@@ -962,6 +964,8 @@ export class UpdateCorrectionPersonnePhysiqueComponent implements OnInit {
     brouillon: any = null;
     /** Les champs que le valideur a changes, recalcules a chaque frappe (jamais dans un binding). */
     retouches = signal<ChampRetouche[]>([]);
+    /** Le champ qu'un refus du serveur a nomme (V238 lot 2) : mis en evidence jusqu'a ce qu'il soit retouche. */
+    champEnErreur = signal<string | null>(null);
     private referentielsSafCharges = false;
 
     private static readonly CHAMPS_FIGES = ['codCliente', 'codeAgence', 'pays'];
@@ -1056,10 +1060,35 @@ export class UpdateCorrectionPersonnePhysiqueComponent implements OnInit {
     annulerRetouches(): void {
         this.brouillon = null;
         this.retouches.set([]);
+        this.champEnErreur.set(null);
         this.modeRetouche.set(false);
     }
 
+    libelleChampEnErreur(): string {
+        const champ = this.champEnErreur();
+        if (!champ) return '';
+        return this.state().comparisons.find((c) => c.field === champ)?.label ?? champ;
+    }
+
+    /**
+     * Un refus avant SAF qui nomme un champ ouvre la retouche sur ce champ : le valideur corrige
+     * en place au lieu de rejeter. Sans champ connu, le message seul reste affiche.
+     */
+    private signalerChampEnErreur(champ: string | null | undefined): void {
+        if (!champ || !this.state().correctionApres || !this.canPerformActions()) {
+            return;
+        }
+        if (!this.modeRetouche()) {
+            this.commencerRetouche();
+        }
+        this.champEnErreur.set(champ);
+        setTimeout(() => document.getElementById('champ-' + champ)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 150);
+    }
+
     surChangement(champ: string): void {
+        if (champ === this.champEnErreur()) {
+            this.champEnErreur.set(null);
+        }
         if (champ === 'codProvincia') {
             this.chargerDistricts(this.brouillon.codProvincia);
             if (this.brouillon.district && !this.districtOptions.find((d) => d.value === this.brouillon.district)) {
