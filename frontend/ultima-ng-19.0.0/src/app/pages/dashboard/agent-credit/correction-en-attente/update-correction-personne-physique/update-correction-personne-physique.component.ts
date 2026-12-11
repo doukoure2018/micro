@@ -23,6 +23,8 @@ import { ConfirmDialogModule } from 'primeng/confirmdialog';
 import { DialogModule } from 'primeng/dialog';
 import { InputTextModule } from 'primeng/inputtext';
 import { Textarea, TextareaModule } from 'primeng/textarea';
+import { SelectModule } from 'primeng/select';
+import { InputNumberModule } from 'primeng/inputnumber';
 
 interface StateType {
     codCliente: string;
@@ -45,6 +47,14 @@ interface ComparisonItem {
     avant: any;
     apres: any;
     isDifferent: boolean;
+}
+
+/** V238 : un champ retouche par le valideur avant validation. */
+export interface ChampRetouche {
+    champ: string;
+    libelle: string;
+    valeurAgent: string;
+    valeurValideur: string;
 }
 
 export interface Message {
@@ -72,7 +82,9 @@ export interface Message {
         ConfirmDialogModule,
         DialogModule,
         InputTextModule,
-        TextareaModule
+        TextareaModule,
+        SelectModule,
+        InputNumberModule
     ],
     templateUrl: './update-correction-personne-physique.component.html',
     styleUrl: './update-correction-personne-physique.component.scss',
@@ -773,13 +785,20 @@ export class UpdateCorrectionPersonnePhysiqueComponent implements OnInit {
         // Prepare the differences summary for confirmation
         const differences = this.state().comparisons.filter((c) => c.isDifferent);
         const differencesList = differences.map((d) => `• ${d.label}: "${this.getFormattedDisplayValue(d.avant, d.field, 'avant')}" → "${this.getFormattedDisplayValue(d.apres, d.field, 'apres')}"`).join('<br>');
+        const retouches = this.modeRetouche() ? this.retouches() : [];
+        const retouchesList = retouches.map((r) => `• ${r.libelle}: "${r.valeurAgent}" → "${r.valeurValideur}"`).join('<br>');
+        const blocRetouches = retouches.length
+            ? `<br><br><strong>${retouches.length} retouche(s) de votre part, appliquées avant l'envoi à SAF :</strong><br>${retouchesList}`
+            : this.modeRetouche()
+              ? `<br><br>Vous n'avez retouché aucun champ : la saisie de l'agent part telle quelle.`
+              : '';
 
         // Show confirmation dialog
         this.confirmationService.confirm({
             message: `Êtes-vous sûr de vouloir valider cette correction et mettre à jour la base SAF?<br><br>
                      <strong>Code Client:</strong> ${this.state().codCliente}<br><br>
-                     <strong>${differences.length} modification(s) seront appliquées:</strong><br>
-                     ${differencesList}`,
+                     <strong>${differences.length} modification(s) de l'agent :</strong><br>
+                     ${differencesList}${blocRetouches}`,
             header: 'Confirmation de validation',
             icon: 'pi pi-exclamation-triangle',
             acceptLabel: 'Oui, valider',
@@ -803,8 +822,9 @@ export class UpdateCorrectionPersonnePhysiqueComponent implements OnInit {
      * Perform the actual validation after confirmation
      */
     private performValidation(): void {
-        // Prepare data from PostgreSQL (correction APRES)
-        const updateData = this.prepareUpdateData();
+        // Prepare data from PostgreSQL (correction APRES), ou du brouillon retouche par le valideur (V238)
+        const retouches = this.modeRetouche() ? this.retouches() : [];
+        const updateData = this.prepareUpdateData(retouches.length ? this.brouillon : undefined);
 
         if (!updateData) {
             this.messageService.add({
@@ -818,9 +838,11 @@ export class UpdateCorrectionPersonnePhysiqueComponent implements OnInit {
         // Show loading state
         this.state.update((s) => ({ ...s, loadingAvant: true }));
 
-        // Call the update API
-        this.userService
-            .updateFicheSignaletique$(updateData)
+        // Call the update API : avec retouches, le point d'entree V238 qui trace ce que le valideur a change
+        const appel$ = retouches.length
+            ? this.userService.retoucherEtValiderCorrection$(this.state().codCliente, { fiche: updateData, champs: retouches })
+            : this.userService.updateFicheSignaletique$(updateData);
+        appel$
             .pipe(takeUntilDestroyed(this.destroyRef))
             .subscribe({
                 next: (response) => {
@@ -837,6 +859,7 @@ export class UpdateCorrectionPersonnePhysiqueComponent implements OnInit {
 
                         // Update the correction status in PostgreSQL if needed
                         this.updateCorrectionStatus();
+                        this.annulerRetouches();
 
                         // Reload the data to show updated information
                         setTimeout(() => {
@@ -867,8 +890,8 @@ export class UpdateCorrectionPersonnePhysiqueComponent implements OnInit {
     /**
      * Prepare update data from PostgreSQL data
      */
-    private prepareUpdateData(): any {
-        const apresData = this.state().correctionApres;
+    private prepareUpdateData(source?: any): any {
+        const apresData = source ?? this.state().correctionApres;
 
         if (!apresData) return null;
 
@@ -880,7 +903,7 @@ export class UpdateCorrectionPersonnePhysiqueComponent implements OnInit {
             if (parts.length === 3) {
                 return `${parts[2]}-${parts[1].padStart(2, '0')}-${parts[0].padStart(2, '0')}`;
             }
-            return dateStr;
+            return dateStr; // deja en AAAA-MM-JJ (brouillon de retouche)
         };
 
         return {
@@ -929,5 +952,187 @@ export class UpdateCorrectionPersonnePhysiqueComponent implements OnInit {
      */
     private updateCorrectionStatus(): void {
         console.log('Mise à jour du statut de correction dans PostgreSQL');
+    }
+
+    // ------------------------------------------------------------------ V238 : retouche par le valideur
+
+    /** Vrai quand le panneau « Correction apres » est en saisie. */
+    modeRetouche = signal(false);
+    /** Copie de la saisie de l'agent que le valideur retouche ; dates en AAAA-MM-JJ pour les champs date. */
+    brouillon: any = null;
+    /** Les champs que le valideur a changes, recalcules a chaque frappe (jamais dans un binding). */
+    retouches = signal<ChampRetouche[]>([]);
+    private referentielsSafCharges = false;
+
+    private static readonly CHAMPS_FIGES = ['codCliente', 'codeAgence', 'pays'];
+    private static readonly CHAMPS_DATE = ['fecVencim', 'fechNacimiento'];
+    private static readonly CHAMPS_NOMBRE = ['nbrEnfant', 'nbrAnnee', 'nbrAnnee2'];
+    private static readonly CHAMPS_LISTE = ['typePiece', 'indSexo', 'estCivil', 'codProvincia', 'district', 'codSector', 'codActividad', 'codProfesion', 'typeEntre', 'typeHabit', 'statutClt'];
+    /** Longueurs SAF (voir validation/LongueursSaf cote serveur). */
+    private static readonly LONGUEURS: { [champ: string]: number } = { conjoint: 15, nomBeneficiario: 15, relacBeneficiario: 20 };
+
+    sexeOptions = [
+        { label: 'Masculin', value: 'M' },
+        { label: 'Féminin', value: 'F' }
+    ];
+    etatCivilOptions = [
+        { label: 'Célibataire', value: 'S' },
+        { label: 'Marié(e)', value: 'C' },
+        { label: 'Marié(e)', value: 'M' },
+        { label: 'Divorcé(e)', value: 'D' },
+        { label: 'Veuf(ve)', value: 'V' },
+        { label: 'Autre', value: 'O' }
+    ];
+    typeHabitOptions = [
+        { label: 'Propriétaire', value: 'PO' },
+        { label: 'Locataire', value: 'AL' }
+    ];
+    typeEntreOptions = [
+        { label: 'Propriétaire', value: 'PO' },
+        { label: 'Locataire', value: 'AL' }
+    ];
+    statutOptions = [
+        { label: 'Actif', value: 'A' },
+        { label: 'Suspendu', value: 'S' },
+        { label: 'Validé', value: 'V' },
+        { label: 'Rejeté', value: 'R' },
+        { label: 'Inactif', value: 'I' }
+    ];
+    typePieceOptions = ReferenceData.ID_TYPES.map((item) => ({ label: item.label, value: item.code }));
+    provinceOptions = ReferenceData.PROVINCES.map((item) => ({ label: item.label, value: item.code }));
+    sectorOptions = ReferenceData.SECTORS.map((item) => ({ label: item.label, value: item.code }));
+    activityOptions = ReferenceData.ACTIVITIES.map((item) => ({ label: item.label, value: item.code }));
+    professionOptions = ReferenceData.PROFESSIONS.map((item) => ({ label: item.label, value: item.code }));
+    districtOptions: any[] = [];
+
+    typeEditeur(champ: string): 'fige' | 'liste' | 'date' | 'nombre' | 'texte' {
+        if (UpdateCorrectionPersonnePhysiqueComponent.CHAMPS_FIGES.includes(champ)) return 'fige';
+        if (UpdateCorrectionPersonnePhysiqueComponent.CHAMPS_LISTE.includes(champ)) return 'liste';
+        if (UpdateCorrectionPersonnePhysiqueComponent.CHAMPS_DATE.includes(champ)) return 'date';
+        if (UpdateCorrectionPersonnePhysiqueComponent.CHAMPS_NOMBRE.includes(champ)) return 'nombre';
+        return 'texte';
+    }
+
+    /** Toujours la meme instance de tableau par champ : un tableau neuf a chaque rendu figerait la page. */
+    optionsDe(champ: string): any[] {
+        switch (champ) {
+            case 'typePiece': return this.typePieceOptions;
+            case 'indSexo': return this.sexeOptions;
+            case 'estCivil': return this.etatCivilOptions;
+            case 'codProvincia': return this.provinceOptions;
+            case 'district': return this.districtOptions;
+            case 'codSector': return this.sectorOptions;
+            case 'codActividad': return this.activityOptions;
+            case 'codProfesion': return this.professionOptions;
+            case 'typeEntre': return this.typeEntreOptions;
+            case 'typeHabit': return this.typeHabitOptions;
+            case 'statutClt': return this.statutOptions;
+            default: return [];
+        }
+    }
+
+    longueurMax(champ: string): number | null {
+        return UpdateCorrectionPersonnePhysiqueComponent.LONGUEURS[champ] ?? null;
+    }
+
+    estRetouche(champ: string): boolean {
+        return this.retouches().some((r) => r.champ === champ);
+    }
+
+    /** Ouvre la saisie sur une copie de la correction de l'agent ; rien n'est ecrit avant « Enregistrer et valider ». */
+    commencerRetouche(): void {
+        const apres = this.state().correctionApres;
+        if (!apres) return;
+        this.brouillon = { ...apres };
+        for (const champ of UpdateCorrectionPersonnePhysiqueComponent.CHAMPS_DATE) {
+            this.brouillon[champ] = this.versIso(apres[champ]);
+        }
+        this.chargerDistricts(this.brouillon.codProvincia);
+        this.chargerReferentielsSaf();
+        this.retouches.set([]);
+        this.modeRetouche.set(true);
+    }
+
+    annulerRetouches(): void {
+        this.brouillon = null;
+        this.retouches.set([]);
+        this.modeRetouche.set(false);
+    }
+
+    surChangement(champ: string): void {
+        if (champ === 'codProvincia') {
+            this.chargerDistricts(this.brouillon.codProvincia);
+            if (this.brouillon.district && !this.districtOptions.find((d) => d.value === this.brouillon.district)) {
+                this.brouillon.district = '';
+            }
+        }
+        this.retouches.set(this.calculerRetouches());
+    }
+
+    private calculerRetouches(): ChampRetouche[] {
+        const apres = this.state().correctionApres;
+        if (!apres || !this.brouillon) return [];
+        const liste: ChampRetouche[] = [];
+        for (const item of this.state().comparisons) {
+            if (this.typeEditeur(item.field) === 'fige') continue;
+            const avant = this.normaliser(apres[item.field], item.field);
+            const nouveau = this.normaliser(this.brouillon[item.field], item.field);
+            if (avant !== nouveau) {
+                liste.push({
+                    champ: item.field,
+                    libelle: item.label,
+                    valeurAgent: this.getFormattedDisplayValue(apres[item.field], item.field, 'apres'),
+                    valeurValideur: this.getFormattedDisplayValue(this.brouillon[item.field], item.field, 'apres')
+                });
+            }
+        }
+        return liste;
+    }
+
+    private normaliser(valeur: any, champ: string): string {
+        if (valeur == null) return '';
+        if (UpdateCorrectionPersonnePhysiqueComponent.CHAMPS_DATE.includes(champ)) return this.versIso(valeur);
+        return String(valeur).trim();
+    }
+
+    /** JJ/MM/AAAA (fiche chargee) ou AAAA-MM-JJ (champ date) → AAAA-MM-JJ. */
+    private versIso(valeur: any): string {
+        if (!valeur) return '';
+        const texte = String(valeur);
+        const parts = texte.split('/');
+        if (parts.length === 3) {
+            return `${parts[2]}-${parts[1].padStart(2, '0')}-${parts[0].padStart(2, '0')}`;
+        }
+        return texte.length > 10 ? texte.substring(0, 10) : texte;
+    }
+
+    private chargerDistricts(codProvincia: string): void {
+        this.districtOptions = codProvincia
+            ? ReferenceData.getDistrictsByProvince(codProvincia).map((item) => ({ label: item.label, value: item.codDistrito }))
+            : [];
+    }
+
+    /** Secteurs et activites lus dans SAF (seule liste que SAF accepte) ; la liste figee reste le repli. */
+    private chargerReferentielsSaf(): void {
+        if (this.referentielsSafCharges) return;
+        this.referentielsSafCharges = true;
+        this.userService.getActivitesSaf$().subscribe({
+            next: (r) => {
+                const activites = ((r.data as any)?.activites || []) as { code: string; libelle: string }[];
+                if (activites.length > 0) {
+                    this.activityOptions = activites.map((a) => ({ label: `${a.code} — ${a.libelle}`, value: a.code }));
+                }
+            },
+            error: () => { /* repli : liste figee */ }
+        });
+        this.userService.getSecteursSaf$().subscribe({
+            next: (r) => {
+                const secteurs = ((r.data as any)?.secteurs || []) as { code: string; libelle: string }[];
+                if (secteurs.length > 0) {
+                    this.sectorOptions = secteurs.map((s) => ({ label: `${s.code} — ${s.libelle}`, value: s.code }));
+                }
+            },
+            error: () => { /* repli : liste figee */ }
+        });
     }
 }
