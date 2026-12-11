@@ -476,6 +476,34 @@ public class CorrectionLotService {
                 plein(typePiece), plein(numeroPiece), expiration != null, plein(profession));
     }
 
+    /**
+     * Le champ de la fiche que le refus de {@link #refusDeCorrection} vise, pour que l'ecran le mette en
+     * evidence : codActividad pour l'activite 199, sinon le premier champ signale vide et reste vide.
+     */
+    public String champDuRefus(String codCliente, String codActividad, LocalDate naissance, String telephone,
+                               String typePiece, String numeroPiece, LocalDate expiration, String profession) {
+        if (refusActivite(codActividad) != null) {
+            return "codActividad";
+        }
+        return premierChampRestant(anomaliesDuMembre(codCliente), naissance != null, plein(telephone),
+                plein(typePiece), plein(numeroPiece), expiration != null, plein(profession));
+    }
+
+    static String premierChampRestant(String anomalies, boolean naissance, boolean telephone, boolean typePiece,
+                                      boolean numeroPiece, boolean expiration, boolean profession) {
+        if (anomalies == null || anomalies.isBlank()) {
+            return null;
+        }
+        Set<String> codes = Set.of(anomalies.split(","));
+        if (codes.contains("NAISSANCE") && !naissance) return "fechNacimiento";
+        if (codes.contains("TELEPHONE") && !telephone) return "telPrincipal";
+        if (codes.contains("PIECE") && !typePiece) return "typePiece";
+        if (codes.contains("NUMERO_PIECE") && !numeroPiece) return "numId";
+        if (codes.contains("EXPIRATION") && !expiration) return "fecVencim";
+        if (codes.contains("PROFESSION") && !profession) return "codProfesion";
+        return null;
+    }
+
     private static boolean plein(String v) {
         return v != null && !v.isBlank();
     }
