@@ -129,7 +129,7 @@ public class CorrectionLotService {
         resultat.put("historique", repository.lotsDeLAgence(user.getAgenceId(), 12));
         resultat.put("motifsEcart", repository.motifsEcart());
         if (lot != null) {
-            List<Map<String, Object>> parPs = lignes(repository.suivi("PS", null, user.getAgenceId(), false), parametres);
+            List<Map<String, Object>> parPs = lignes(repository.suivi("PS", null, user.getAgenceId(), false, 0), parametres);
             resultat.put("parPointDeService", parPs);
             resultat.put("total", total(parPs, parametres));
             resultat.put("blocage", messageBlocage(parPs));
@@ -723,7 +723,10 @@ public class CorrectionLotService {
         repository.synchroniser();
         Map<String, Object> parametres = repository.parametres();
         String niveau = agenceId != null ? "PS" : delegationId != null ? "AGENCE" : "DELEGATION";
-        List<Map<String, Object>> lignes = lignes(repository.suivi(niveau, delegationId, agenceId, tous), parametres);
+        // Un lot termine compte encore pendant la fenetre « sans import » : l'agence qui a fini
+        // reste visible, avec son verdict TERMINE, et ses validations restent dans le rythme.
+        int fenetre = (int) entier(parametres.get("joursSansImport"));
+        List<Map<String, Object>> lignes = lignes(repository.suivi(niveau, delegationId, agenceId, tous, fenetre), parametres);
 
         Map<String, Object> resultat = new LinkedHashMap<>();
         resultat.put("niveau", niveau);
@@ -772,7 +775,7 @@ public class CorrectionLotService {
         if (!p.toutReseau()) {
             boolean dedans = p.agenceId() != null
                     ? repository.pointsDeServiceDeLAgence(p.agenceId()).containsKey(codePs)
-                    : repository.suivi("AGENCE", p.delegationId(), null, true).stream().anyMatch(a ->
+                    : repository.suivi("AGENCE", p.delegationId(), null, true, 0).stream().anyMatch(a ->
                             repository.pointsDeServiceDeLAgence(Long.valueOf(String.valueOf(a.get("cle")))).containsKey(codePs));
             if (!dedans) {
                 throw new ApiException("Ce point de service n'est pas dans votre périmètre");
@@ -868,11 +871,13 @@ public class CorrectionLotService {
         l.put("jours", jours);
         l.put("rythme", Math.round(rythme * 10) / 10.0);
         l.put("rythmeNecessaire", necessaire == null ? null : Math.round(necessaire * 10) / 10.0);
-        l.put("verdict", verdict(lotsOuverts, restantes, jours, entier(parametres.get("joursRetard")),
+        // Une agence du referentiel sans aucun lot dans la fenetre : ni terminee, ni en cours.
+        boolean sansImport = importees == 0 && lotsOuverts == 0;
+        l.put("verdict", sansImport ? "PAS_D_IMPORT" : verdict(lotsOuverts, restantes, jours, entier(parametres.get("joursRetard")),
                 entier(l.get("aValider")) + entier(l.get("rejetees")) + entier(l.get("validees")), rythme, necessaire));
         l.put("finPrevue", finPrevue(restantes, rythme, aujourdhui));
-        l.put("etat", etat(jours == null ? 0 : jours, ouvertes == 0 ? 100 : 100.0 * ouvertesTerminees / ouvertes,
-                lotsOuverts, parametres));
+        l.put("etat", sansImport ? "PAS_D_IMPORT" : etat(jours == null ? 0 : jours,
+                ouvertes == 0 ? 100 : 100.0 * ouvertesTerminees / ouvertes, lotsOuverts, parametres));
         return l;
     }
 

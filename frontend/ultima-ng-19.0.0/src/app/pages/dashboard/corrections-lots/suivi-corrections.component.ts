@@ -37,7 +37,8 @@ const VERDICTS: { [k: string]: { libelle: string; severite: 'success' | 'info' |
     EN_RETARD: { libelle: 'En retard', severite: 'warn', rang: 3 },
     IMPORTE_AUJOURDHUI: { libelle: "Importé aujourd'hui", severite: 'info', rang: 4 },
     DANS_LES_TEMPS: { libelle: 'Dans les temps', severite: 'success', rang: 5 },
-    TERMINE: { libelle: 'Terminé', severite: 'secondary', rang: 6 }
+    PAS_D_IMPORT: { libelle: "Pas d'import", severite: 'secondary', rang: 6 },
+    TERMINE: { libelle: 'Terminé', severite: 'success', rang: 7 }
 };
 
 const nombre = (n: number, decimales = 0) => new Intl.NumberFormat('fr-FR', { maximumFractionDigits: decimales }).format(n || 0);
@@ -66,7 +67,7 @@ interface Etape {
             <div class="flex flex-wrap justify-between items-center gap-3 mb-2">
                 <h2 class="text-xl font-bold m-0">Suivi des corrections</h2>
                 <div class="flex flex-wrap items-center gap-3">
-                    <label class="flex items-center gap-2 text-sm"><p-toggleswitch [(ngModel)]="tous" (onChange)="charger()"></p-toggleswitch>Compter aussi les lots terminés</label>
+                    <label class="flex items-center gap-2 text-sm"><p-toggleswitch [(ngModel)]="tous" (onChange)="charger()"></p-toggleswitch>Inclure aussi les lots terminés depuis plus de {{ suivi()?.parametres?.joursSansImport ?? 30 }} jours</label>
                     <button pButton type="button" icon="pi pi-file-excel" label="Exporter" class="p-button-outlined p-button-success" [loading]="exportEnCours()" (click)="exporter()"></button>
                     @if (peutRegler()) {
                     <button pButton type="button" icon="pi pi-sliders-h" label="Paliers" class="p-button-outlined" (click)="ouvrirParametres()"></button>
@@ -168,7 +169,7 @@ interface Etape {
                         <td>
                             <b class="text-blue-700">{{ l.libelle || '(non rattaché)' }}</b>
                             @if (s.niveau === 'PS') {<span class="text-gray-500"> ({{ l.cle }})</span>}
-                            <div class="text-xs text-gray-600">{{ l.importees | number: '1.0-0' : 'fr' }} fiches{{ l.jours != null ? ' · J+' + l.jours : '' }}@if (l.importePar) { · DA : {{ l.importePar }}}</div>
+                            <div class="text-xs text-gray-600">{{ sousTitre(l) }}@if (l.importePar) { · DA : {{ l.importePar }}}</div>
                         </td>
                         <td>
                             <div class="flex h-4 rounded overflow-hidden" style="gap: 1px">
@@ -188,7 +189,7 @@ interface Etape {
                     </tr>
                 </ng-template>
                 <ng-template pTemplate="emptymessage">
-                    <tr><td colspan="10" class="text-center text-gray-500 py-4">Aucun lot {{ tous ? '' : 'ouvert ' }}dans ce périmètre.</td></tr>
+                    <tr><td colspan="10" class="text-center text-gray-500 py-4">{{ s.niveau === 'PS' ? 'Aucun lot ' + (tous ? '' : 'récent ') + 'dans cette agence.' : 'Aucune ligne dans ce périmètre.' }}</td></tr>
                 </ng-template>
             </p-table>
 
@@ -476,8 +477,20 @@ export class SuiviCorrectionsComponent implements OnInit {
     /** « Terminé », la date prévue, ou l'aveu qu'aucune date ne peut être annoncée. */
     finPrevue(l: any): string {
         if (!l) return '';
+        if (l.verdict === 'PAS_D_IMPORT') return '—';
         if (l.etat === 'TERMINE' || l.restantes === 0) return 'Terminé';
         return l.finPrevue ? dateFr(l.finPrevue) : 'Rien validé en 7 j';
+    }
+
+    /** Sous le nom d'une ligne : ses fiches et l'âge du lot, ou la date de fin, ou l'absence d'import. */
+    sousTitre(l: any): string {
+        if (l.verdict === 'PAS_D_IMPORT') {
+            return l.dernierImport ? `Aucun lot récent · dernier import le ${dateFr(l.dernierImport)}` : 'Aucun import';
+        }
+        const fiches = `${nombre(l.importees)} fiches`;
+        if (l.jours != null) return `${fiches} · J+${l.jours}`;
+        if (l.verdict === 'TERMINE' && l.dernierLotFin) return `${fiches} · terminé le ${dateFr(l.dernierLotFin)}`;
+        return fiches;
     }
 
     charger(): void {
@@ -560,7 +573,7 @@ export class SuiviCorrectionsComponent implements OnInit {
                 bandeau = { ...gris, titre: "Lots importés aujourd'hui", phrase: `${nombre(importees)} fiches viennent d'être importées.`, detail: 'Le rythme se lira à partir de demain.' };
                 break;
             default:
-                bandeau = importees ? { ...vert, titre: 'Terminé', phrase: `Les ${nombre(importees)} fiches sont traitées.`, detail: '' } : { ...gris, titre: 'Aucun lot', phrase: 'Aucun lot en cours dans ce périmètre.', detail: '' };
+                bandeau = importees ? { ...vert, titre: 'Terminé', phrase: `Les ${nombre(importees)} fiches sont traitées.`, detail: '' } : { ...gris, titre: 'Aucun lot', phrase: 'Aucun lot récent dans ce périmètre.', detail: '' };
         }
 
         // Le rythme réel face au nécessaire
@@ -626,7 +639,16 @@ export class SuiviCorrectionsComponent implements OnInit {
         }
         const sansImport = (s.agencesSansImport || []).length;
         if (sansImport > 0) {
-            actions.push({ classe: grisRond, titre: `${sansImport} agence${sansImport > 1 ? 's' : ''} sans import`, suite: ` : ni lot ouvert, ni import depuis ${s.parametres?.joursSansImport} jours (liste plus bas).` });
+            const lignesSansImport = lignes.filter((l) => l.verdict === 'PAS_D_IMPORT');
+            actions.push({
+                classe: grisRond,
+                titre: `${sansImport} agence${sansImport > 1 ? 's' : ''} sans import`,
+                suite: ` : ni lot ouvert, ni import depuis ${s.parametres?.joursSansImport} jours` + (lignesSansImport.length ? ` (${lignesSansImport.map(nom).join(', ')}).` : ' (liste plus bas).')
+            });
+        }
+        const terminees = lignes.filter((l) => l.verdict === 'TERMINE' && l.importees > 0);
+        if (terminees.length && s.niveau !== 'PS') {
+            actions.push({ classe: 'bg-green-100 text-green-700', titre: `${terminees.length} ${s.niveau === 'AGENCE' ? 'agence' : 'délégation'}${terminees.length > 1 ? 's ont' : ' a'} tout terminé`, suite: ` : ${terminees.map((l) => `${nom(l)} (${nombre(l.importees)})`).join(', ')}.` });
         }
 
         this.vue.set({ bandeau, parts: this.parts(t), legende, rythme, activite, actions });

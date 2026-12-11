@@ -108,6 +108,7 @@ public final class CorrectionLotExcelUtils {
             case "EN_RETARD" -> "En retard";
             case "A_SURVEILLER" -> "À surveiller";
             case "TERMINE" -> "Terminé";
+            case "PAS_D_IMPORT" -> "Pas d'import";
             case "A_L_HEURE" -> "À l'heure";
             default -> etat;
         };
