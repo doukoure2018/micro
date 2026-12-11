@@ -41,6 +41,11 @@ public class CorrectionLotRepository {
                FROM pointvente p WHERE p.code IS NOT NULL GROUP BY p.code)
             """;
 
+    /**
+     * Les fiches des lots du perimetre : les lots ouverts, plus les lots termines importes depuis
+     * moins de {@code fenetre} jours (une agence qui a FINI son lot ne doit pas disparaitre de
+     * l'ecran, incident MAMOU du 11/12/2026), ou tous les lots quand {@code tous} est vrai.
+     */
     private static final String FICHES = """
             SELECT f.id, f.lot_id, f.cod_cliente, f.code_ps, f.date_fin, l.agence_id, l.delegation_id,
                    l.date_import, l.statut AS lot_statut,
@@ -51,11 +56,12 @@ public class CorrectionLotRepository {
               LEFT JOIN personne_physique pp ON pp.cod_cliente = f.cod_cliente
              WHERE (CAST(:delegationId AS BIGINT) IS NULL OR l.delegation_id = CAST(:delegationId AS BIGINT))
                AND (CAST(:agenceId AS BIGINT) IS NULL OR l.agence_id = CAST(:agenceId AS BIGINT))
-               AND (CAST(:tous AS BOOLEAN) OR l.statut = 'EN_COURS')
+               AND (CAST(:tous AS BOOLEAN) OR l.statut = 'EN_COURS'
+                    OR l.date_import >= NOW() - make_interval(days => CAST(:fenetre AS INTEGER)))
             """;
 
     private static final String COMPTES = """
-                   COUNT(*) AS "importees",
+                   COUNT(x.id) AS "importees",
                    COUNT(*) FILTER (WHERE x.etat = 'A_CORRIGER') AS "aCorriger",
                    COUNT(*) FILTER (WHERE x.etat = 'A_VALIDER') AS "aValider",
                    COUNT(*) FILTER (WHERE x.etat = 'REJETEE') AS "rejetees",
@@ -338,36 +344,48 @@ public class CorrectionLotRepository {
 
     /**
      * Une ligne par cle du niveau demande : DELEGATION (reseau), AGENCE (une delegation),
-     * PS (une agence). Le libelle de l'agence porte le DA qui a importe le dernier lot.
+     * PS (une agence). Aux niveaux DELEGATION et AGENCE, la ligne part du referentiel : chaque
+     * delegation, chaque agence qui a des points de service apparait, meme sans fiche (lot
+     * termine, ou jamais importe). Le libelle de l'agence porte le DA qui a importe le dernier
+     * lot, et le dernier lot lui-meme (date, statut, fin) pour le dire a l'ecran.
+     *
+     * @param fenetre jours : les lots termines importes depuis moins longtemps comptent encore
      */
-    public List<Map<String, Object>> suivi(String niveau, Long delegationId, Long agenceId, boolean tous) {
-        String cle, libelle, jointure, groupe;
-        switch (niveau) {
-            case "PS" -> {
-                cle = "x.code_ps";
-                libelle = "MAX(pv.libele)";
-                jointure = " LEFT JOIN " + PV + " pv ON pv.code = x.code_ps ";
-                groupe = "x.code_ps";
-            }
-            case "AGENCE" -> {
-                cle = "CAST(x.agence_id AS VARCHAR)";
-                libelle = "MAX(a.libele)";
-                jointure = " LEFT JOIN agence a ON a.id = x.agence_id ";
-                groupe = "x.agence_id";
-            }
-            default -> {
-                cle = "CAST(x.delegation_id AS VARCHAR)";
-                libelle = "MAX(d.libele)";
-                jointure = " LEFT JOIN delegation d ON d.id = x.delegation_id ";
-                groupe = "x.delegation_id";
-            }
-        }
-        String da = "AGENCE".equals(niveau)
-                ? ", (SELECT l2.importe_par_nom FROM correction_lot l2 WHERE l2.agence_id = x.agence_id ORDER BY l2.date_import DESC LIMIT 1) AS \"importePar\""
-                : "";
-        return jdbcClient.sql("SELECT " + cle + " AS cle, " + libelle + " AS libelle" + da + ",\n" + COMPTES
-                        + " FROM (" + FICHES + ") x" + jointure + " GROUP BY " + groupe + " ORDER BY 2")
-                .param("delegationId", delegationId).param("agenceId", agenceId).param("tous", tous)
+    public List<Map<String, Object>> suivi(String niveau, Long delegationId, Long agenceId, boolean tous, int fenetre) {
+        String sql = switch (niveau) {
+            case "PS" -> "SELECT x.code_ps AS cle, MAX(pv.libele) AS libelle,\n" + COMPTES
+                    + " FROM (" + FICHES + ") x LEFT JOIN " + PV + " pv ON pv.code = x.code_ps"
+                    + " GROUP BY x.code_ps ORDER BY 2";
+            case "AGENCE" -> """
+                    SELECT CAST(r.id AS VARCHAR) AS cle, r.libele AS libelle,
+                           (SELECT l2.importe_par_nom FROM correction_lot l2 WHERE l2.agence_id = r.id
+                             ORDER BY l2.date_import DESC LIMIT 1) AS "importePar",
+                           (SELECT MAX(l2.date_import) FROM correction_lot l2 WHERE l2.agence_id = r.id) AS "dernierImport",
+                           (SELECT l2.statut FROM correction_lot l2 WHERE l2.agence_id = r.id
+                             ORDER BY l2.date_import DESC LIMIT 1) AS "dernierLotStatut",
+                           (SELECT l2.date_fin FROM correction_lot l2 WHERE l2.agence_id = r.id
+                             ORDER BY l2.date_import DESC LIMIT 1) AS "dernierLotFin",
+                    """ + COMPTES + """
+                      FROM agence r
+                      LEFT JOIN (""" + FICHES + """
+                           ) x ON x.agence_id = r.id
+                     WHERE r.delegation_id = CAST(:delegationId AS BIGINT)
+                       AND EXISTS (SELECT 1 FROM pointvente p WHERE p.agence_id = r.id AND p.code IS NOT NULL)
+                     GROUP BY r.id, r.libele ORDER BY r.libele
+                    """;
+            default -> """
+                    SELECT CAST(r.id AS VARCHAR) AS cle, r.libele AS libelle,
+                    """ + COMPTES + """
+                      FROM delegation r
+                      LEFT JOIN (""" + FICHES + """
+                           ) x ON x.delegation_id = r.id
+                     WHERE EXISTS (SELECT 1 FROM agence a JOIN pointvente p ON p.agence_id = a.id
+                                    WHERE a.delegation_id = r.id AND p.code IS NOT NULL)
+                     GROUP BY r.id, r.libele ORDER BY r.libele
+                    """;
+        };
+        return jdbcClient.sql(sql)
+                .param("delegationId", delegationId).param("agenceId", agenceId).param("tous", tous).param("fenetre", fenetre)
                 .query().listOfRows();
     }
 
@@ -394,7 +412,7 @@ public class CorrectionLotRepository {
                  GROUP BY x.code_ps, x.lot_id
                 HAVING COUNT(*) FILTER (WHERE x.etat NOT IN ('VALIDEE', 'ECARTEE')) > 0
                  ORDER BY MIN(x.date_import), COUNT(*) FILTER (WHERE x.etat NOT IN ('VALIDEE', 'ECARTEE')) DESC
-                """).param("delegationId", delegationId).param("agenceId", agenceId).param("tous", false)
+                """).param("delegationId", delegationId).param("agenceId", agenceId).param("tous", false).param("fenetre", 0)
                 .query().listOfRows();
     }
 

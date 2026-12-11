@@ -269,4 +269,25 @@ class CorrectionLotTest {
         assertEquals("TRES_EN_RETARD", r.get("verdict"));
         assertEquals("A_L_HEURE", r.get("etat"), "les paliers d age, base des relances, ne changent pas");
     }
+
+    @Test
+    @DisplayName("une agence qui a fini son lot reste TERMINE ; une agence sans lot dans la fenetre est PAS_D_IMPORT (MAMOU, 11/12/2026)")
+    void agenceTermineeEtAgenceSansImport() {
+        Map<String, Object> parametres = Map.of("joursSurveiller", 15, "pctSurveiller", 50, "joursRetard", 30, "joursCritique", 45);
+        // MAMOU : 129 fiches toutes validees, lot termine, aucun lot ouvert
+        Map<String, Object> mamou = new LinkedHashMap<>(Map.of("importees", 129L, "validees", 129L, "ecartees", 0L,
+                "validees7j", 118L, "ouvertes", 0L, "ouvertesTerminees", 0L, "lotsOuverts", 0L));
+        CorrectionLotService.completer(mamou, parametres, LocalDate.of(2026, 12, 11));
+        assertEquals("TERMINE", mamou.get("verdict"));
+        assertEquals("TERMINE", mamou.get("etat"));
+        assertEquals(0L, mamou.get("restantes"));
+        assertEquals(100.0, mamou.get("avancement"));
+        assertNull(mamou.get("jours"), "pas de lot ouvert : pas d age");
+        // BEYLA : ligne du referentiel sans aucune fiche
+        Map<String, Object> beyla = new LinkedHashMap<>(Map.of("importees", 0L, "lotsOuverts", 0L));
+        CorrectionLotService.completer(beyla, parametres, LocalDate.of(2026, 12, 11));
+        assertEquals("PAS_D_IMPORT", beyla.get("verdict"));
+        assertEquals("PAS_D_IMPORT", beyla.get("etat"));
+        assertEquals(0.0, beyla.get("avancement"));
+    }
 }
