@@ -26,14 +26,26 @@
 
                 <!-- Conditionally show action buttons based on status -->
                 <ng-container *ngIf="canPerformActions()">
-                    &nbsp;
                     <button pButton icon="pi pi-ban" label="Rejeter la Correction" class="p-button-danger"
                         (click)="rejetCorrection()" [disabled]="isLoading() || !state().correctionApres">
                     </button>
-                    &nbsp;
-                    <button pButton icon="pi pi-check" label="Valider" class="p-button-success"
-                        (click)="validateCorrection()" [disabled]="isLoading() || !state().correctionApres">
-                    </button>
+                    <ng-container *ngIf="!modeRetouche(); else boutonsRetouche">
+                        <button pButton icon="pi pi-pencil" label="Modifier" class="p-button-outlined p-button-warning"
+                            pTooltip="Retoucher la saisie de l'agent avant de valider" tooltipPosition="bottom"
+                            (click)="commencerRetouche()" [disabled]="isLoading() || !state().correctionApres">
+                        </button>
+                        <button pButton icon="pi pi-check" label="Valider" class="p-button-success"
+                            (click)="validateCorrection()" [disabled]="isLoading() || !state().correctionApres">
+                        </button>
+                    </ng-container>
+                    <ng-template #boutonsRetouche>
+                        <button pButton icon="pi pi-undo" label="Annuler les retouches" class="p-button-text p-button-secondary"
+                            (click)="annulerRetouches()" [disabled]="isLoading()">
+                        </button>
+                        <button pButton icon="pi pi-check" label="Enregistrer et valider" class="p-button-success"
+                            (click)="validateCorrection()" [disabled]="isLoading()">
+                        </button>
+                    </ng-template>
                 </ng-container>
             </div>
         </div>
@@ -76,6 +88,12 @@
 
     <!-- Messages -->
     <p-messages [(value)]="messages" [enableService]="false" [closable]="true"></p-messages>
+
+    <div *ngIf="modeRetouche()" class="bandeau-retouche">
+        <i class="pi pi-pencil"></i>
+        <span>Vous retouchez la saisie de l'agent. Rien n'est écrit tant que vous n'avez pas cliqué sur
+            « Enregistrer et valider » ; les champs retouchés seront tracés à votre nom et signalés à l'agent.</span>
+    </div>
 
     <!-- Main Content -->
     <div class="content-grid">
@@ -123,9 +141,12 @@
         <!-- Right Panel - Correction APRES (PostgreSQL) -->
         <p-panel header="CORRECTION APRES" [toggleable]="true">
             <ng-template pTemplate="icons">
-                <span class="panel-sous-titre">Correction saisie</span>
-                <p-tag *ngIf="hasBothData()" [value]="differenceCount() + ' champ(s) modifié(s)'"
+                <span class="panel-sous-titre">{{ modeRetouche() ? 'Saisie en cours de retouche' : 'Correction saisie' }}</span>
+                <p-tag *ngIf="hasBothData() && !modeRetouche()" [value]="differenceCount() + ' champ(s) modifié(s)'"
                     [severity]="differenceCount() > 0 ? 'warn' : 'success'" class="ml-2">
+                </p-tag>
+                <p-tag *ngIf="modeRetouche()" [value]="retouches().length + ' champ(s) retouché(s) par vous'"
+                    [severity]="retouches().length > 0 ? 'warn' : 'secondary'" class="ml-2">
                 </p-tag>
             </ng-template>
 
@@ -149,11 +170,40 @@
                 <!-- Data Display -->
                 <div *ngIf="state().correctionApres && !state().loadingApres" class="data-display">
                     <div class="info-grid">
-                        <div class="info-item" *ngFor="let item of state().comparisons" [class.info-item-modifiee]="item.isDifferent">
+                        <div class="info-item" *ngFor="let item of state().comparisons"
+                            [class.info-item-modifiee]="item.isDifferent && !modeRetouche()"
+                            [class.info-item-retouchee]="modeRetouche() && estRetouche(item.field)">
                             <label>{{ item.label }}</label>
-                            <span class="value" [class.highlight-difference]="item.isDifferent">
+                            <span *ngIf="!modeRetouche()" class="value" [class.highlight-difference]="item.isDifferent">
                                 {{ getFormattedDisplayValue(item.apres, item.field, 'apres') }}
                             </span>
+                            <ng-container *ngIf="modeRetouche()">
+                                @switch (typeEditeur(item.field)) {
+                                    @case ('fige') {
+                                        <span class="value value-figee">{{ getFormattedDisplayValue(item.apres, item.field, 'apres') }}</span>
+                                    }
+                                    @case ('liste') {
+                                        <p-select [options]="optionsDe(item.field)" [(ngModel)]="brouillon[item.field]"
+                                            (ngModelChange)="surChangement(item.field)" [filter]="optionsDe(item.field).length > 8"
+                                            [showClear]="true" appendTo="body" placeholder="Choisir" styleClass="w-full editeur-retouche">
+                                        </p-select>
+                                    }
+                                    @case ('date') {
+                                        <input type="date" pInputText [(ngModel)]="brouillon[item.field]"
+                                            (ngModelChange)="surChangement(item.field)" class="w-full editeur-retouche" />
+                                    }
+                                    @case ('nombre') {
+                                        <p-inputNumber [(ngModel)]="brouillon[item.field]" (ngModelChange)="surChangement(item.field)"
+                                            [min]="0" [showButtons]="true" styleClass="w-full editeur-retouche">
+                                        </p-inputNumber>
+                                    }
+                                    @default {
+                                        <input type="text" pInputText [(ngModel)]="brouillon[item.field]"
+                                            (ngModelChange)="surChangement(item.field)" [attr.maxlength]="longueurMax(item.field)"
+                                            class="w-full editeur-retouche" />
+                                    }
+                                }
+                            </ng-container>
                         </div>
                     </div>
                 </div>

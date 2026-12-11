@@ -794,6 +794,10 @@ export class UserService {
     /** Activités économiques lues dans SAF (CL_ACTIVIDAD_ECONOMICA) : seuls ces codes passent la clé étrangère SAF. */
     getActivitesSaf$ = (): Observable<IResponse> => this.http.get<IResponse>(`${this.server}/ecredit/reference/activites-saf`).pipe(catchError(this.handleError));
 
+    /** V238 : le valideur retouche la saisie puis valide, en un envoi (champs = trace de ce qu'il a change). */
+    retoucherEtValiderCorrection$ = (codCliente: string, corps: { fiche: any; champs: any[] }): Observable<IResponse> =>
+        this.http.put<IResponse>(`${this.server}/ecredit/corrections/${codCliente}/retoucher-et-valider`, corps).pipe(catchError(this.handleError));
+
     updateFicheSignaletique$ = (updateData: any): Observable<IResponse> => this.http.put<IResponse>(`${this.server}/ecredit/update/fiche-signaletique`, updateData).pipe(tap(console.log), catchError(this.handleError));
 
     // Mettre à jour la personne physique
