@@ -49,6 +49,7 @@ public class CorrectionLotRelanceService {
     private final AlerteJournalRepository journal;
     private final ApplicationEventPublisher publisher;
     private final NotificationMobileService notifications;
+    private final io.digiservices.ecreditservice.repository.CorrectionScoreDaRepository scoresDa;
 
     @Value("${corrections.lots.relances.actif:true}")
     private boolean actif;
@@ -200,6 +201,7 @@ public class CorrectionLotRelanceService {
             String corps = entete("Lots de corrections de votre délégation — point du lundi")
                     + tableauLots(e.getValue(), parametres)
                     + tableauSansImport(repository.agencesSansImport(e.getKey(), null, sansImport))
+                    + classementDa(scoresDa.scores(e.getKey(), null))
                     + lien("suivi-corrections") + "</div>";
             envois += envoyer(repository.responsables("DR", null, e.getKey()),
                     "Corrections — point du lundi — " + e.getValue().get(0).get("delegation"), corps, "DR");
@@ -209,6 +211,7 @@ public class CorrectionLotRelanceService {
             String corps = entete("Lots de corrections du réseau — point du lundi")
                     + tableauLots(lots, parametres)
                     + tableauSansImport(repository.agencesSansImport(null, null, sansImport))
+                    + classementDa(scoresDa.scores(null, null))
                     + lien("suivi-corrections") + "</div>";
             List<Map<String, Object>> directions = new ArrayList<>();
             for (Destinataire d : destinataires.porteursParRoleOuDepartement(RUBRIQUE_COURRIEL)) {
@@ -317,6 +320,54 @@ public class CorrectionLotRelanceService {
                     .append("</li>");
         }
         return s.append("</ul>").toString();
+    }
+
+    /**
+     * Le classement des directeurs d'agence (V239) : les trois premiers, les trois derniers parmi
+     * les notes, et ceux qui n'ont rien importe sur la periode. Rien si aucun score n'est calcule.
+     */
+    static String classementDa(List<Map<String, Object>> lignes) {
+        List<Map<String, Object>> notes = new ArrayList<>();
+        List<String> sansImport = new ArrayList<>();
+        for (Map<String, Object> l : lignes) {
+            if (CorrectionLotService.entier(l.get("importees")) == 0) {
+                sansImport.add(String.valueOf(l.get("agence")));
+            }
+            if (l.get("score") != null) {
+                notes.add(l);
+            }
+        }
+        if (notes.isEmpty() && sansImport.isEmpty()) {
+            return "";
+        }
+        notes.sort((a, b) -> Double.compare(((Number) b.get("score")).doubleValue(), ((Number) a.get("score")).doubleValue()));
+        StringBuilder s = new StringBuilder("<p><b>Directeurs d'agence</b> — score sur 100, en fiches rapportées au stock d'anomalies de l'agence (jamais en lots) :</p>");
+        if (!notes.isEmpty()) {
+            s.append("<table style='border-collapse:collapse;font-size:13px'><tr>").append(TH).append("</th>")
+                    .append(TH).append("Agence</th>").append(TH).append("DA</th>").append(TH).append("Validées / stock</th>")
+                    .append(TH).append("Attendent le DA</th>").append(TH).append("Score</th></tr>");
+            int n = notes.size();
+            for (int i = 0; i < n; i++) {
+                boolean tete = i < 3, queue = i >= n - 3 && n > 3;
+                if (!tete && !queue) {
+                    continue;
+                }
+                Map<String, Object> l = notes.get(i);
+                s.append("<tr style='color:").append(tete ? "#166534" : "#B3261E").append("'>")
+                        .append(TD).append(i + 1).append("</td>")
+                        .append(TD).append(html(l.get("agence"))).append("</td>")
+                        .append(TD).append(html(l.get("daNom"))).append("</td>")
+                        .append(TD).append(l.get("validees")).append(" / ").append(l.get("stockReference")).append("</td>")
+                        .append(TD).append(l.get("aValider")).append("</td>")
+                        .append(TD).append("<b>").append(l.get("score")).append("</b> (").append(l.get("classe")).append(")")
+                        .append(Boolean.TRUE.equals(l.get("signalPetitsLots")) ? " · petits lots" : "").append("</td></tr>");
+            }
+            s.append("</table>");
+        }
+        if (!sansImport.isEmpty()) {
+            s.append("<p>Sans aucun import sur la période : ").append(html(String.join(", ", sansImport))).append(".</p>");
+        }
+        return s.toString();
     }
 
     static String libelleEtat(String etat) {

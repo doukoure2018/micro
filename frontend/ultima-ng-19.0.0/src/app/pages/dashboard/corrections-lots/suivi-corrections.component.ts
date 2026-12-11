@@ -73,6 +73,8 @@ interface Etape {
                     <button pButton type="button" icon="pi pi-sliders-h" label="Paliers" class="p-button-outlined" (click)="ouvrirParametres()"></button>
                     <button pButton type="button" icon="pi pi-verified" label="Contrôle SAF" class="p-button-outlined" [loading]="controleEnCours() && !controleVisible" (click)="simulerControleSaf()"
                         pTooltip="Vérifie dans SAF les fiches encore à corriger : celles qui sont conformes peuvent être clôturées."></button>
+                    <button pButton type="button" icon="pi pi-star" label="Score des DA" class="p-button-outlined" [loading]="scoreEnCours()" (click)="recalculerScoreDa()"
+                        pTooltip="Relance la photo SAF du stock d'anomalies (si elle manque aujourd'hui) et le calcul du score des directeurs d'agence."></button>
                     }
                     <button pButton type="button" icon="pi pi-refresh" class="p-button-text" [loading]="chargement()" (click)="charger()" pTooltip="Actualiser"></button>
                 </div>
@@ -275,6 +277,44 @@ interface Etape {
                 </div>
             </div>
 
+            <!-- 4. Les directeurs d'agence : en fiches rapportées au stock SAF, jamais en lots -->
+            @if (s.scoreDa?.lignes?.length) {
+            <h3 class="text-base font-semibold mt-4">Directeurs d'agence <span class="font-normal text-gray-600">— score sur 100 en fiches rapportées au stock d'anomalies de l'agence (SAF), jamais en lots · calcul du {{ s.scoreDa.jour ? date(s.scoreDa.jour) : '—' }}, période de {{ s.parametres.scorePeriodeJours }} jours</span></h3>
+            <p-table [value]="s.scoreDa.lignes" styleClass="p-datatable-sm mb-4" [rowHover]="true" sortMode="single" sortField="_scoreTri" [sortOrder]="1">
+                <ng-template pTemplate="header">
+                    <tr>
+                        <th pSortableColumn="agence">Agence · DA <p-sortIcon field="agence"></p-sortIcon></th>
+                        <th class="text-right" pTooltip="Personnes physiques en anomalie dans SAF au début de la période, puis à la dernière photo">Stock SAF</th>
+                        <th style="min-width: 150px" pTooltip="Fiches importées sur la période, rapportées au stock de référence">Importées / stock</th>
+                        <th style="min-width: 150px" pTooltip="Fiches validées dans SAF sur la période, rapportées au stock de référence">Validées / stock</th>
+                        <th class="text-right" pTooltip="Moyenne des délais import → validée dans SAF, chaque fiche comptant une fois">Délai (j)</th>
+                        <th class="text-right" pTooltip="Fiches saisies par les agents que le DA n'a pas encore validées, et l'attente la plus longue">À valider par le DA</th>
+                        <th pTooltip="Information seule : nombre de lots et taille médiane. Le signal s'allume quand les lots sont petits face au stock">Lots</th>
+                        <th pSortableColumn="_scoreTri" pTooltip="Au survol : les cinq composantes">Score <p-sortIcon field="_scoreTri"></p-sortIcon></th>
+                    </tr>
+                </ng-template>
+                <ng-template pTemplate="body" let-d>
+                    <tr>
+                        <td><b class="text-blue-700">{{ d.agence }}</b> <span class="text-gray-500 text-sm">({{ d.delegation }})</span><div class="text-xs text-gray-600">{{ d.daNom || 'DA non identifié' }}</div></td>
+                        <td class="text-right">{{ d.stockReference ?? '—' }}@if (d.stockActuel != null && d.stockActuel !== d.stockReference) {<span class="text-gray-500"> → {{ d.stockActuel }}</span>}</td>
+                        <td>
+                            <div class="flex items-center gap-2"><div class="flex-1 h-3 rounded bg-gray-200 overflow-hidden"><div class="h-3 bg-orange-400" [style.width.%]="pct(d.couverturePct)"></div></div><span class="text-sm whitespace-nowrap">{{ d.importees }}{{ d.couverturePct != null ? ' · ' + nombre(d.couverturePct, 1) + ' %' : '' }}</span></div>
+                        </td>
+                        <td>
+                            <div class="flex items-center gap-2"><div class="flex-1 h-3 rounded bg-gray-200 overflow-hidden"><div class="h-3 bg-green-600" [style.width.%]="pct(d.assainissementPct)"></div></div><span class="text-sm whitespace-nowrap">{{ d.validees }}{{ d.assainissementPct != null ? ' · ' + nombre(d.assainissementPct, 1) + ' %' : '' }}</span></div>
+                        </td>
+                        <td class="text-right" [class.text-red-600]="d.delaiPondere > 15">{{ d.delaiPondere != null ? nombre(d.delaiPondere, 1) : '—' }}</td>
+                        <td class="text-right" [class.text-red-600]="d.aValiderAnciennes > 0">{{ d.aValider }}@if (d.aValiderAgeMax > 0) {<span class="text-xs text-gray-600"> (jusqu'à {{ d.aValiderAgeMax }} j)</span>}</td>
+                        <td class="whitespace-nowrap">{{ d.lots }}{{ d.tailleMediane != null ? ' · méd. ' + nombre(d.tailleMediane, 0) : '' }}@if (d.signalPetitsLots) { <p-tag value="petits lots" severity="warn" pTooltip="Taille médiane des lots inférieure au seuil face au stock : importer plus large."></p-tag>}</td>
+                        <td class="whitespace-nowrap" [pTooltip]="composantes(d)" tooltipPosition="left">
+                            @if (d.score != null) {<b class="text-lg">{{ nombre(d.score, 0) }}</b> <p-tag [value]="d.classe" [severity]="severiteClasse(d.classe)"></p-tag>}
+                            @else {<p-tag value="N" severity="secondary"></p-tag> <span class="text-xs text-gray-600">{{ d.motifNonNote }}</span>}
+                        </td>
+                    </tr>
+                </ng-template>
+            </p-table>
+            }
+
             @if (s.lots?.length) {
             <h3 class="text-base font-semibold mt-4">Lots de l'agence</h3>
             <p-table [value]="s.lots" styleClass="p-datatable-sm">
@@ -359,7 +399,7 @@ interface Etape {
             </ng-template>
         </p-dialog>
 
-        <p-dialog header="Paliers de suivi" [(visible)]="parametresVisible" [modal]="true" [style]="{ width: '32rem' }">
+        <p-dialog header="Paliers de suivi et score des DA" [(visible)]="parametresVisible" [modal]="true" [style]="{ width: '40rem' }" [maximizable]="true">
             <div class="grid grid-cols-2 gap-3 items-center">
                 <label>À surveiller à partir de J+</label><p-inputNumber [(ngModel)]="reglage.joursSurveiller" [min]="1" [max]="365"></p-inputNumber>
                 <label>… si moins de (% terminé)</label><p-inputNumber [(ngModel)]="reglage.pctSurveiller" [min]="1" [max]="100"></p-inputNumber>
@@ -367,6 +407,23 @@ interface Etape {
                 <label>Critique à partir de J+</label><p-inputNumber [(ngModel)]="reglage.joursCritique" [min]="1" [max]="730"></p-inputNumber>
                 <label>Fiches au plus par lot</label><p-inputNumber [(ngModel)]="reglage.plafondLot" [min]="1" [max]="20000"></p-inputNumber>
                 <label>Agence « sans import » après (jours)</label><p-inputNumber [(ngModel)]="reglage.joursSansImport" [min]="1" [max]="365"></p-inputNumber>
+            </div>
+            <h4 class="mt-4 mb-2">Score des directeurs d'agence</h4>
+            <div class="grid grid-cols-2 gap-3 items-center">
+                <label>Période glissante (jours)</label><p-inputNumber [(ngModel)]="reglage.scorePeriodeJours" [min]="1" [max]="730"></p-inputNumber>
+                <label>Points : assainissement (validées / stock)</label><p-inputNumber [(ngModel)]="reglage.scorePoidsAssainissement" [min]="0" [max]="100"></p-inputNumber>
+                <label>Points : couverture (importées / stock)</label><p-inputNumber [(ngModel)]="reglage.scorePoidsCouverture" [min]="0" [max]="100"></p-inputNumber>
+                <label>Points : délai</label><p-inputNumber [(ngModel)]="reglage.scorePoidsDelai" [min]="0" [max]="100"></p-inputNumber>
+                <label>Points : réactivité du DA</label><p-inputNumber [(ngModel)]="reglage.scorePoidsReactivite" [min]="0" [max]="100"></p-inputNumber>
+                <label>Points : qualité d'import</label><p-inputNumber [(ngModel)]="reglage.scorePoidsQualite" [min]="0" [max]="100"></p-inputNumber>
+                <label>Délai : plein jusqu'à (jours)</label><p-inputNumber [(ngModel)]="reglage.scoreDelaiPleinJours" [min]="0" [max]="730"></p-inputNumber>
+                <label>Délai : nul à partir de (jours)</label><p-inputNumber [(ngModel)]="reglage.scoreDelaiNulJours" [min]="1" [max]="730"></p-inputNumber>
+                <label>Qualité : pleine jusqu'à (% refusées)</label><p-inputNumber [(ngModel)]="reglage.scoreQualitePleinePct" [min]="0" [max]="100"></p-inputNumber>
+                <label>Qualité : nulle à partir de (% refusées)</label><p-inputNumber [(ngModel)]="reglage.scoreQualiteNullePct" [min]="1" [max]="100"></p-inputNumber>
+                <label>Réactivité : saisie « en attente » après (jours)</label><p-inputNumber [(ngModel)]="reglage.scoreReactiviteJours" [min]="0" [max]="365"></p-inputNumber>
+                <label>Non noté sous (anomalies au stock)</label><p-inputNumber [(ngModel)]="reglage.scoreStockMin" [min]="0" [max]="100000"></p-inputNumber>
+                <label>Signal petits lots : médiane sous (% du stock)</label><p-inputNumber [(ngModel)]="reglage.scorePetitsLotsPct" [min]="0" [max]="100"></p-inputNumber>
+                <label>… et plus de (fiches restant à importer)</label><p-inputNumber [(ngModel)]="reglage.scorePetitsLotsReste" [min]="0" [max]="100000"></p-inputNumber>
             </div>
             <ng-template pTemplate="footer">
                 <button pButton type="button" label="Annuler" class="p-button-text" (click)="parametresVisible = false"></button>
@@ -412,6 +469,9 @@ export class SuiviCorrectionsComponent implements OnInit {
     parametresVisible = false;
     reglage: any = {};
     reglageEnCours = signal(false);
+
+    /** Recalcul du score des DA (DSIG). */
+    scoreEnCours = signal(false);
 
     /** Contrôle SAF des lots ouverts (DSIG) : le bilan de la simulation, puis celui de l'application. */
     controleVisible = false;
@@ -474,6 +534,41 @@ export class SuiviCorrectionsComponent implements OnInit {
         this.charger();
     }
 
+    readonly nombre = nombre;
+
+    pct(v: any): number {
+        return v == null ? 0 : Math.max(0, Math.min(100, Number(v)));
+    }
+
+    severiteClasse(c: string): 'success' | 'info' | 'warn' | 'danger' | 'secondary' {
+        return c === 'A' ? 'success' : c === 'B' ? 'info' : c === 'C' ? 'warn' : c === 'D' ? 'danger' : 'secondary';
+    }
+
+    /** Les cinq composantes du score, pour l'infobulle. */
+    composantes(d: any): string {
+        if (d.score == null) return d.motifNonNote || 'Non noté';
+        return `Assainissement ${nombre(d.ptsAssainissement, 1)} · couverture ${nombre(d.ptsCouverture, 1)} · délai ${nombre(d.ptsDelai, 1)} · réactivité ${nombre(d.ptsReactivite, 1)} · qualité ${nombre(d.ptsQualite, 1)}`;
+    }
+
+    recalculerScoreDa(): void {
+        this.scoreEnCours.set(true);
+        this.userService
+            .recalculerScoreDaCorrections$()
+            .pipe(takeUntilDestroyed(this.destroyRef))
+            .subscribe({
+                next: (r: IResponse) => {
+                    this.scoreEnCours.set(false);
+                    const bilan = (r.data as any)?.bilan;
+                    this.messageService.add({ severity: 'info', summary: 'Score des DA', detail: bilan?.resume || r.message || '', life: 10000 });
+                    if (!bilan?.lance) this.charger();
+                },
+                error: (e) => {
+                    this.scoreEnCours.set(false);
+                    this.messageService.add({ severity: 'error', summary: 'Recalcul refusé', detail: typeof e === 'string' ? e : e?.message || '', life: 8000 });
+                }
+            });
+    }
+
     /** « Terminé », la date prévue, ou l'aveu qu'aucune date ne peut être annoncée. */
     finPrevue(l: any): string {
         if (!l) return '';
@@ -531,6 +626,9 @@ export class SuiviCorrectionsComponent implements OnInit {
         const t = s.total || {};
         const delai = s.parametres?.joursRetard ?? 30;
         const lieu = s.niveau === 'PS' ? "L'agence" : s.niveau === 'AGENCE' ? 'La délégation' : 'Le réseau';
+        for (const d of s.scoreDa?.lignes || []) {
+            d._scoreTri = d.score == null ? 1e6 : Number(d.score);
+        }
         for (const l of s.lignes || []) {
             const v = VERDICTS[l.verdict] || VERDICTS['TERMINE'];
             l._parts = this.parts(l);

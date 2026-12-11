@@ -339,6 +339,13 @@ public class PortefeuilleController {
         return ResponseEntity.ok(repository.findMembresAnomalie(jour));
     }
 
+    /** Toutes les personnes physiques d'un point de service SAF, lues dans la SAUVEGARDE : photo du stock d'anomalies. */
+    @GetMapping("/membres-anomalie/par-agence")
+    public ResponseEntity<io.digiservices.clients.portefeuille.MembresAnomalieReleveDto> getMembresParAgence(
+            @RequestParam("code") String code) {
+        return ResponseEntity.ok(repository.findMembresParAgence(code));
+    }
+
     /** Les fiches d'une liste de membres, lues dans la SAUVEGARDE : controle d'un lot de corrections a l'import. */
     @org.springframework.web.bind.annotation.PostMapping("/membres-anomalie/par-codes")
     public ResponseEntity<io.digiservices.clients.portefeuille.MembresAnomalieReleveDto> getMembresParCodes(

@@ -40,6 +40,17 @@ public final class CorrectionLotExcelUtils {
     private static final String[][] SANS_IMPORT = {
             {"delegation", "Délégation"}, {"agence", "Agence"}, {"dernierImport", "Dernier import"},
             {"joursDepuis", "Jours depuis"}};
+    private static final String[][] SCORE_DA = {
+            {"delegation", "Délégation"}, {"agence", "Agence"}, {"daNom", "Directeur d'agence"},
+            {"stockReference", "Stock SAF (référence)"}, {"stockActuel", "Stock SAF (dernier)"},
+            {"importees", "Importées"}, {"couverturePct", "Couverture (%)"},
+            {"validees", "Validées SAF"}, {"assainissementPct", "Assainissement (%)"},
+            {"delaiPondere", "Délai pondéré (j)"}, {"aValider", "À valider par le DA"}, {"aValiderAgeMax", "Attente max (j)"},
+            {"reactivitePct", "Réactivité (%)"}, {"qualitePct", "Refusées + déjà conformes (%)"},
+            {"lots", "Lots"}, {"tailleMediane", "Taille médiane"}, {"signalPetitsLots", "Signal petits lots"},
+            {"ptsAssainissement", "Pts assainissement"}, {"ptsCouverture", "Pts couverture"}, {"ptsDelai", "Pts délai"},
+            {"ptsReactivite", "Pts réactivité"}, {"ptsQualite", "Pts qualité"},
+            {"score", "Score /100"}, {"classe", "Classe"}, {"motifNonNote", "Non noté : motif"}};
     private static final String[][] HORS_LOT = {
             {"libelle", "Niveau"}, {"enAttente", "En attente de validation"}, {"rejetees", "Rejetées, à reprendre"},
             {"ageMoyen", "Âge moyen (jours)"}, {"plusDe30Jours", "De plus de 30 jours"}};
@@ -67,6 +78,12 @@ public final class CorrectionLotExcelUtils {
                     SANS_IMPORT, (List<Map<String, Object>>) suivi.get("agencesSansImport"));
             feuille(wb, entete, fort, "Hors lot", "Corrections en attente ou rejetées qui ne viennent d'aucun lot ouvert",
                     HORS_LOT, (List<Map<String, Object>>) suivi.get("horsLot"));
+            Map<String, Object> scoreDa = (Map<String, Object>) suivi.get("scoreDa");
+            if (scoreDa != null && scoreDa.get("lignes") != null) {
+                feuille(wb, entete, fort, "Directeurs d'agence", "Score des directeurs d'agence sur les corrections, en fiches rapportées au stock SAF"
+                        + (scoreDa.get("jour") == null ? "" : " — calcul du " + scoreDa.get("jour")),
+                        SCORE_DA, (List<Map<String, Object>>) scoreDa.get("lignes"));
+            }
             wb.write(out);
             return out.toByteArray();
         }
@@ -92,6 +109,8 @@ public final class CorrectionLotExcelUtils {
                 Cell cellule = ligne.createCell(c);
                 if (v instanceof Number n) {
                     cellule.setCellValue(n.doubleValue());
+                } else if (v instanceof Boolean b) {
+                    cellule.setCellValue(b ? "oui" : "non");
                 } else if (v != null) {
                     String s = "etat".equals(colonnes[c][0]) ? libelleEtat(String.valueOf(v)) : String.valueOf(v);
                     cellule.setCellValue(s.length() > 19 && s.charAt(10) == ' ' ? s.substring(0, 10) : s);

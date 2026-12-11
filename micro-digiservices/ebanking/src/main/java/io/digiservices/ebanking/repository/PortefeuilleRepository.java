@@ -1419,6 +1419,37 @@ public class PortefeuilleRepository {
         return sqlDuReleve.substring(0, i) + repere + "\n  AND c.COD_CLIENTE IN (:codes)\nORDER BY c.COD_CLIENTE\n";
     }
 
+    /**
+     * Toutes les personnes physiques d'un point de service SAF, quelle que soit la date
+     * d'adhesion : le stock d'anomalies d'une agence, photographie chaque nuit pour le score des
+     * directeurs d'agence (11/12/2026). Memes colonnes et jointures que le releve, pour que le
+     * stock et l'alerte jugent un membre sur les memes donnees.
+     */
+    static final String SQL_MEMBRES_PAR_AGENCE = membresParAgence(SQL_MEMBRES_ANOMALIE);
+
+    static String membresParAgence(String sqlDuReleve) {
+        String repere = "WHERE c.IND_PERSONA = 'F'";
+        int i = sqlDuReleve.indexOf(repere);
+        if (i < 0) {
+            throw new IllegalStateException("SQL_MEMBRES_ANOMALIE ne porte plus son filtre IND_PERSONA");
+        }
+        return sqlDuReleve.substring(0, i) + repere + "\n  AND c.COD_AGENCIA = :agence\nORDER BY c.COD_CLIENTE\n";
+    }
+
+    /** Les personnes physiques d'un point de service SAF, lues dans la SAUVEGARDE ; vide si le code est inconnu. */
+    public io.digiservices.clients.portefeuille.MembresAnomalieReleveDto findMembresParAgence(String code) {
+        String propre = code == null ? "" : code.trim();
+        if (!propre.matches("\\d{1,10}")) {
+            return new io.digiservices.clients.portefeuille.MembresAnomalieReleveDto(null, List.of());
+        }
+        java.time.LocalDateTime copie = dateCopieSauvegarde();
+        List<io.digiservices.clients.portefeuille.MembreAnomalieDto> membres = surLaSauvegarde(() ->
+                execute("portefeuille.membresParAgence", () -> primary.query(SQL_MEMBRES_PAR_AGENCE,
+                        new MapSqlParameterSource("agence", propre), MEMBRE_ANOMALIE)));
+        return new io.digiservices.clients.portefeuille.MembresAnomalieReleveDto(
+                copie == null ? null : copie.toString(), membres);
+    }
+
     /** SQL Server refuse plus de 2 100 parametres : les numeros partent par paquets. */
     private static final int PAQUET_CODES = 500;
 

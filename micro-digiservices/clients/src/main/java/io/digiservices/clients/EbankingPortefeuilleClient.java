@@ -103,6 +103,16 @@ public interface EbankingPortefeuilleClient {
     io.digiservices.clients.portefeuille.MembresAnomalieReleveDto getMembresAnomalie(
             @RequestParam(value = "depuis") String depuis);
 
+    /**
+     * TOUTES les personnes physiques d'un point de service SAF (code agence SAF), lues dans la
+     * SAUVEGARDE, memes champs que le releve : la photo quotidienne du stock d'anomalies par
+     * agence (score des directeurs d'agence, 11/12/2026). Un point de service a la fois, pour
+     * rester sous les delais JDBC (60 s) et HTTP (120 s).
+     */
+    @GetMapping("/ebanking/portefeuille/membres-anomalie/par-agence")
+    io.digiservices.clients.portefeuille.MembresAnomalieReleveDto getMembresAnomalieParAgence(
+            @RequestParam(value = "code") String code);
+
     /** Les fiches de ces membres, lues dans la SAUVEGARDE, memes champs que le releve quotidien. */
     @org.springframework.web.bind.annotation.PostMapping("/ebanking/portefeuille/membres-anomalie/par-codes")
     io.digiservices.clients.portefeuille.MembresAnomalieReleveDto getMembresParCodes(

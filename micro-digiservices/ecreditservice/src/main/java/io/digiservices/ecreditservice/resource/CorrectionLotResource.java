@@ -40,6 +40,7 @@ import static org.springframework.http.HttpStatus.OK;
 public class CorrectionLotResource {
 
     private final CorrectionLotService service;
+    private final io.digiservices.ecreditservice.service.CorrectionScoreDaService scores;
 
     // ==================== Le DA ====================
 
@@ -154,6 +155,13 @@ public class CorrectionLotResource {
                                                 @RequestParam(name = "appliquer", defaultValue = "false") boolean appliquer,
                                                 HttpServletRequest request) {
         Map<String, Object> bilan = service.controlerLesLotsOuverts(authentication.getName(), appliquer);
+        return ResponseEntity.ok(getResponse(request, Map.of("bilan", bilan), String.valueOf(bilan.get("resume")), OK));
+    }
+
+    /** DSIG : relance la photo SAF du stock (si absente aujourd'hui) et le calcul du score des DA. */
+    @PostMapping("/score-da/recalculer")
+    public ResponseEntity<Response> recalculerScoreDa(@NotNull Authentication authentication, HttpServletRequest request) {
+        Map<String, Object> bilan = scores.recalculer(authentication.getName());
         return ResponseEntity.ok(getResponse(request, Map.of("bilan", bilan), String.valueOf(bilan.get("resume")), OK));
     }
 

@@ -81,6 +81,21 @@ import { LIBELLES_FICHE, LIBELLES_LOT, dateFr, severiteFiche, severiteLot, telec
                 </ul>
             </div>
 
+            <!-- ============ Le score du DA (V239) ============ -->
+            @if (scoreDa(); as d) {
+            <div class="p-3 rounded-lg border mb-4 flex flex-wrap items-center gap-x-8 gap-y-2 text-sm" [class.bg-green-50]="d.classe === 'A'" [class.bg-red-50]="d.classe === 'D'">
+                <div><span class="text-gray-600">Votre score sur les corrections</span><br />
+                    @if (d.score != null) {<b class="text-xl">{{ d.score | number: '1.0-0' : 'fr' }}</b> / 100 <p-tag [value]="d.classe" [severity]="d.classe === 'A' ? 'success' : d.classe === 'B' ? 'info' : d.classe === 'C' ? 'warn' : 'danger'"></p-tag>}
+                    @else {<p-tag value="Non noté" severity="secondary"></p-tag> <span class="text-gray-600">{{ d.motifNonNote }}</span>}
+                </div>
+                <div><span class="text-gray-600">Stock d'anomalies SAF</span><br /><b>{{ d.stockReference ?? '—' }}</b>@if (d.stockActuel != null && d.stockActuel !== d.stockReference) { → {{ d.stockActuel }}}</div>
+                <div><span class="text-gray-600">Importées / validées</span><br /><b>{{ d.importees }}</b>@if (d.couverturePct != null) { ({{ d.couverturePct | number: '1.0-0' : 'fr' }} %)} · <b class="text-green-700">{{ d.validees }}</b>@if (d.assainissementPct != null) { ({{ d.assainissementPct | number: '1.0-0' : 'fr' }} %)}</div>
+                <div><span class="text-gray-600">Attendent votre validation</span><br /><b [class.text-red-600]="d.aValiderAnciennes > 0">{{ d.aValider }}</b>@if (d.aValiderAgeMax > 0) { (jusqu'à {{ d.aValiderAgeMax }} j)}</div>
+                <div><span class="text-gray-600">Lots</span><br />{{ d.lots }}@if (d.tailleMediane != null) { · médiane {{ d.tailleMediane | number: '1.0-0' : 'fr' }}}@if (d.signalPetitsLots) { <p-tag value="petits lots" severity="warn"></p-tag>}</div>
+                <div class="text-xs text-gray-600 basis-full">Le score se mesure en fiches rapportées au stock d'anomalies de l'agence vu par SAF, jamais en lots : assainissement {{ d.ptsAssainissement }}, couverture {{ d.ptsCouverture }}, délai {{ d.ptsDelai }}, réactivité {{ d.ptsReactivite }}, qualité d'import {{ d.ptsQualite }}. Calcul du {{ date(d.jour) }}.</div>
+            </div>
+            }
+
             <!-- ============ Un lot est en cours ============ -->
             @if (lot(); as l) {
             <div class="p-4 rounded-lg border border-blue-200 bg-blue-50 mb-4">
@@ -301,6 +316,7 @@ export class CorrectionsImportComponent implements OnInit {
     lot = signal<any | null>(null);
     total = signal<any | null>(null);
     blocage = signal<string | null>(null);
+    scoreDa = signal<any | null>(null);
     parPs = signal<any[]>([]);
     historique = signal<any[]>([]);
     motifs = signal<{ code: string; libelle: string }[]>([]);
@@ -362,6 +378,7 @@ export class CorrectionsImportComponent implements OnInit {
                     this.lot.set(m.lot || null);
                     this.total.set(m.total || null);
                     this.blocage.set(m.blocage || null);
+                    this.scoreDa.set(m.scoreDa || null);
                     this.parPs.set(m.parPointDeService || []);
                     this.historique.set(m.historique || []);
                     this.motifs.set(m.motifsEcart || []);
