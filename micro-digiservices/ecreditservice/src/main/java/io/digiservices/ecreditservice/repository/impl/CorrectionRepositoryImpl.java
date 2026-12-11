@@ -85,6 +85,12 @@ public class CorrectionRepositoryImpl implements CorrectionRepository {
             pp.setStatutClt(rs.getString("statut_clt"));
             pp.setNature(rs.getString("nature"));
             pp.setCorrectionStatut(rs.getString("correction_statut"));
+            try {
+                Timestamp retoucheLe = rs.getTimestamp("retouche_le");
+                pp.setRetoucheLe(retoucheLe == null ? null : retoucheLe.toLocalDateTime());
+            } catch (SQLException colonneAbsente) {
+                // V238 pas encore appliquee (base locale) : la fiche se lit sans sa retouche.
+            }
             pp.setProvServDestino(rs.getString("prov_serv_destino"));
             pp.setIdUser(rs.getObject("id_user", Integer.class));
             pp.setIdManagerAgent(rs.getObject("id_manager_agent", Integer.class));
