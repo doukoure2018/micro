@@ -308,321 +308,175 @@ export class AppMenu {
 
     // ==================== Crédit ====================
 
+    /**
+     * Cinq familles repliables, dans l'ordre du travail d'un responsable de crédit (12/12/2026) :
+     * décider (dossiers), piloter (réseau), surveiller (portefeuille et risque), animer (agents),
+     * corriger (contrôles SAF). Les conditions d'accès de chaque entrée sont inchangées ; une
+     * famille vide n'apparaît pas. « Évolution des écarts » est partie dans Caisse & contrôle et
+     * « Usage de la plateforme » dans Administration & outils, qui sont leurs métiers.
+     */
     private menuCredit(): MenuItem[] {
-        const items: MenuItem[] = [];
-        if (this.role === 'AGENT_ACCUEIL' || (this.role === 'AGENT_CREDIT' && this.fonctionAccueil)) {
-            items.push(
-                {
-                    label: 'Réception demande de crédit',
-                    icon: 'pi pi-fw pi-inbox',
-                    items: [
-                        {
-                            label: 'Particulier',
-                            icon: 'pi pi-fw pi-user',
-                            routerLink: ['/dashboards/accueil/reception-demande']
-                        },
-                        {
-                            label: 'Groupe',
-                            icon: 'pi pi-fw pi-users',
-                            routerLink: ['/dashboards/agent-credit/demande-groupe']
-                        }
-                    ]
-                },
-                {
-                    label: 'Mes demandes réceptionnées',
-                    icon: 'pi pi-fw pi-list-check',
-                    routerLink: ['/dashboards/accueil/mes-receptions']
-                }
+        const role = this.role || '';
+        const familles: MenuItem[] = [];
+        const famille = (label: string, icon: string, entrees: MenuItem[]) => {
+            if (entrees.length > 0) {
+                familles.push({ label, icon, items: entrees });
+            }
+        };
+
+        // ---- 1. Dossiers de crédit : réception, instruction, décision ----
+        const dossiers: MenuItem[] = [];
+        if (role === 'AGENT_ACCUEIL' || (role === 'AGENT_CREDIT' && this.fonctionAccueil)) {
+            dossiers.push(
+                { label: 'Réception · Particulier', icon: 'pi pi-fw pi-user', routerLink: ['/dashboards/accueil/reception-demande'] },
+                { label: 'Réception · Groupe', icon: 'pi pi-fw pi-users', routerLink: ['/dashboards/agent-credit/demande-groupe'] },
+                { label: 'Mes demandes réceptionnées', icon: 'pi pi-fw pi-list-check', routerLink: ['/dashboards/accueil/mes-receptions'] }
             );
-        } else if (this.role === 'AGENT_CREDIT') {
+        } else if (role === 'AGENT_CREDIT') {
             // V149 : un agent dont la fonction accueil a été retirée garde le suivi (et la correction)
             // de ses propres saisies renvoyées par le DA
-            items.push({
-                label: 'Mes demandes réceptionnées',
-                icon: 'pi pi-fw pi-list-check',
-                routerLink: ['/dashboards/accueil/mes-receptions']
-            });
+            dossiers.push({ label: 'Mes demandes réceptionnées', icon: 'pi pi-fw pi-list-check', routerLink: ['/dashboards/accueil/mes-receptions'] });
         }
-        if (this.role === 'AGENT_CREDIT') {
-            items.push({
-                label: 'Demandes affectées par mon DA',
-                icon: 'pi pi-fw pi-inbox',
-                routerLink: ['/dashboards/agent-credit/demandes-affectees']
-            });
+        if (role === 'AGENT_CREDIT') {
+            dossiers.push({ label: 'Demandes affectées par mon DA', icon: 'pi pi-fw pi-inbox', routerLink: ['/dashboards/agent-credit/demandes-affectees'] });
         }
-        if (this.role === 'AGENT_CREDIT' || this.role === 'DA') {
+        if (role === 'DA') {
+            dossiers.push({ label: 'Affectations & réorientation', icon: 'pi pi-fw pi-directions', routerLink: ['/dashboards/da/receptions-a-affecter'] });
+        }
+        if (role === 'AGENT_CREDIT' || role === 'DA') {
             // V148 : la liste « en cours » ne contient plus les dossiers approuvés / rejetés,
             // qui ont leur propre page (réservée DA et agents de crédit)
-            items.push(
-                {
-                    label: 'Dossiers en cours',
-                    icon: 'pi pi-fw pi-folder-open',
-                    routerLink: ['/dashboards/credit/individuel/attente']
-                },
-                {
-                    label: 'Dossiers clôturés (approuvés / rejetés)',
-                    icon: 'pi pi-fw pi-verified',
-                    routerLink: ['/dashboards/credit/individuel/clotures']
-                }
+            dossiers.push(
+                { label: 'Dossiers en cours', icon: 'pi pi-fw pi-folder-open', routerLink: ['/dashboards/credit/individuel/attente'] },
+                { label: 'Dossiers clôturés', icon: 'pi pi-fw pi-verified', routerLink: ['/dashboards/credit/individuel/clotures'] }
             );
         }
-        if (this.role === 'DA') {
-            items.push(
-                {
-                    label: 'Affectations & réorientation',
-                    icon: 'pi pi-fw pi-directions',
-                    routerLink: ['/dashboards/da/receptions-a-affecter']
-                },
-                {
-                    label: 'Gestion des agents',
-                    icon: 'pi pi-fw pi-users',
-                    routerLink: ['/dashboards/da/gestion-agents']
-                },
-                {
-                    // Rotation (lot 3) : dossiers en cours portes par un agent parti ou desactive.
-                    label: 'Dossiers à réattribuer',
-                    icon: 'pi pi-fw pi-user-edit',
-                    routerLink: ['/dashboards/dossiers-a-reattribuer']
-                },
-                {
-                    // Le directeur d'agence mute ses agents, y compris vers une autre agence.
-                    label: 'Rotation des agents',
-                    icon: 'pi pi-fw pi-sync',
-                    routerLink: ['/dashboards/rotation-agents']
-                },
-                {
-                    label: 'Suivi crédits de mon agence',
-                    icon: 'pi pi-fw pi-chart-line',
-                    routerLink: ['/dashboards/suivi-credits-reseau']
-                }
-            );
-        }
-        if (this.role === 'DR') {
-            items.push(
-                {
-                    label: 'Suivi crédits de ma délégation',
-                    icon: 'pi pi-fw pi-chart-line',
-                    routerLink: ['/dashboards/suivi-credits-reseau']
-                },
-                {
-                    label: 'Dossiers à réattribuer',
-                    icon: 'pi pi-fw pi-user-edit',
-                    routerLink: ['/dashboards/dossiers-a-reattribuer']
-                }
-                // Pas de « Rotation des agents » ici : l'écran liste les agents d'UNE agence, et
-                // le compte d'un directeur régional n'en porte pas. Il lui faudrait une liste par
-                // délégation — chantier à part.
-            );
+        if (role === 'DG') {
+            dossiers.push({ label: 'Crédits à valider (≥ 100 M)', icon: 'pi pi-fw pi-crown', routerLink: ['/dashboards/credits-a-valider-dg'] });
         }
         if (this.estManager('DE')) {
-            items.push(
-                {
-                    label: 'Crédits validés (tous niveaux)',
-                    icon: 'pi pi-fw pi-check-circle',
-                    routerLink: ['/dashboards/credits-valides-de']
-                },
-                {
-                    label: 'Crédits validés par le DG',
-                    icon: 'pi pi-fw pi-crown',
-                    routerLink: ['/dashboards/credits-valides-de'],
-                    queryParams: { niveau: 'DG' }
-                },
-                {
-                    label: 'Rejets DG à confirmer',
-                    icon: 'pi pi-fw pi-exclamation-triangle',
-                    routerLink: ['/dashboards/rejets-dg-a-confirmer']
-                }
-            );
-        }
-        if (this.role === 'DG') {
-            items.push(
-                {
-                    label: 'Crédits à valider (≥ 100 M)',
-                    icon: 'pi pi-fw pi-crown',
-                    routerLink: ['/dashboards/credits-a-valider-dg']
-                },
-                {
-                    label: 'Suivi Direction Exploitation',
-                    icon: 'pi pi-fw pi-chart-line',
-                    routerLink: ['/dashboards/dg-vue-de']
-                }
+            // Une seule entrée : l'écran filtre lui-même par niveau de validation (cartes DA / DR / DE / DG).
+            dossiers.push(
+                { label: 'Rejets DG à confirmer', icon: 'pi pi-fw pi-exclamation-triangle', routerLink: ['/dashboards/rejets-dg-a-confirmer'] },
+                { label: 'Crédits validés', icon: 'pi pi-fw pi-check-circle', routerLink: ['/dashboards/credits-valides-de'] }
             );
         }
         if (this.estManager('DI')) {
-            items.push({
-                label: 'Inspection crédits (validés DR)',
-                icon: 'pi pi-fw pi-search-plus',
-                routerLink: ['/dashboards/inspection-credits']
-            });
+            dossiers.push({ label: 'Inspection des crédits validés DR', icon: 'pi pi-fw pi-search-plus', routerLink: ['/dashboards/inspection-credits'] });
         }
-        // Credits octroyes (07/11/2026) : la situation d'ensemble de ce qui a ete accorde, par
-        // delegation, agence et point de service. Meme population que le perimetre serveur : le
-        // DA son agence, le DR sa delegation, les directions du siege tout le reseau. Une seule
-        // entree pour les trois, l'ecran s'adaptant au niveau que le profil peut voir.
-        if (['DA', 'RA', 'DR', 'DG', 'SUPER_ADMIN'].includes(this.role || '')
+        famille('Dossiers de crédit', 'pi pi-fw pi-folder', dossiers);
+
+        // ---- 2. Pilotage du réseau : ce qui a été accordé, les suivis, les rapports ----
+        const pilotage: MenuItem[] = [];
+        if (role === 'DA') {
+            pilotage.push({ label: 'Suivi crédits de mon agence', icon: 'pi pi-fw pi-chart-line', routerLink: ['/dashboards/suivi-credits-reseau'] });
+        }
+        if (role === 'DR') {
+            pilotage.push({ label: 'Suivi crédits de ma délégation', icon: 'pi pi-fw pi-chart-line', routerLink: ['/dashboards/suivi-credits-reseau'] });
+        }
+        if (role === 'DG') {
+            pilotage.push({ label: 'Suivi Direction Exploitation', icon: 'pi pi-fw pi-chart-line', routerLink: ['/dashboards/dg-vue-de'] });
+        }
+        // Credits octroyes (07/11/2026) : une seule entree, l'ecran s'adaptant au niveau que le profil peut voir.
+        if (['DA', 'RA', 'DR', 'DG', 'SUPER_ADMIN'].includes(role)
             || this.estManager('DE') || this.estManager('DSIG') || this.estManager('DI')
             || this.estManager('DF') || this.estManager('Audit')) {
-            items.push({
-                label: 'Crédits octroyés',
-                icon: 'pi pi-fw pi-verified',
-                routerLink: ['/dashboards/credits-octroyes']
-            });
+            pilotage.push({ label: 'Crédits octroyés', icon: 'pi pi-fw pi-verified', routerLink: ['/dashboards/credits-octroyes'] });
         }
-        if (['AGENT_CREDIT', 'DA', 'DR', 'DG'].includes(this.role || '') || this.estManager('DE') || this.peut('AUDIT_PORTEFEUILLE')) {
-            items.push({
-                label: 'Portefeuille crédits SAF',
-                icon: 'pi pi-fw pi-wallet',
-                routerLink: ['/dashboards/portefeuille-saf']
-            });
+        // Rapports du reseau (V167) et rapport d'activite du point de service (V168) : l'agent saisit
+        // son PS si son DA l'a designe, le DA centralise, le DR verifie, la DE consolide.
+        if (['AGENT_CREDIT', 'DA', 'DR', 'DG', 'SUPER_ADMIN'].includes(role) || this.estManager('DE')) {
+            pilotage.push(
+                { label: 'Indicateurs mensuels', icon: 'pi pi-fw pi-table', routerLink: ['/dashboards/rapport-mensuel'] },
+                { label: "Rapport d'activité", icon: 'pi pi-fw pi-book', routerLink: ['/dashboards/rapport-activite'] }
+            );
         }
-        // Portefeuille a risque par agent et par produit (29/10/2026) : un ecran a part et une
-        // seule entree, pour ne pas le confondre avec le portefeuille, l'affectation ou le TT1.
-        // La rubrique est donnee par le role au reseau (V190) et par la matrice aux departements DSIG.
+        // Synthese hebdomadaire de direction (V198) : le courriel du lundi, relisible a l'ecran.
+        if (this.peut('SYNTHESE_DIRECTION')) {
+            pilotage.push({ label: 'Synthèse de direction', icon: 'pi pi-fw pi-chart-bar', routerLink: ['/dashboards/synthese-direction'] });
+        }
+        famille('Pilotage du réseau', 'pi pi-fw pi-chart-line', pilotage);
+
+        // ---- 3. Portefeuille et risque ----
+        const portefeuille: MenuItem[] = [];
+        if (['AGENT_CREDIT', 'DA', 'DR', 'DG'].includes(role) || this.estManager('DE') || this.peut('AUDIT_PORTEFEUILLE')) {
+            portefeuille.push({ label: 'Portefeuille crédits SAF', icon: 'pi pi-fw pi-wallet', routerLink: ['/dashboards/portefeuille-saf'] });
+        }
+        // Portefeuille a risque par agent et par produit (29/10/2026) et classes de confiance :
+        // rubrique donnee par le role au reseau (V190) et par la matrice aux departements DSIG.
         if (this.peut('PORTEFEUILLE_RISQUE')) {
-            items.push({
-                label: 'Portefeuille à risque',
-                icon: 'pi pi-fw pi-exclamation-triangle',
-                routerLink: ['/dashboards/portefeuille-risque']
-            });
-        }
-        if (this.peut('PORTEFEUILLE_RISQUE')) {
-            items.push({
-                label: 'Classes de confiance',
-                icon: 'pi pi-fw pi-shield',
-                routerLink: ['/dashboards/score-confiance']
-            });
+            portefeuille.push(
+                { label: 'Portefeuille à risque', icon: 'pi pi-fw pi-exclamation-triangle', routerLink: ['/dashboards/portefeuille-risque'] },
+                { label: 'Classes de confiance', icon: 'pi pi-fw pi-shield', routerLink: ['/dashboards/score-confiance'] }
+            );
         }
         // Affectation des credits SAF aux agents (V159) : le DA affecte, l'agent voit son
         // portefeuille, DR / DE / DG consultent par point de service et par agent.
-        if (this.role === 'DA') {
-            items.push({
+        if (role === 'DA') {
+            portefeuille.push({
                 label: this.aTraiterAffectation > 0 ? `Affectation du portefeuille (${this.aTraiterAffectation})` : 'Affectation du portefeuille',
                 icon: 'pi pi-fw pi-users',
                 routerLink: ['/dashboards/portefeuille-affectation']
             });
-        } else if (this.role === 'AGENT_CREDIT') {
-            items.push({
-                label: 'Mon portefeuille',
-                icon: 'pi pi-fw pi-briefcase',
-                routerLink: ['/dashboards/portefeuille-affectation']
-            });
-        } else if (['DR', 'DG'].includes(this.role || '') || this.estManager('DE') || this.peut('AUDIT_PORTEFEUILLE')) {
-            items.push({
-                label: 'Portefeuille par agent',
-                icon: 'pi pi-fw pi-users',
-                routerLink: ['/dashboards/portefeuille-affectation']
-            });
+        } else if (role === 'AGENT_CREDIT') {
+            portefeuille.push({ label: 'Mon portefeuille', icon: 'pi pi-fw pi-briefcase', routerLink: ['/dashboards/portefeuille-affectation'] });
+        } else if (['DR', 'DG'].includes(role) || this.estManager('DE') || this.peut('AUDIT_PORTEFEUILLE')) {
+            portefeuille.push({ label: 'Portefeuille par agent', icon: 'pi pi-fw pi-users', routerLink: ['/dashboards/portefeuille-affectation'] });
         }
-        // Dossiers au contentieux (V166) : le DA les confie a ses agents de recouvrement,
-        // le DR consulte sa delegation.
-        if (['DA', 'DR'].includes(this.role || '') || this.peut('AUDIT_PORTEFEUILLE')) {
-            items.push({
-                label: 'Dossiers au contentieux',
-                icon: 'pi pi-fw pi-gavel',
-                routerLink: ['/dashboards/portefeuille-contentieux']
-            });
+        // Dossiers au contentieux (V166) : le DA les confie a ses agents de recouvrement, le DR consulte.
+        if (['DA', 'DR'].includes(role) || this.peut('AUDIT_PORTEFEUILLE')) {
+            portefeuille.push({ label: 'Dossiers au contentieux', icon: 'pi pi-fw pi-gavel', routerLink: ['/dashboards/portefeuille-contentieux'] });
         }
-        // Rapports du reseau (V167) : le DA saisit les indicateurs mensuels de ses points de
-        // service, le DR verifie sa delegation, la DE consolide le reseau. Depuis la V169 l'agent
-        // de credit les voit aussi : il saisit son PS si son DA l'a designe, sinon il consulte.
-        if (['AGENT_CREDIT', 'DA', 'DR', 'DG', 'SUPER_ADMIN'].includes(this.role || '') || this.estManager('DE')) {
-            items.push({
-                label: 'Indicateurs mensuels',
-                icon: 'pi pi-fw pi-table',
-                routerLink: ['/dashboards/rapport-mensuel']
-            });
+        famille(
+            role === 'DA' && this.aTraiterAffectation > 0 ? `Portefeuille et risque (${this.aTraiterAffectation})` : 'Portefeuille et risque',
+            'pi pi-fw pi-briefcase',
+            portefeuille
+        );
+
+        // ---- 4. Agents de crédit : l'équipe ----
+        const agents: MenuItem[] = [];
+        if (role === 'DA') {
+            agents.push(
+                { label: 'Gestion des agents', icon: 'pi pi-fw pi-users', routerLink: ['/dashboards/da/gestion-agents'] },
+                // Le directeur d'agence mute ses agents, y compris vers une autre agence.
+                { label: 'Rotation des agents', icon: 'pi pi-fw pi-sync', routerLink: ['/dashboards/rotation-agents'] }
+            );
         }
-        // Rapport d'activite du point de service (V168) : rempli au PS (agent de credit ou DA),
-        // centralise et soumis par le DA, verifie par le DR, consolide par la DE.
-        if (['AGENT_CREDIT', 'DA', 'DR', 'DG', 'SUPER_ADMIN'].includes(this.role || '') || this.estManager('DE')) {
-            items.push({
-                label: "Rapport d'activité",
-                icon: 'pi pi-fw pi-book',
-                routerLink: ['/dashboards/rapport-activite']
-            });
-        }
-        // Membres et SAF (26/10/2026) : verifier un numero sans ouvrir une demande, et voir les
-        // dossiers de son perimetre dont le numero est inconnu de SAF. Ouvert a tous les profils
-        // du credit ; le serveur decide du perimetre de la liste.
-        if (['AGENT_CREDIT', 'AGENT_ACCUEIL', 'DA', 'RA', 'DR', 'DG', 'SUPER_ADMIN'].includes(this.role || '')
-            || this.estManager('DE') || this.estManager('DI') || this.peut('CREDITS_SUIVI') || this.peut('FICHE_RAPPROCHEMENT') || this.peut('AUDIT_CLIENTELE')) {
-            items.push({
-                label: 'Membres et SAF',
-                icon: 'pi pi-fw pi-verified',
-                routerLink: ['/dashboards/membres-saf']
-            });
-        }
-        // Contacts verifies des agents (V173) : le DA relance et saisit, les niveaux au-dessus suivent.
-        // La regle vit desormais dans la matrice d'habilitations (V178), plus dans cette ligne.
-        if (this.peut('CONTACTS_AGENTS')) {
-            items.push({
-                label: 'Contacts des agents',
-                icon: 'pi pi-fw pi-id-card',
-                routerLink: ['/dashboards/contacts-equipe']
-            });
+        // Rotation (lot 3) : dossiers en cours portes par un agent parti ou desactive. Pas de
+        // « Rotation des agents » pour le DR : l'ecran liste les agents d'UNE agence.
+        if (role === 'DA' || role === 'DR') {
+            agents.push({ label: 'Dossiers à réattribuer', icon: 'pi pi-fw pi-user-edit', routerLink: ['/dashboards/dossiers-a-reattribuer'] });
         }
         // Appreciation des agents a partir de leur portefeuille (V164) : DE, DG, DR (sa delegation).
-        if (['DR', 'DG', 'SUPER_ADMIN'].includes(this.role || '') || this.estManager('DE') || this.peut('AUDIT_PORTEFEUILLE')) {
-            items.push({
-                label: 'Appréciation des agents',
-                icon: 'pi pi-fw pi-star',
-                routerLink: ['/dashboards/portefeuille-scores']
-            });
+        if (['DR', 'DG', 'SUPER_ADMIN'].includes(role) || this.estManager('DE') || this.peut('AUDIT_PORTEFEUILLE')) {
+            agents.push({ label: 'Appréciation des agents', icon: 'pi pi-fw pi-star', routerLink: ['/dashboards/portefeuille-scores'] });
         }
-        // Credits a solde negatif dans SAF (V177) : anomalie technique et non information de
-        // gestion. Apres la bascule (V178), la rubrique n'ira qu'au departement operationnel
-        // et au responsable du service.
+        // Contacts verifies des agents (V173) : la regle vit dans la matrice d'habilitations (V178).
+        if (this.peut('CONTACTS_AGENTS')) {
+            agents.push({ label: 'Contacts des agents', icon: 'pi pi-fw pi-id-card', routerLink: ['/dashboards/contacts-equipe'] });
+        }
+        famille('Agents de crédit', 'pi pi-fw pi-id-card', agents);
+
+        // ---- 5. Contrôles SAF : anomalies à corriger ----
+        const controles: MenuItem[] = [];
+        // Membres et SAF (26/10/2026) : verifier un numero sans ouvrir une demande, et voir les
+        // dossiers de son perimetre dont le numero est inconnu de SAF ; le serveur decide du perimetre.
+        if (['AGENT_CREDIT', 'AGENT_ACCUEIL', 'DA', 'RA', 'DR', 'DG', 'SUPER_ADMIN'].includes(role)
+            || this.estManager('DE') || this.estManager('DI') || this.peut('CREDITS_SUIVI') || this.peut('FICHE_RAPPROCHEMENT') || this.peut('AUDIT_CLIENTELE')) {
+            controles.push({ label: 'Membres et SAF', icon: 'pi pi-fw pi-verified', routerLink: ['/dashboards/membres-saf'] });
+        }
+        // Credits a solde negatif (V177), comptes de remboursement mal adosses (V196) et comptes
+        // ouverts hors de l'agence du client (V214) : meme rubrique, memes personnes en repondent.
         if (this.peut('CREDITS_NEGATIFS')) {
-            items.push({
-                label: 'Crédits négatifs',
-                icon: 'pi pi-fw pi-exclamation-circle',
-                routerLink: ['/dashboards/credits-negatifs']
-            });
-            // Comptes de remboursement mal adosses (V196) : meme rubrique que les credits
-            // negatifs, parce que ce sont les memes personnes qui en repondent (31/10/2026).
-            items.push({
-                label: 'Comptes mal adossés',
-                icon: 'pi pi-fw pi-link',
-                routerLink: ['/dashboards/comptes-mal-adosses']
-            });
-            // Comptes ouverts hors de l'agence du client (V214) : meme rubrique, memes personnes (17/11/2026).
-            items.push({
-                label: 'Comptes hors agence',
-                icon: 'pi pi-fw pi-building',
-                routerLink: ['/dashboards/comptes-hors-agence']
-            });
+            controles.push(
+                { label: 'Crédits négatifs', icon: 'pi pi-fw pi-exclamation-circle', routerLink: ['/dashboards/credits-negatifs'] },
+                { label: 'Comptes mal adossés', icon: 'pi pi-fw pi-link', routerLink: ['/dashboards/comptes-mal-adosses'] },
+                { label: 'Comptes hors agence', icon: 'pi pi-fw pi-building', routerLink: ['/dashboards/comptes-hors-agence'] }
+            );
         }
-        // Évolution des écarts de rapprochement (V217) : la courbe des écarts figés chaque matin
-        // par l'outil de bureau. Sa rubrique est la sienne (V218) et non CREDITS_NEGATIFS : la DG
-        // n'a pas cette dernière, et la lui donner lui ouvrirait un écran d'anomalies techniques
-        // qui ne lui a pas été demandé. EVOLUTION_ECARTS va à la DG, la DE, l'inspection (DI),
-        // l'Audit, et la DSIG par ses départements Opérationnel et Responsable ; AUDIT_CAISSE
-        // ouvre aussi l'écran, puisque l'Audit entre par son propre groupe de menu.
-        if (this.peutUne('EVOLUTION_ECARTS', 'AUDIT_CAISSE')) {
-            items.push({
-                label: 'Évolution des écarts',
-                icon: 'pi pi-fw pi-chart-line',
-                routerLink: ['/dashboards/evolution-ecarts']
-            });
-        }
-        // Synthese hebdomadaire de direction (V198) : le courriel du lundi, relisible a l'ecran.
-        if (this.peut('SYNTHESE_DIRECTION')) {
-            items.push({
-                label: 'Synthèse de direction',
-                icon: 'pi pi-fw pi-chart-bar',
-                routerLink: ['/dashboards/synthese-direction']
-            });
-        }
-        // Barometre d'usage de la plateforme (V175) : reseau pour la direction, delegation pour
-        // le DR. Le perimetre reste decide par le serveur, l'entree de menu par la matrice (V178).
-        if (this.peut('USAGE_PLATEFORME')) {
-            items.push({
-                label: 'Usage de la plateforme',
-                icon: 'pi pi-fw pi-chart-line',
-                routerLink: ['/dashboards/usage-plateforme']
-            });
-        }
-        return items;
+        famille('Contrôles SAF', 'pi pi-fw pi-check-square', controles);
+
+        return familles;
     }
 
     // ==================== Caisse & contrôle ====================
@@ -671,6 +525,18 @@ export class AppMenu {
                 label: 'Gestion stock',
                 icon: 'pi pi-fw pi-box',
                 routerLink: ['/dashboards/stock']
+            });
+        }
+        // Évolution des écarts de rapprochement (V217) : la courbe des écarts figés chaque matin
+        // par l'outil de bureau. Sa rubrique est la sienne (V218) et non CREDITS_NEGATIFS : la DG
+        // n'a pas cette dernière. EVOLUTION_ECARTS va à la DG, la DE, l'inspection (DI), l'Audit
+        // et la DSIG ; AUDIT_CAISSE ouvre aussi l'écran. Rangée ici depuis le 12/12/2026 : c'est
+        // un sujet de rapprochement comptable, pas de crédit.
+        if (this.peutUne('EVOLUTION_ECARTS', 'AUDIT_CAISSE')) {
+            items.push({
+                label: 'Évolution des écarts',
+                icon: 'pi pi-fw pi-chart-line',
+                routerLink: ['/dashboards/evolution-ecarts']
             });
         }
         return items;
@@ -957,6 +823,16 @@ export class AppMenu {
                     routerLink: ['/dashboards/actualiser-decodeur']
                 }
             );
+        }
+        // Barometre d'usage de la plateforme (V175) : reseau pour la direction, delegation pour
+        // le DR ; perimetre decide par le serveur, entree de menu par la matrice (V178). Range ici
+        // depuis le 12/12/2026 : c'est un outil de la plateforme, pas une information de credit.
+        if (this.peut('USAGE_PLATEFORME')) {
+            items.push({
+                label: 'Usage de la plateforme',
+                icon: 'pi pi-fw pi-chart-line',
+                routerLink: ['/dashboards/usage-plateforme']
+            });
         }
         return items;
     }
