@@ -67,6 +67,18 @@ export function baseOuverte(): SQLite.SQLiteDatabase {
   return base;
 }
 
+/**
+ * Ferme la base sans y toucher. A la deconnexion, les saisies encore en attente restent dans
+ * le fichier de CET agent : elles partiront quand il se reconnectera sur ce telephone.
+ */
+export async function fermer(): Promise<void> {
+  if (base) {
+    await base.closeAsync();
+    base = null;
+    compteOuvert = null;
+  }
+}
+
 export async function fermerEtEffacer(userId: number | string): Promise<void> {
   if (base) {
     await base.closeAsync();
@@ -331,4 +343,6 @@ export const CLES = {
   derniereSyncReferentiels: 'referentiels.depuis',
   dernierePhotoPortefeuille: 'portefeuille.date',
   derniereSyncReussie: 'sync.derniere',
+  /** Les indicateurs du serveur (semaine precedente, societariat), en JSON. */
+  indicateurs: 'indicateurs',
 } as const;

@@ -1,8 +1,8 @@
 import NetInfo from '@react-native-community/netinfo';
 import { api, ErreurReseau, ErreurServeur } from '@/api/client';
-import { jetonValide } from '@/auth/session';
+import { jetonValide, lireJetons } from '@/auth/session';
 import type {
-  CreditPortefeuille, DossierVue, EntreeReferentiel, JournalNotifications, LotTraite,
+  CreditPortefeuille, DossierVue, EntreeReferentiel, Indicateurs, JournalNotifications, LotTraite,
 } from '@/api/types';
 import {
   aTransmettre, appliquerSort, appliquerSortReclamation, compterParEtat, majReferentiels,
@@ -18,6 +18,7 @@ import {
   lecturesARemonter, lecturesRemontees, remplacerNotifications,
 } from '@/db/notifications';
 import { CLES, ecrireEtat, lireEtat } from '@/db/base';
+import { rangerIndicateurs } from '@/portefeuille/risque';
 
 /**
  * Le moteur de synchronisation : il vide la file, puis rafraichit la copie locale.
@@ -78,11 +79,50 @@ export async function synchroniser(options: { force?: boolean } = {}): Promise<R
   }
   const jeton = await jetonValide();
   if (!jeton) {
-    return { ...vide, erreur: 'Session expiree' };
+    // Pas de jeton utilisable. Si la session est toujours la, c'est que le renouvellement n'a
+    // pas pu joindre le serveur : une panne de reseau, pas une session finie.
+    return (await lireJetons())
+      ? { ...vide, horsConnexion: true }
+      : { ...vide, erreur: SESSION_EXPIREE };
   }
 
   enCours = true;
   try {
+    return await passer(jeton, options, vide);
+  } catch (e) {
+    if (e instanceof ErreurReseau) {
+      return { ...vide, horsConnexion: true };
+    }
+    // Le serveur refuse le jeton alors que le telephone le croyait bon (horloge deréglee,
+    // jeton revoque) : on le renouvelle et on recommence UNE fois. Si le renouvellement est
+    // refuse lui aussi, la session est finie et l'agent est ramene a la connexion.
+    if (e instanceof ErreurServeur && e.jetonPerime) {
+      const frais = await jetonValide({ forcer: true });
+      if (!frais) {
+        return { ...vide, erreur: SESSION_EXPIREE };
+      }
+      try {
+        return await passer(frais, options, vide);
+      } catch (e2) {
+        if (e2 instanceof ErreurReseau) {
+          return { ...vide, horsConnexion: true };
+        }
+        return { ...vide, erreur: e2 instanceof ErreurServeur && e2.jetonPerime
+          ? SESSION_EXPIREE : e2 instanceof Error ? e2.message : 'Erreur inconnue' };
+      }
+    }
+    return { ...vide, erreur: e instanceof Error ? e.message : 'Erreur inconnue' };
+  } finally {
+    enCours = false;
+  }
+}
+
+const SESSION_EXPIREE = 'Session expiree : reconnectez-vous avec votre mot de passe';
+
+/** Une passe complete : envoyer, puis recevoir. Elle leve ses erreurs, l'appelant les trie. */
+async function passer(jeton: string, options: { force?: boolean }, vide: ResultatSync):
+    Promise<ResultatSync> {
+  {
     // « L'agent a demande » ou « c'est parti tout seul » : le serveur n'annonce que le second,
     // car annoncer une transmission a quelqu'un qui regarde l'ecran est du bruit.
     const envoi = await envoyerLesSaisies(jeton, options.force ? 'ECRAN' : 'FOND');
@@ -98,13 +138,6 @@ export async function synchroniser(options: { force?: boolean } = {}): Promise<R
       ...envoi, photos, reclamations, agri, creditsRecus: recu,
       horsConnexion: false, erreur: null,
     };
-  } catch (e) {
-    if (e instanceof ErreurReseau) {
-      return { ...vide, horsConnexion: true };
-    }
-    return { ...vide, erreur: e instanceof Error ? e.message : 'Erreur inconnue' };
-  } finally {
-    enCours = false;
   }
 }
 
@@ -285,8 +318,25 @@ async function rafraichirLaCopie(jeton: string): Promise<number> {
     console.warn('[sync] dossiers non rafraichis :', e instanceof Error ? e.message : e);
   }
 
+  await rafraichirLesIndicateurs(jeton);
   await rafraichirLesNotifications(jeton);
   return credits.length;
+}
+
+/**
+ * Ce que le telephone ne calcule pas seul : le portefeuille d'il y a une semaine et le
+ * societariat. Garde hors ligne comme le reste ; un echec garde la copie precedente, dont
+ * l'ecran affiche la date.
+ */
+async function rafraichirLesIndicateurs(jeton: string): Promise<void> {
+  try {
+    const reponse = await api.get<{ indicateurs: Indicateurs }>('/ecredit/mobile/indicateurs', jeton);
+    if (reponse?.indicateurs) {
+      await rangerIndicateurs(reponse.indicateurs);
+    }
+  } catch (e) {
+    console.warn('[sync] indicateurs non rafraichis :', e instanceof Error ? e.message : e);
+  }
 }
 
 /**

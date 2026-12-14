@@ -55,7 +55,7 @@ rien ne s'y modifie à la main.
 | `src/sync/` | le moteur de synchronisation et la tâche de fond |
 | `src/app/` | les écrans (Expo Router) |
 
-## Trois points de sécurité
+## Quatre points de sécurité
 
 - **Aucun mot de passe ne passe par l'application.** L'agent le tape sur la page du serveur
   d'autorisation, dans le navigateur du téléphone. L'application ne voit que le code de retour.
@@ -66,6 +66,11 @@ rien ne s'y modifie à la main.
   membres, ni les montants, ni les positions.
   **Conséquence pratique : le chiffrement n'existe que dans une construction native.** Expo Go
   ouvrira la base en clair ; la recette du chiffrement se fait donc sur l'APK de test.
+- **Un code PIN ouvre l'application.** L'agent le choisit juste après sa première connexion
+  (4 chiffres, saisis deux fois) et le saisit à chaque ouverture, à la place de son adresse et
+  de son mot de passe — y compris hors connexion. Le code ne quitte pas le téléphone : seule
+  une empreinte salée est gardée dans le trousseau (`src/auth/pin.ts`). Code oublié ou cinq
+  codes faux : retour par le mot de passe, sans perte des saisies en attente.
 - **Le blocage d'un compte coupe l'application** : le renouvellement du jeton est refusé, la
   session est effacée, la base locale devient illisible. En revanche une panne de réseau ne
   déconnecte personne : un agent en brousse garde sa session et continue de saisir.
@@ -76,3 +81,24 @@ rien ne s'y modifie à la main.
 - Les notifications poussées : l'appareil se déclare, l'envoi viendra avec le canal serveur.
 - Les réclamations et la collecte agricole : lots 2 et 3.
 - La vue du directeur d'agence : les écrans existent en maquette, pas encore en code.
+
+## Notifications poussées : les deux fichiers Firebase
+
+Le projet Firebase est `digi-crg`, l'application Android `com.digiservices.digicrg`.
+
+1. **`google-services.json`** (Firebase → Paramètres du projet → Vos applications → Android →
+   télécharger). À poser à la racine de `mobile/`. Il est ignoré par git (dépôt public) mais
+   `.easignore` le laisse monter dans la construction EAS, et `app.json` le déclare dans
+   `android.googleServicesFile`. Installé le 17/11/2026.
+2. **La clé de compte de service FCM** (Firebase → Paramètres du projet → Comptes de service →
+   Générer une nouvelle clé privée, fichier `digi-crg-firebase-adminsdk-….json`). C'est elle qui
+   autorise Expo Push à notifier les téléphones : un secret, à ne poser nulle part dans le dépôt.
+   Elle se confie une fois à EAS :
+
+   ```bash
+   npx eas-cli@latest credentials --platform android
+   # → production (ou test) → Google Service Account → FCM V1 → Upload a new service account key
+   ```
+
+Après ces deux étapes, reconstruire l'APK de test (`--profile test`) : les appareils déclarés
+recevront les notifications.
