@@ -374,6 +374,81 @@
     </p-card>
 </div>
 
+<!-- ═══════════════════════════════════════════════════════════════════════ -->
+<!-- WORKFLOW CREDIT - Mes rejets en attente de correction (DR)            -->
+<!-- Un dossier rejete par le DR partait chez le DA et sortait de tous les  -->
+<!-- ecrans du DR (dossier 12719, 14/12/2026) : il le suit ici.             -->
+<!-- ═══════════════════════════════════════════════════════════════════════ -->
+<div class="col-12 mt-4" *ngIf="hasRejetsDrEnAttente()">
+    <p-card styleClass="border-l-4 border-blue-500">
+        <div class="flex flex-wrap gap-3 items-center justify-between mb-2">
+            <h3 class="text-xl font-semibold m-0">
+                <i class="pi pi-replay mr-2 text-blue-600"></i>
+                Mes rejets en attente de correction
+                <p-badge [value]="rejetsDrEnAttente().length.toString()" severity="info" class="ml-2"></p-badge>
+            </h3>
+        </div>
+        <p class="text-600 mt-0 mb-4">Dossiers rejetes par la direction regionale et renvoyes au directeur d'agence. Ils reviennent dans vos dossiers a valider une fois corriges ; le plus ancien rejet est en tete.</p>
+
+        <p-table [value]="rejetsDrEnAttente()" [paginator]="true" [rows]="10"
+            [showCurrentPageReport]="true" responsiveLayout="scroll"
+            currentPageReportTemplate="Affichage de {first} a {last} sur {totalRecords}"
+            [rowsPerPageOptions]="[10, 25, 50]"
+            styleClass="p-datatable-striped">
+
+            <ng-template pTemplate="header">
+                <tr>
+                    <th pSortableColumn="dateRejetDr" style="width:11%">Rejete le <p-sortIcon field="dateRejetDr"></p-sortIcon></th>
+                    <th pSortableColumn="joursAttente" style="width:9%">Attente <p-sortIcon field="joursAttente"></p-sortIcon></th>
+                    <th pSortableColumn="nom" style="width:17%">Client <p-sortIcon field="nom"></p-sortIcon></th>
+                    <th pSortableColumn="agenceLibele" style="width:14%">Agence / PS <p-sortIcon field="agenceLibele"></p-sortIcon></th>
+                    <th class="text-right" style="width:12%">Montant</th>
+                    <th style="width:24%">Motif du rejet</th>
+                    <th class="text-center" style="width:13%">Actions</th>
+                </tr>
+            </ng-template>
+
+            <ng-template pTemplate="body" let-demande>
+                <tr class="hover:bg-surface-50">
+                    <td>
+                        <div class="flex flex-column gap-1">
+                            <span>{{ demande.dateRejetDr ? (demande.dateRejetDr | date:'dd/MM/yyyy') : '—' }}</span>
+                            <small class="text-500" *ngIf="demande.validatedByDr">par {{ demande.validatedByDr }}</small>
+                        </div>
+                    </td>
+                    <td>
+                        <p-tag [value]="demande.joursAttente + ' j'" [severity]="severiteAttente(demande.joursAttente)"></p-tag>
+                    </td>
+                    <td>
+                        <div class="flex flex-column gap-1">
+                            <span class="font-semibold">{{ demande.prenom }} {{ demande.nom }}</span>
+                            <small class="text-500">{{ demande.numeroMembre }}</small>
+                        </div>
+                    </td>
+                    <td>
+                        <div class="flex flex-column gap-1">
+                            <span>{{ demande.agenceLibele }}</span>
+                            <small class="text-500">{{ demande.pointventeLibele }}</small>
+                        </div>
+                    </td>
+                    <td class="text-right font-bold">{{ formatMontantGNF(demande.montantDemande) }}</td>
+                    <td>
+                        <div class="flex flex-column gap-1">
+                            <span>{{ demande.motifRejetDr }}</span>
+                            <small class="text-500" *ngIf="demande.sectionsARevoirDr">Sections : {{ demande.sectionsARevoirDr }}</small>
+                        </div>
+                    </td>
+                    <td class="text-center">
+                        <p-button icon="pi pi-eye" label="Voir"
+                            (click)="viewDemandeDetail(demande.demandeIndividuelId)" size="small"
+                            severity="info"></p-button>
+                    </td>
+                </tr>
+            </ng-template>
+        </p-table>
+    </p-card>
+</div>
+
 <!-- Dialogue de validation -->
 <p-dialog [(visible)]="showValidateDialog" [modal]="true" [draggable]="false" [resizable]="false"
     [style]="{width: '450px'}" header="Validation de la commande" [closable]="!processingAction()">

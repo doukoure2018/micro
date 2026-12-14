@@ -84,6 +84,8 @@ export class ListStockComponent implements OnInit {
     // Workflow credit DR
     workflowAValiderDR = signal<any[]>([]);
     workflowCorrectionDE = signal<any[]>([]);
+    // Ses propres rejets : sans cet encadre, un dossier rejete sortait de tous ses ecrans.
+    rejetsDrEnAttente = signal<any[]>([]);
 
     // Signals pour les dialogues
     showRejectDialog = signal(false);
@@ -104,6 +106,7 @@ export class ListStockComponent implements OnInit {
         // Charger les demandes de credit pour le workflow DR
         this.loadWorkflowAValiderDR();
         this.loadWorkflowCorrectionDE();
+        this.loadRejetsDrEnAttente();
     }
 
     isUrgent(stock: any): boolean {
@@ -500,6 +503,28 @@ export class ListStockComponent implements OnInit {
             });
     }
 
+    private loadRejetsDrEnAttente(): void {
+        this.userService.getRejetsDrEnAttente$()
+            .pipe(takeUntilDestroyed(this.destroyRef))
+            .subscribe({
+                next: (response: IResponse) => {
+                    this.rejetsDrEnAttente.set(response.data?.workflowDemandes || []);
+                },
+                error: () => {}
+            });
+    }
+
+    hasRejetsDrEnAttente(): boolean {
+        return this.rejetsDrEnAttente().length > 0;
+    }
+
+    /** Au-dela de 7 jours sans correction, le rejet se voit en rouge. */
+    severiteAttente(jours: number | null): 'success' | 'warn' | 'danger' {
+        if (jours === null || jours === undefined) return 'warn';
+        if (jours > 7) return 'danger';
+        return jours > 2 ? 'warn' : 'success';
+    }
+
     hasWorkflowAValiderDR(): boolean {
         return this.workflowAValiderDR().length > 0;
     }
@@ -524,6 +549,7 @@ export class ListStockComponent implements OnInit {
     refreshWorkflow(): void {
         this.loadWorkflowAValiderDR();
         this.loadWorkflowCorrectionDE();
+        this.loadRejetsDrEnAttente();
         this.showSuccess('Donnees du workflow actualisees');
     }
 }
