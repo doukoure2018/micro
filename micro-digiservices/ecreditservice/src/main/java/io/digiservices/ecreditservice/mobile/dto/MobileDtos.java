@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Ce que l'application mobile envoie et reçoit. Des records : ces objets ne portent aucune
@@ -130,6 +131,41 @@ public final class MobileDtos {
             BigDecimal promesseMontant,
             OffsetDateTime montantsAt,
             boolean horsCreditsVivants) {
+    }
+
+    /**
+     * Ce que le téléphone ne peut pas calculer seul : le portefeuille une semaine plus tôt, et le
+     * sociétariat. Le portefeuille du jour se calcule sur le téléphone, à partir de sa copie.
+     * Chaque bloc peut être nul : sa source n'a pas répondu, et l'écran le dit.
+     */
+    public record Indicateurs(SemainePrecedente semainePrecedente, Societariat societariat,
+                              OffsetDateTime calculesLe) {
+    }
+
+    /** La photo de 08h40 d'il y a sept jours, sommée sur les points de service et les types. */
+    public record SemainePrecedente(LocalDate date, int nbCredits, BigDecimal encours, int nbEnRetard,
+                                    /** Nul pour une photo d'avant la V235 : PAJ alors inconnu. */
+                                    BigDecimal encoursRetard,
+                                    BigDecimal encoursPar30, int nbPar30,
+                                    BigDecimal encoursPar90, int nbPar90) {
+    }
+
+    public record Societariat(CorrectionsDuPointDeService corrections, MembresDuPortefeuille membres) {
+    }
+
+    /** Les fiches des lots ouverts du point de service de l'agent (V230), état lu à l'instant. */
+    public record CorrectionsDuPointDeService(String codePs, LocalDate importeLe, Integer jours,
+                                              int total, int terminees, int aCorriger, int aValider,
+                                              int rejetees, int valideesSemaine,
+                                              List<FicheAReprendre> aReprendre) {
+    }
+
+    public record FicheAReprendre(String codCliente, String nom, String etat, String anomalies,
+                                  boolean saisieParMoi) {
+    }
+
+    /** Les membres des crédits affectés, par dernière classe de confiance (A–E, N = non noté). */
+    public record MembresDuPortefeuille(int nombre, Map<String, Integer> parClasse, int degrades) {
     }
 
     /** Le profil que l'application affiche en tête, et garde hors ligne. */
