@@ -2572,6 +2572,9 @@ export class UserService {
     // DR lists for correction
     getEnCorrectionDE$ = () => <Observable<IResponse>>this.http.get<IResponse>(`${this.server}/ecredit/workflow/en-correction-de`).pipe(catchError(this.handleError));
 
+    /** Les dossiers rejetes par le DR (sa delegation), en attente de correction par le DA. */
+    getRejetsDrEnAttente$ = () => <Observable<IResponse>>this.http.get<IResponse>(`${this.server}/ecredit/workflow/rejets-dr-en-attente`).pipe(catchError(this.handleError));
+
     // DG (Directeur General)
     getAValiderDG$ = () => <Observable<IResponse>>this.http.get<IResponse>(`${this.server}/ecredit/workflow/a-valider-dg`).pipe(catchError(this.handleError));
 
