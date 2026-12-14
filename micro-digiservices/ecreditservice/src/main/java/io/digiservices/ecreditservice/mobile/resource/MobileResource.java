@@ -7,6 +7,7 @@ import io.digiservices.ecreditservice.agri.dto.AgriDtos.ParcelleRecue;
 import io.digiservices.ecreditservice.agri.dto.AgriDtos.RecolteRecue;
 import io.digiservices.ecreditservice.agri.dto.AgriDtos.VisiteCampagneRecue;
 import io.digiservices.ecreditservice.agri.service.AgriCollecteService;
+import io.digiservices.ecreditservice.mobile.service.MobileIndicateursService;
 import io.digiservices.ecreditservice.mobile.service.MobileService;
 import io.digiservices.ecreditservice.reclamation.dto.ReclamationDtos.ReclamationRecue;
 import io.digiservices.ecreditservice.reclamation.dto.ReclamationDtos.SortReclamation;
@@ -53,6 +54,7 @@ public class MobileResource {
     private final MobileService service;
     private final ReclamationService reclamations;
     private final AgriCollecteService agri;
+    private final MobileIndicateursService indicateurs;
 
     /** Le profil affiché en tête de l'application, et gardé hors ligne. */
     @GetMapping("/moi")
@@ -71,6 +73,18 @@ public class MobileResource {
         return ResponseEntity.ok(getResponse(request,
                 Map.of("credits", credits, "nombre", credits.size()),
                 "Portefeuille de l'agent", OK));
+    }
+
+    /**
+     * Ce que le téléphone ne calcule pas seul : le portefeuille d'il y a une semaine (photo de
+     * 08h40) et le sociétariat (corrections du point de service, classes de confiance).
+     */
+    @GetMapping("/indicateurs")
+    public ResponseEntity<Response> indicateurs(@NotNull Authentication authentication,
+                                                HttpServletRequest request) {
+        return ResponseEntity.ok(getResponse(request,
+                Map.of("indicateurs", indicateurs.indicateurs(authentication.getName())),
+                "Indicateurs de l'agent", OK));
     }
 
     /**
