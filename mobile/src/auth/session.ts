@@ -3,6 +3,7 @@ import * as SecureStore from 'expo-secure-store';
 import * as Crypto from 'expo-crypto';
 import { config, OAUTH } from '@/config';
 import { api } from '@/api/client';
+import { changerEtatSession } from '@/auth/etat';
 import type { Profil } from '@/api/types';
 
 /**
@@ -92,15 +93,18 @@ const MARGE_MS = 60_000;
  * en quelques minutes. Si le renouvellement echoue faute de reseau, les jetons sont gardes :
  * l'agent hors connexion ne doit pas etre deconnecte parce qu'il est en brousse.</p>
  */
-export async function jetonValide(): Promise<string | null> {
+export async function jetonValide(options: { forcer?: boolean } = {}): Promise<string | null> {
   const jetons = await lireJetons();
   if (!jetons) {
     return null;
   }
-  if (jetons.expireA - MARGE_MS > Date.now()) {
+  // « forcer » : le serveur vient de refuser un jeton que l'horloge du telephone croyait
+  // encore bon. On ne discute pas avec lui, on renouvelle.
+  if (!options.forcer && jetons.expireA - MARGE_MS > Date.now()) {
     return jetons.acces;
   }
   if (!jetons.rafraichissement) {
+    await sessionRefusee();
     return null;
   }
   try {
@@ -116,14 +120,41 @@ export async function jetonValide(): Promise<string | null> {
     await ecrireJetons(frais);
     return frais.acces;
   } catch (e) {
-    const message = e instanceof Error ? e.message : '';
-    // « invalid_grant » : le serveur a dit non. Tout le reste ressemble a une panne de reseau.
-    if (message.includes('invalid_grant') || message.includes('invalid_token')) {
-      await effacerSession();
+    if (leServeurARefuse(e)) {
+      await sessionRefusee();
       return null;
     }
-    return jetons.acces;
+    // Panne de reseau : la session est gardee, mais on ne rend PAS le jeton perime. Le rendre
+    // faisait partir des appels que le serveur ne pouvait que refuser.
+    return null;
   }
+}
+
+/**
+ * Le serveur a-t-il REPONDU non, ou n'a-t-il pas repondu ?
+ *
+ * <p>La reponse est dans le CODE de l'erreur, pas dans son message. Le message est une phrase
+ * en anglais redigee par la bibliotheque (« The provided authorization grant… ») : y chercher
+ * « invalid_grant » ne trouvait jamais rien. Consequence, constatee le 14/12/2026 : un jeton de
+ * renouvellement expire passait pour une panne de reseau, l'application rendait indefiniment
+ * le jeton d'acces perime, et la synchronisation echouait sur « Your session has expired »
+ * sans jamais proposer de se reconnecter. Le blocage d'un compte ne coupait rien non plus.</p>
+ */
+function leServeurARefuse(e: unknown): boolean {
+  const code = (e as { code?: unknown } | null)?.code;
+  return e instanceof AuthSession.TokenError
+    || code === 'invalid_grant' || code === 'invalid_token'
+    || code === 'invalid_client' || code === 'unauthorized_client';
+}
+
+/**
+ * La session est finie cote serveur : on l'efface et l'agent retourne a l'ecran de connexion.
+ * Sa base, ses saisies en attente et son code PIN restent : il retape son mot de passe, et
+ * tout repart.
+ */
+async function sessionRefusee(): Promise<void> {
+  await effacerSession();
+  changerEtatSession({ connecte: false, deverrouille: false });
 }
 
 /** Le profil de l'agent, rafraichi quand le reseau le permet, garde sinon. */

@@ -1,7 +1,7 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { FlatList, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { Link, useFocusEffect } from 'expo-router';
+import { Link, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import type { CreditPortefeuille } from '@/api/types';
 import { portefeuilleLocal } from '@/db/visites';
 import { estOuverte } from '@/db/base';
@@ -17,6 +17,14 @@ export default function Portefeuille() {
   // Plusieurs types a la fois : « agricole ET maraichage » est une tournee, pas deux.
   const [typesChoisis, setTypesChoisis] = useState<string[]>([]);
   const [choixOuvert, setChoixOuvert] = useState(false);
+  // Venu de « PAR par produit » : la liste s'ouvre sur ce type, tous credits confondus.
+  const { type: typeDemande } = useLocalSearchParams<{ type?: string }>();
+  useEffect(() => {
+    if (typeDemande) {
+      setTypesChoisis([typeDemande]);
+      setFiltre('TOUS');
+    }
+  }, [typeDemande]);
 
   useFocusEffect(useCallback(() => {
     if (!estOuverte()) return;

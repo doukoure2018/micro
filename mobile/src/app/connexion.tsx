@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useRouter } from 'expo-router';
 import * as AuthSession from 'expo-auth-session';
 import { config, OAUTH } from '@/config';
 import { cleDeLaBase, documentDecouverte, ecrireJetons, garderProfil } from '@/auth/session';
+import { changerEtatSession } from '@/auth/etat';
+import { pinDefini } from '@/auth/pin';
 import { ouvrir } from '@/db/base';
 import { api } from '@/api/client';
 import type { Profil } from '@/api/types';
@@ -20,7 +21,6 @@ import { CIBLE_MIN, couleurs, espaces, texte } from '@/ui/theme';
 export default function Connexion() {
   const [enCours, setEnCours] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
-  const router = useRouter();
 
   // Calculee, jamais ecrite en dur : schema d'application dans une construction native,
   // adresse exp:// dans Expo Go.
@@ -70,13 +70,17 @@ export default function Connexion() {
       await garderProfil(data.profil);
       await ouvrir(data.profil.userId, await cleDeLaBase());
       void enregistrerTacheDeFond();
-      router.replace('/');
+      // La premiere fois, l'agent choisit maintenant son code PIN ; c'est ce code qu'il saisira
+      // aux prochaines ouvertures. S'il en a deja un sur ce telephone (session expiree apres
+      // 30 jours), il vient de prouver qui il est par son mot de passe : on ne le lui redemande
+      // pas. L'ossature le place sur le bon ecran d'apres cet etat.
+      changerEtatSession({ connecte: true, deverrouille: await pinDefini(data.profil.userId) });
       // Le telephone se declare DES la connexion. L'ossature ne le fait qu'au demarrage de
       // l'application : sur une premiere installation, l'agent se connectait et son appareil
       // restait inconnu du serveur jusqu'a ce qu'il ferme et rouvre — aucune notification ne
       // pouvait lui parvenir d'ici la, et rien ne le disait. Mesure du 17/11, premiere
-      // installation reelle. On navigue AVANT : la demande d'autorisation systeme s'affiche
-      // alors sur l'accueil, et non derriere un ecran de connexion qui attendrait la reponse.
+      // installation reelle. On quitte l'ecran AVANT : la demande d'autorisation systeme ne
+      // s'affiche pas derriere un ecran de connexion qui attendrait la reponse.
       memoriserLeJetonDeLAppareil(await declarerLAppareil());
       void synchroniser();
     } catch (e) {
@@ -111,7 +115,8 @@ export default function Connexion() {
             : <Text style={s.boutonTexte}>Se connecter</Text>}
         </Pressable>
         <Text style={s.note}>
-          Aucun mot de passe n'est enregistre sur le telephone. La session reste ouverte 30 jours.
+          Aucun mot de passe n'est enregistre sur le telephone. Apres cette premiere connexion,
+          vous choisirez un code PIN : c'est lui qui ouvrira l'application les fois suivantes.
         </Text>
       </View>
 

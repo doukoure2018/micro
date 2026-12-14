@@ -258,3 +258,54 @@ export type JournalNotifications = {
   nonLues: number;
   notifications: NotificationVue[];
 };
+
+/**
+ * Ce que le telephone ne calcule pas seul (GET /ecredit/mobile/indicateurs) : le portefeuille
+ * d'il y a une semaine et le societariat. Chaque bloc peut etre nul : sa source n'a pas repondu.
+ */
+export type Indicateurs = {
+  semainePrecedente: SemainePrecedente | null;
+  societariat: {
+    corrections: CorrectionsDuPointDeService | null;
+    membres: MembresDuPortefeuille | null;
+  };
+  calculesLe: string;
+};
+
+export type SemainePrecedente = {
+  date: string;
+  nbCredits: number;
+  encours: number | null;
+  nbEnRetard: number;
+  /** Nul pour une photo trop ancienne : le PAJ de cette semaine-la est alors inconnu. */
+  encoursRetard: number | null;
+  encoursPar30: number | null;
+  nbPar30: number;
+  encoursPar90: number | null;
+  nbPar90: number;
+};
+
+export type CorrectionsDuPointDeService = {
+  codePs: string;
+  importeLe: string | null;
+  jours: number | null;
+  total: number;
+  terminees: number;
+  aCorriger: number;
+  aValider: number;
+  rejetees: number;
+  valideesSemaine: number;
+  aReprendre: {
+    codCliente: string;
+    nom: string | null;
+    etat: 'REJETEE' | 'A_CORRIGER' | 'A_VALIDER';
+    anomalies: string | null;
+    saisieParMoi: boolean;
+  }[];
+};
+
+export type MembresDuPortefeuille = {
+  nombre: number;
+  parClasse: Record<'A' | 'B' | 'C' | 'D' | 'E' | 'N', number>;
+  degrades: number;
+};

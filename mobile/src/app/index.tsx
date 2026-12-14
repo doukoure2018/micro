@@ -8,9 +8,16 @@ import { compterReclamationsEnAttente, dossiersLocaux, portefeuilleLocal } from 
 import { compterAgriEnAttente } from '@/db/agri';
 import { compterNonLues } from '@/db/notifications';
 import { estOuverte } from '@/db/base';
-import type { CreditPortefeuille } from '@/api/types';
+import type { CreditPortefeuille, Indicateurs } from '@/api/types';
 import { etatDeLaFile, synchroniser } from '@/sync/moteur';
 import { couleurRetard, couleurs, dateCourte, espaces, heureCourte, montant, texte } from '@/ui/theme';
+import {
+  aFaire, calculerRisque, ecartPoints, indicateursLocaux, par30, points, pourcent, retard,
+  risqueParProduit, tauxSemainePrecedente, libelleProduit,
+} from '@/portefeuille/risque';
+import { BarreBalance } from '@/ui/BarreBalance';
+
+type OngletAFaire = 'PAJ' | 'NOUVEAUX' | 'ANCIENS';
 
 /**
  * L'ecran d'ouverture : ce que l'agent doit faire aujourd'hui, et l'etat de sa file.
@@ -28,6 +35,8 @@ export default function Aujourdhui() {
   const [agriEnAttente, setAgriEnAttente] = useState(0);
   const [reclamationsEnAttente, setReclamationsEnAttente] = useState(0);
   const [notificationsNonLues, setNotificationsNonLues] = useState(0);
+  const [indicateurs, setIndicateurs] = useState<Indicateurs | null>(null);
+  const [onglet, setOnglet] = useState<OngletAFaire>('PAJ');
 
   const charger = useCallback(async () => {
     setProfil(await profilGarde());
@@ -39,6 +48,7 @@ export default function Aujourdhui() {
     setAgriEnAttente(await compterAgriEnAttente());
     setReclamationsEnAttente(await compterReclamationsEnAttente());
     setNotificationsNonLues(await compterNonLues());
+    setIndicateurs(await indicateursLocaux());
     const { compte, derniere: d } = await etatDeLaFile();
     setEnAttente(compte.EN_ATTENTE + compte.ENVOI);
     setDerniere(d);
@@ -70,12 +80,17 @@ export default function Aujourdhui() {
   // comptee a part : sinon le telephone annonce 90 credits la ou le web en compte 89.
   const portefeuille = credits.filter((c) => !c.horsCreditsVivants);
   const clos = credits.filter((c) => c.horsCreditsVivants);
-  const enRetard = portefeuille.filter((c) => (c.joursRetard ?? 0) > 0);
-  const aEcheance = portefeuille.filter((c) => (c.joursRetard ?? 0) <= 0 && c.prochaineEcheance);
-  const promesses = portefeuille.filter((c) => c.promesseDate);
   // Un encours inconnu n'est pas un encours nul : sans un seul montant lu, l'ecran le dit.
-  const avecMontant = portefeuille.filter((c) => c.encours !== null && c.encours !== undefined);
-  const encours = avecMontant.reduce((t, c) => t + (c.encours ?? 0), 0);
+  const risque = calculerRisque(credits);
+  const sansMontant = portefeuille.length > 0 && risque.avecMontant === 0;
+  const travail = aFaire(credits);
+  const produits = risqueParProduit(credits);
+  const pireProduit = produits.find((p) => (par30(p.risque) ?? 0) > 0);
+  const avant = tauxSemainePrecedente(indicateurs?.semainePrecedente ?? null);
+  const ecartPar30 = ecartPoints(par30(risque), avant?.par30 ?? null);
+  const corrections = indicateurs?.societariat?.corrections ?? null;
+  const aReprendre = corrections ? corrections.aCorriger + corrections.rejetees : null;
+  const promesses = portefeuille.filter((c) => c.promesseDate && retard(c) === 0);
 
   // Un directeur d'agence ne porte pas de portefeuille : les credits sont affectes a SES
   // agents, pas a lui. Son ecran d'ouverture est son equipe.
@@ -89,13 +104,15 @@ export default function Aujourdhui() {
       contentContainerStyle={s.page}
       refreshControl={<RefreshControl refreshing={rafraichit} onRefresh={surRafraichir} />}
     >
-      <View style={s.entete}>
-        <Text style={s.bonjour}>Bonjour</Text>
-        <Text style={s.nom}>{profil?.nom ?? '—'}</Text>
-        <Text style={s.lieu}>
-          {profil?.pointVente ?? '—'}
-          {profil?.codAgencia ? ` (${profil.codAgencia})` : ''}
-        </Text>
+      <View style={s.enteteLigne}>
+        <View style={s.entete}>
+          <Text style={s.bonjour}>Bonjour</Text>
+          <Text style={s.nom} numberOfLines={2}>{profil?.nom ?? '—'}</Text>
+          <Text style={s.lieu}>
+            {profil?.pointVente ?? '—'}
+            {profil?.codAgencia ? ` (${profil.codAgencia})` : ''}
+          </Text>
+        </View>
       </View>
 
       <Link href="/synchronisation" asChild>
@@ -117,21 +134,44 @@ export default function Aujourdhui() {
         </Pressable>
       </Link>
 
-      <View style={s.compteurs}>
-        <Compteur valeur={enRetard.length} libelle="credits en retard" couleur={couleurs.rouge} />
-        <Compteur valeur={aEcheance.length} libelle="echeances a venir" couleur={couleurs.ambre} />
-        <Compteur valeur={promesses.length} libelle="promesses a verifier" couleur={couleurs.bleu} />
-      </View>
-
-      <Link href="/portefeuille" asChild>
-        <Pressable style={s.carte}>
-          <Text style={s.carteLibelle}>Mon portefeuille</Text>
+      {/*
+        Le portefeuille a risque en tete : c'est ce sur quoi l'agent est juge. PAJ, PAR 30 et
+        retards, la balance agee, et l'ecart a la semaine precedente (photo de 08h40).
+      */}
+      <Link href="/risque" asChild>
+        <Pressable style={s.carte} accessibilityRole="button"
+                   accessibilityLabel="Mon portefeuille a risque, voir le detail">
+          <View style={s.carteTete}>
+            <Text style={s.carteLibelle}>MON PORTEFEUILLE A RISQUE</Text>
+            <Text style={s.lienDetail}>Detail ›</Text>
+          </View>
           <Text style={s.carteValeur}>
             {portefeuille.length} credits
-            {portefeuille.length > 0 && avecMontant.length === 0
-              ? ' · montants indisponibles'
-              : ` · ${montant(encours)}`}
+            {sansMontant ? ' · montants indisponibles' : ` · ${montant(risque.encours)}`}
           </Text>
+          <View style={s.kpis}>
+            <Kpi libelle="PAJ" valeur={pourcent(risque.paj.taux)}
+                 detail={`${risque.paj.nombre} credits`} couleur={couleurs.vert} fond={couleurs.vertClair} />
+            <Kpi libelle="PAR 30" valeur={pourcent(par30(risque))}
+                 detail={`${risque.par[0]?.mesure.nombre ?? 0} credits`} couleur={couleurs.rouge} fond={couleurs.rougeClair} />
+            <Kpi libelle="En retard" valeur={String(risque.enRetard.nombre)}
+                 detail={travail.nouveaux.length > 0 ? `dont ${travail.nouveaux.length} nouveau${travail.nouveaux.length > 1 ? 'x' : ''}` : 'aucun nouveau'}
+                 couleur={couleurs.ambre} fond={couleurs.ambreClair} />
+          </View>
+          {risque.encours > 0 ? <BarreBalance risque={risque} /> : null}
+          {avant ? (
+            <View style={s.semaine}>
+              <Text style={s.semaineTexte}>
+                PAR 30 au {dateCourte(avant.date).substring(0, 5)} : {pourcent(avant.par30)}
+              </Text>
+              {ecartPar30 !== null ? (
+                <Text style={[s.semaineEcart, { color: ecartPar30 > 0.05 ? couleurs.rouge
+                  : ecartPar30 < -0.05 ? couleurs.vert : couleurs.texteSecondaire }]}>
+                  {ecartPar30 > 0.05 ? '▲ ' : ecartPar30 < -0.05 ? '▼ ' : ''}{points(ecartPar30)}
+                </Text>
+              ) : null}
+            </View>
+          ) : null}
           {clos.length > 0 ? (
             <Text style={s.aFermer}>
               {clos.length === 1
@@ -145,6 +185,35 @@ export default function Aujourdhui() {
         </Pressable>
       </Link>
 
+      <View style={s.duo}>
+        <Link href="/produits" asChild>
+          <Pressable style={s.petiteCarte} accessibilityRole="button">
+            <Text style={s.petiteTitre}>PAR par produit</Text>
+            <Text style={s.petiteDetail}>{produits.length} produit{produits.length > 1 ? 's' : ''}</Text>
+            {pireProduit ? (
+              <Text style={[s.petiteAlerte, { color: couleurs.rouge }]} numberOfLines={2}>
+                Pire : {libelleProduit(pireProduit.produit)} {pourcent(par30(pireProduit.risque))}
+              </Text>
+            ) : null}
+          </Pressable>
+        </Link>
+        <Link href="/societariat" asChild>
+          <Pressable style={s.petiteCarte} accessibilityRole="button">
+            <Text style={s.petiteTitre}>Societariat</Text>
+            <Text style={s.petiteDetail}>
+              {corrections && corrections.total > 0
+                ? `Lot : ${corrections.terminees}/${corrections.total} terminees`
+                : `${indicateurs?.societariat?.membres?.nombre ?? '—'} membres`}
+            </Text>
+            {aReprendre !== null && aReprendre > 0 ? (
+              <Text style={[s.petiteAlerte, { color: couleurs.ambre }]}>
+                {aReprendre} fiche{aReprendre > 1 ? 's' : ''} a reprendre
+              </Text>
+            ) : null}
+          </Pressable>
+        </Link>
+      </View>
+
       {/*
         Les actions tiennent sur une grille : trois tuiles par rangee, une icone, un mot, et un
         chiffre quand quelque chose attend. Trois cartes empilees prenaient la moitie de
@@ -152,48 +221,157 @@ export default function Aujourdhui() {
       */}
       <View style={s.grille}>
         <Tuile href="/portefeuille" icone="wallet-outline" libelle="Portefeuille"
-               compte={enRetard.length} teinte={couleurs.vert} />
+               compte={risque.enRetard.nombre} teinte={couleurs.vert} />
         <Tuile href="/dossiers" icone="folder-open-outline" libelle="Mes dossiers"
                compte={dossiersAFaire} teinte={couleurs.bleu} />
         <Tuile href="/agri" icone="leaf-outline" libelle="Collecte agricole"
                compte={agriEnAttente} teinte="#4F7F2A" />
         <Tuile href="/reclamations" icone="megaphone-outline" libelle="Signaler"
                compte={reclamationsEnAttente} teinte={couleurs.ambre} />
-        <Tuile href="/synchronisation" icone="cloud-upload-outline" libelle="Synchronisation"
+        <Tuile href="/synchronisation" icone="cloud-upload-outline" libelle="Synchroniser"
                compte={enAttente} teinte="#2A4F9E" />
         <Tuile href="/notifications" icone="notifications-outline" libelle="Notifications"
                compte={notificationsNonLues} teinte={couleurs.vertFonce} />
       </View>
 
       <Text style={s.titreSection}>A faire aujourd'hui</Text>
-      {enRetard.length === 0 && promesses.length === 0 ? (
-        <Text style={s.vide}>Aucun retard ni promesse a verifier dans votre portefeuille.</Text>
-      ) : (
-        [...enRetard, ...promesses.filter((p) => (p.joursRetard ?? 0) <= 0)]
-          .slice(0, 12)
-          .map((c) => (
-            <Link key={`${c.codAgencia}/${c.numCredito}`}
-                  href={{ pathname: '/credit/[cle]', params: { cle: `${c.codAgencia}-${c.numCredito}` } }}
-                  asChild>
-              <Pressable style={s.ligne}>
-                <View style={{ flex: 1 }}>
-                  <Text style={s.ligneNom} numberOfLines={1}>
-                    {c.nomClient ?? (c.codCliente ? `Membre ${c.codCliente}` : 'Membre inconnu')}
-                  </Text>
-                  <Text style={s.ligneDetail}>
-                    {c.joursRetard && c.joursRetard > 0
-                      ? `Impaye depuis ${c.joursRetard} j · ${montant(c.montantImpaye)}`
-                      : `Promesse du ${dateCourte(c.promesseDate)} · ${montant(c.promesseMontant)}`}
-                  </Text>
-                </View>
-                <Text style={[s.pastille, { color: couleurRetard(c.joursRetard) }]}>
-                  {c.joursRetard && c.joursRetard > 0 ? `${c.joursRetard} j` : 'promesse'}
-                </Text>
+      <View style={s.onglets} accessibilityRole="tablist">
+        <OngletBouton actif={onglet === 'PAJ'} libelle={`A jour · ${travail.paj.length}`}
+                      surAppui={() => setOnglet('PAJ')} />
+        <OngletBouton actif={onglet === 'NOUVEAUX'}
+                      libelle={`Nouveaux · ${travail.nouveaux.length + travail.recents.length}`}
+                      surAppui={() => setOnglet('NOUVEAUX')} />
+        <OngletBouton actif={onglet === 'ANCIENS'} libelle={`Anciens · ${travail.nbAnciens}`}
+                      surAppui={() => setOnglet('ANCIENS')} />
+      </View>
+
+      {onglet === 'PAJ' ? (
+        <>
+          <Text style={s.aide}>
+            Credits a jour dont une echeance tombe dans les 7 jours : les garder hors du retard.
+          </Text>
+          {travail.paj.length === 0 ? (
+            <Text style={s.vide}>
+              Aucune echeance dans les 7 jours parmi vos {travail.nbPaj} credits a jour.
+            </Text>
+          ) : travail.paj.slice(0, 15).map(({ credit: c, dansJours }) => (
+            <LigneCredit key={cle(c)} c={c}
+                         detail={`Echeance le ${dateCourte(c.prochaineEcheance)} · ${montant(c.prochaineEcheanceMontant)}`}
+                         pastille={dansJours === 0 ? "aujourd'hui" : dansJours === 1 ? 'demain' : `dans ${dansJours} j`}
+                         couleur={couleurs.vert} fond={couleurs.vertClair} />
+          ))}
+          {promesses.length > 0 ? (
+            <>
+              <Text style={s.sousTitre}>Promesses a verifier</Text>
+              {promesses.slice(0, 5).map((c) => (
+                <LigneCredit key={`p-${cle(c)}`} c={c}
+                             detail={`Promesse du ${dateCourte(c.promesseDate)} · ${montant(c.promesseMontant)}`}
+                             pastille="promesse" couleur={couleurs.bleu} fond={couleurs.bleuClair} />
+              ))}
+            </>
+          ) : null}
+        </>
+      ) : null}
+
+      {onglet === 'NOUVEAUX' ? (
+        <>
+          <Text style={s.aide}>Retards de moins de 30 jours : encore recuperables avant le PAR 30.</Text>
+          <Text style={s.sousTitre}>Tombes en retard cette semaine (1 a 7 j)</Text>
+          {travail.nouveaux.length === 0 ? (
+            <Text style={s.vide}>Aucun credit tombe en retard cette semaine.</Text>
+          ) : travail.nouveaux.map((c) => (
+            <LigneCredit key={cle(c)} c={c}
+                         detail={`Impaye depuis ${retard(c)} j · ${montant(c.montantImpaye)}`}
+                         pastille="nouveau" couleur={couleurs.ambre} fond={couleurs.ambreClair} />
+          ))}
+          {travail.recents.length > 0 ? (
+            <>
+              <Text style={s.sousTitre}>Depuis plus d'une semaine (8 a 29 j)</Text>
+              {travail.recents.map((c) => (
+                <LigneCredit key={cle(c)} c={c}
+                             detail={`Impaye depuis ${retard(c)} j · ${montant(c.montantImpaye)}`}
+                             pastille={`PAR 30 dans ${30 - retard(c)} j`}
+                             couleur={couleurs.rouge} fond={couleurs.rougeClair} />
+              ))}
+            </>
+          ) : null}
+        </>
+      ) : null}
+
+      {onglet === 'ANCIENS' ? (
+        <>
+          <Text style={s.aide}>Retards de 30 jours et plus, par tranche, les plus gros impayes d'abord.</Text>
+          {travail.anciens.length === 0 ? (
+            <Text style={s.vide}>Aucun credit a 30 jours de retard ou plus.</Text>
+          ) : travail.anciens.map((g) => (
+            <View key={g.tranche.cle} style={{ gap: espaces.s }}>
+              <Text style={[s.sousTitre, { color: g.tranche.texte }]}>
+                {g.tranche.libelle} · {g.credits.length} credit{g.credits.length > 1 ? 's' : ''} · {montant(g.encours)}
+              </Text>
+              {g.credits.slice(0, 3).map((c) => (
+                <LigneCredit key={cle(c)} c={c}
+                             detail={`Impaye depuis ${retard(c)} j · ${montant(c.montantImpaye)}`}
+                             pastille={`${retard(c)} j`} couleur={couleurRetard(c.joursRetard)} />
+              ))}
+            </View>
+          ))}
+          {travail.nbAnciens > 0 ? (
+            <Link href="/portefeuille" asChild>
+              <Pressable style={s.boutonSecondaire} accessibilityRole="button">
+                <Text style={s.boutonSecondaireTexte}>Voir les {travail.nbAnciens} dans Portefeuille</Text>
               </Pressable>
             </Link>
-          ))
-      )}
+          ) : null}
+        </>
+      ) : null}
     </ScrollView>
+  );
+}
+
+function cle(c: CreditPortefeuille): string {
+  return `${c.codAgencia}/${c.numCredito}`;
+}
+
+function LigneCredit({ c, detail, pastille, couleur, fond }: {
+  c: CreditPortefeuille; detail: string; pastille: string; couleur: string; fond?: string;
+}) {
+  return (
+    <Link href={{ pathname: '/credit/[cle]', params: { cle: `${c.codAgencia}-${c.numCredito}` } }} asChild>
+      <Pressable style={s.ligne}>
+        <View style={{ flex: 1 }}>
+          <Text style={s.ligneNom} numberOfLines={1}>
+            {c.nomClient ?? (c.codCliente ? `Membre ${c.codCliente}` : 'Membre inconnu')}
+          </Text>
+          <Text style={s.ligneDetail}>{detail}</Text>
+        </View>
+        <Text style={[s.pastille, { color: couleur },
+                      fond ? { backgroundColor: fond, paddingHorizontal: espaces.s, paddingVertical: 2,
+                               borderRadius: 8, overflow: 'hidden' } : null]}>
+          {pastille}
+        </Text>
+      </Pressable>
+    </Link>
+  );
+}
+
+function Kpi({ libelle, valeur, detail, couleur, fond }: {
+  libelle: string; valeur: string; detail: string; couleur: string; fond: string;
+}) {
+  return (
+    <View style={[s.kpi, { backgroundColor: fond }]}>
+      <Text style={[s.kpiLibelle, { color: couleur }]}>{libelle}</Text>
+      <Text style={[s.kpiValeur, { color: couleur }]} numberOfLines={1} adjustsFontSizeToFit>{valeur}</Text>
+      <Text style={s.kpiDetail} numberOfLines={2}>{detail}</Text>
+    </View>
+  );
+}
+
+function OngletBouton({ actif, libelle, surAppui }: { actif: boolean; libelle: string; surAppui: () => void }) {
+  return (
+    <Pressable accessibilityRole="tab" accessibilityState={{ selected: actif }} onPress={surAppui}
+               style={[s.onglet, actif && s.ongletActif]}>
+      <Text style={[s.ongletTexte, actif && s.ongletTexteActif]} numberOfLines={1}>{libelle}</Text>
+    </Pressable>
   );
 }
 
@@ -227,18 +405,10 @@ function Tuile({ href, icone, libelle, compte, teinte }: {
   );
 }
 
-function Compteur({ valeur, libelle, couleur }: { valeur: number; libelle: string; couleur: string }) {
-  return (
-    <View style={s.compteur}>
-      <Text style={[s.compteurValeur, { color: couleur }]}>{valeur}</Text>
-      <Text style={s.compteurLibelle}>{libelle}</Text>
-    </View>
-  );
-}
-
 const s = StyleSheet.create({
   page: { padding: espaces.l, gap: espaces.m, paddingBottom: espaces.xxl },
-  entete: { gap: 2 },
+  enteteLigne: { flexDirection: 'row', alignItems: 'center', gap: espaces.m },
+  entete: { gap: 2, flex: 1 },
   bonjour: { fontSize: texte.petit, color: couleurs.texteSecondaire },
   nom: { fontSize: texte.titre, fontWeight: '600', color: couleurs.texte },
   lieu: { fontSize: texte.petit, color: couleurs.texteSecondaire },
@@ -295,4 +465,34 @@ const s = StyleSheet.create({
   ligneNom: { fontSize: texte.corps, fontWeight: '600', color: couleurs.texte },
   ligneDetail: { fontSize: texte.petit, color: couleurs.texteSecondaire, marginTop: 1 },
   pastille: { fontSize: texte.minuscule, fontWeight: '700' },
+  carteTete: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' },
+  lienDetail: { fontSize: texte.minuscule, color: couleurs.vert, fontWeight: '600' },
+  kpis: { flexDirection: 'row', gap: espaces.s, marginVertical: espaces.s },
+  kpi: { flex: 1, borderRadius: 10, paddingVertical: espaces.s, paddingHorizontal: 10 },
+  kpiLibelle: { fontSize: texte.minuscule, fontWeight: '600' },
+  kpiValeur: { fontSize: 22, fontWeight: '700' },
+  kpiDetail: { fontSize: texte.minuscule, color: '#3D4B44' },
+  semaine: { flexDirection: 'row', justifyContent: 'space-between', marginTop: espaces.s },
+  semaineTexte: { fontSize: texte.minuscule, color: couleurs.texteSecondaire },
+  semaineEcart: { fontSize: texte.minuscule, fontWeight: '700' },
+  duo: { flexDirection: 'row', gap: espaces.s },
+  petiteCarte: {
+    flex: 1, backgroundColor: couleurs.surface, borderRadius: 14, padding: espaces.m,
+    borderWidth: 1, borderColor: couleurs.bord, minHeight: 96, gap: espaces.xs,
+  },
+  petiteTitre: { fontSize: texte.petit, fontWeight: '600', color: couleurs.texte },
+  petiteDetail: { fontSize: texte.minuscule, color: couleurs.texteSecondaire },
+  petiteAlerte: { fontSize: texte.minuscule, fontWeight: '600' },
+  onglets: { flexDirection: 'row', gap: 4, backgroundColor: '#E4E8E1', borderRadius: 12, padding: 4 },
+  onglet: { flex: 1, minHeight: 44, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  ongletActif: { backgroundColor: couleurs.surface },
+  ongletTexte: { fontSize: texte.minuscule, fontWeight: '600', color: '#3D4B44' },
+  ongletTexteActif: { color: couleurs.vert },
+  aide: { fontSize: texte.petit, color: couleurs.texteSecondaire },
+  sousTitre: { fontSize: texte.petit, fontWeight: '600', color: couleurs.texte, marginTop: espaces.xs },
+  boutonSecondaire: {
+    minHeight: 44, borderRadius: 12, borderWidth: 1, borderColor: couleurs.vert,
+    alignItems: 'center', justifyContent: 'center',
+  },
+  boutonSecondaireTexte: { fontSize: texte.petit, fontWeight: '600', color: couleurs.vert },
 });

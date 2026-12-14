@@ -5,6 +5,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import NetInfo from '@react-native-community/netinfo';
 import { AppState } from 'react-native';
 import { cleDeLaBase, jetonValide, profilGarde } from '@/auth/session';
+import { changerEtatSession, useEtatSession } from '@/auth/etat';
 import { ouvrir } from '@/db/base';
 import { enregistrerTacheDeFond } from '@/sync/tacheDeFond';
 import { declarerLAppareil, surToucheDUneNotification } from '@/sync/notifications';
@@ -12,6 +13,7 @@ import { memoriserLeJetonDeLAppareil } from '@/sync/appareil';
 import { synchroniser } from '@/sync/moteur';
 import { cheminDeLEcran } from '@/ui/ecrans';
 import { couleurs } from '@/ui/theme';
+import { BoutonDeconnexion } from '@/ui/BoutonDeconnexion';
 
 /**
  * L'ossature de l'application : ouvre la base locale, place l'agent sur le bon ecran, et
@@ -22,19 +24,23 @@ import { couleurs } from '@/ui/theme';
  */
 export default function Ossature() {
   const [pret, setPret] = useState(false);
-  const [connecte, setConnecte] = useState(false);
+  const { connecte, deverrouille } = useEtatSession();
   const segments = useSegments();
   const router = useRouter();
 
   useEffect(() => {
     (async () => {
-      const profil = await profilGarde();
+      // Le jeton d'abord : si le serveur refuse de le renouveler, la session est effacee, et
+      // le profil lu ensuite est deja absent — l'agent va a la connexion, pas dans une
+      // application qui ne peut plus rien transmettre.
       const jeton = await jetonValide();
+      const profil = await profilGarde();
       if (profil) {
         // La base s'ouvre meme sans jeton valable : hors connexion, l'agent doit retrouver
         // son portefeuille et pouvoir saisir.
         await ouvrir(profil.userId, await cleDeLaBase());
-        setConnecte(true);
+        // Connecte, mais pas encore deverrouille : le code PIN est demande a chaque ouverture.
+        changerEtatSession({ connecte: true, deverrouille: false });
         if (jeton) {
           void enregistrerTacheDeFond();
           // Le telephone se declare AVANT la premiere synchronisation : le serveur saura a
@@ -49,13 +55,18 @@ export default function Ossature() {
 
   useEffect(() => {
     if (!pret) return;
-    const surEcranDeConnexion = segments[0] === 'connexion';
-    if (!connecte && !surEcranDeConnexion) {
-      router.replace('/connexion');
-    } else if (connecte && surEcranDeConnexion) {
+    // Trois etats, trois places : pas de profil sur ce telephone → l'adresse et le mot de
+    // passe ; un profil mais pas encore de code saisi → le code PIN (a choisir la premiere
+    // fois, a saisir ensuite) ; les deux → l'application.
+    const ecran = segments[0] as string | undefined;
+    if (!connecte) {
+      if (ecran !== 'connexion') router.replace('/connexion');
+    } else if (!deverrouille) {
+      if (ecran !== 'pin') router.replace('/pin' as never);
+    } else if (ecran === 'connexion' || ecran === 'pin') {
       router.replace('/');
     }
-  }, [pret, connecte, segments, router]);
+  }, [pret, connecte, deverrouille, segments, router]);
 
   /**
    * Toucher une notification doit mener a l'ecran dont elle parle, sinon elle ne sert a rien :
@@ -64,13 +75,14 @@ export default function Ossature() {
    */
   useEffect(() => {
     // Apres la connexion seulement : ouvrir un ecran qu'on ne peut pas encore lire ferait
-    // un aller-retour par l'ecran de connexion sous les yeux de l'agent.
-    if (!connecte) return;
+    // un aller-retour par l'ecran de connexion sous les yeux de l'agent. Et apres le code PIN :
+    // une notification touchee ne doit pas ouvrir l'application a la place du code.
+    if (!connecte || !deverrouille) return;
     return surToucheDUneNotification((ecran) => {
       const chemin = cheminDeLEcran(ecran);
       if (chemin) router.push(chemin as never);
     });
-  }, [connecte, router]);
+  }, [connecte, deverrouille, router]);
 
   useEffect(() => {
     if (!connecte) return;
@@ -107,13 +119,21 @@ export default function Ossature() {
         headerTitleStyle: { fontWeight: '600' },
         contentStyle: { backgroundColor: couleurs.fond },
       }}>
-        <Stack.Screen name="index" options={{ title: "Aujourd'hui" }} />
+        {/* La sortie est en haut a droite de l'ecran d'ouverture de chacun : l'accueil pour
+            l'agent, l'equipe pour le directeur d'agence. Aucun des deux n'a de retour. */}
+        <Stack.Screen name="index" options={{ title: "Aujourd'hui",
+          headerRight: () => <BoutonDeconnexion /> }} />
         <Stack.Screen name="connexion" options={{ headerShown: false }} />
+        <Stack.Screen name="pin" options={{ headerShown: false, gestureEnabled: false }} />
         <Stack.Screen name="portefeuille" options={{ title: 'Mon portefeuille' }} />
+        <Stack.Screen name="risque" options={{ title: 'Mon portefeuille a risque' }} />
+        <Stack.Screen name="produits" options={{ title: 'PAR par produit' }} />
+        <Stack.Screen name="societariat" options={{ title: 'Societariat' }} />
         <Stack.Screen name="credit/[cle]" options={{ title: 'Credit' }} />
         <Stack.Screen name="visite/[cle]" options={{ title: 'Visite de recouvrement' }} />
         <Stack.Screen name="synchronisation" options={{ title: 'Synchronisation' }} />
-        <Stack.Screen name="equipe" options={{ title: 'Mon equipe' }} />
+        <Stack.Screen name="equipe" options={{ title: 'Mon equipe',
+          headerRight: () => <BoutonDeconnexion /> }} />
         <Stack.Screen name="dossiers" options={{ title: 'Mes dossiers' }} />
         <Stack.Screen name="reclamations" options={{ title: 'Reclamations' }} />
         <Stack.Screen name="notifications" options={{ title: 'Notifications' }} />
