@@ -41,6 +41,8 @@ public interface WorkflowRepository {
     List<WorkflowDemandeDto> getAValiderDR(Long delegationId);
     List<WorkflowDemandeDto> getEnCorrectionDEForDR(Long delegationId);
 
+    List<WorkflowDemandeDto> getRejetsDrEnAttente(Long delegationId);
+
     // DR actions
     int validerDR(Long demandeId, String avis, String validatedBy);
     int rejeterDR(Long demandeId, WorkflowRejetRequest request, String validatedBy);

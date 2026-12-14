@@ -86,6 +86,10 @@ public class WorkflowDemandeDto {
     @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd HH:mm:ss.SSSSSS")
     private LocalDateTime dateRejetDg;
 
+    /** Moment du dernier passage en CORRECTION_DR, lu dans demande_etat_historique (V149). */
+    @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd HH:mm:ss.SSSSSS")
+    private LocalDateTime dateRejetDr;
+
     // Reception par l'accueil (V116)
     private Long saisiePar;
     private String saisieParRole;

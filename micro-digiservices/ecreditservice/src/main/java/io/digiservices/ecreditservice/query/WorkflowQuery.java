@@ -452,6 +452,44 @@ public class WorkflowQuery {
             ORDER BY d.createdat DESC
             """;
 
+    /**
+     * Les dossiers que la direction regionale a rejetes et qui attendent la correction du DA
+     * (CORRECTION_DR). Rejetes, ils sortaient de tous les ecrans du DR : il ne pouvait plus les
+     * suivre (dossier 12719, 14/12/2026). Le plus ancien rejet d'abord : c'est lui qui attend.
+     * La date vient du journal des etats (V149), la demande ne la porte pas.
+     */
+    public static final String SELECT_REJETS_DR_EN_ATTENTE = """
+            SELECT d.demandeindividuel_id AS "demandeIndividuelId",
+                   d.nom, d.prenom, d.telephone,
+                   d.numero_membre AS "numeroMembre",
+                   d.delegation, d.agence, d.pos,
+                   d.montant_demande AS "montantDemande",
+                   d.object_credit AS "objectCredit",
+                   d.validation_state AS "validationState",
+                   d.statut_demande AS "statutDemande",
+                   d.motif_rejet_dr AS "motifRejetDr",
+                   d.sections_a_revoir_dr AS "sectionsARevoirDr",
+                   d.instructions_da AS "instructionsDa",
+                   d.validated_by_dr AS "validatedByDr",
+                   d.createdat AS "createdAt",
+                   ag.libele AS "agenceLibele",
+                   pv.libele AS "pointventeLibele",
+                   r.date_rejet AS "dateRejetDr",
+                   (CURRENT_DATE - COALESCE(r.date_rejet, d.createdat)::date) AS "joursAttente"
+            FROM demandeindividuel d
+            LEFT JOIN agence ag ON d.agence = ag.id
+            LEFT JOIN pointvente pv ON d.pos = pv.id
+            LEFT JOIN LATERAL (
+                SELECT MAX(h.date_evenement) AS date_rejet
+                  FROM demande_etat_historique h
+                 WHERE h.demandeindividuel_id = d.demandeindividuel_id
+                   AND h.nouvel_etat = 'CORRECTION_DR'
+            ) r ON TRUE
+            WHERE d.validation_state = 'CORRECTION_DR'
+              AND d.delegation = :delegationId
+            ORDER BY r.date_rejet ASC NULLS FIRST, d.demandeindividuel_id
+            """;
+
     // ==================== DR ACTIONS ====================
 
     // Echelle de delegation : <= 50M le DR est le validateur final, au-dela transmission au DE.
