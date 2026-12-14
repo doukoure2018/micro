@@ -320,6 +320,19 @@ public class WorkflowRepositoryImpl implements WorkflowRepository {
         }
     }
 
+    @Override
+    public List<WorkflowDemandeDto> getRejetsDrEnAttente(Long delegationId) {
+        try {
+            return jdbcClient.sql(SELECT_REJETS_DR_EN_ATTENTE)
+                    .param("delegationId", delegationId)
+                    .query(WorkflowDemandeDto.class)
+                    .list();
+        } catch (Exception e) {
+            log.error("Erreur lors de la récupération des rejets DR en attente: {}", e.getMessage());
+            throw new ApiException("Erreur lors de la récupération: " + e.getMessage());
+        }
+    }
+
     // ==================== DR ACTIONS ====================
 
     @Override

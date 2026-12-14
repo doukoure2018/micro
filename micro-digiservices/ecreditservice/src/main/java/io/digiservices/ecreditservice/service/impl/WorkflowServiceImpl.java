@@ -235,6 +235,11 @@ public class WorkflowServiceImpl implements WorkflowService {
     }
 
     @Override
+    public List<WorkflowDemandeDto> getRejetsDrEnAttente(Long delegationId) {
+        return workflowRepository.getRejetsDrEnAttente(delegationId);
+    }
+
+    @Override
     @Transactional
     public void validerDR(Long demandeId, String avis, String validatedBy) {
         log.info("Validation DR par {} pour demande {}", validatedBy, demandeId);

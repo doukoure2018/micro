@@ -305,6 +305,18 @@ public class WorkflowResource {
                         "Demandes en correction DE récupérées", OK));
     }
 
+    /** Les dossiers rejetes par la direction regionale, en attente de correction par le DA. */
+    @GetMapping("/rejets-dr-en-attente")
+    public ResponseEntity<Response> getRejetsDrEnAttente(
+            Authentication authentication,
+            HttpServletRequest httpRequest) {
+        var user = userClient.getUserByUuid(authentication.getName());
+        var result = workflowService.getRejetsDrEnAttente(user.getDelegationId());
+        return ResponseEntity.ok(
+                getResponse(httpRequest, Map.of("workflowDemandes", result),
+                        "Rejets DR en attente de correction récupérés", OK));
+    }
+
     // ==================== DR ACTIONS ====================
 
     @PutMapping("/{demandeId}/valider-dr")
