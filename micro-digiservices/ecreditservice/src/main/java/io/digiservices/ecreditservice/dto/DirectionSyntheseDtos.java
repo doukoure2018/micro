@@ -122,10 +122,12 @@ public final class DirectionSyntheseDtos {
 
     /**
      * Ce que le courriel a besoin de savoir : la semaine decrite, celle d'avant quand elle
-     * existe, le detail par delegation, et le nombre de destinataires que la matrice a designes.
+     * existe, le detail par delegation des deux semaines, et le nombre de destinataires que la matrice a designes.
      */
     public record SyntheseDto(SemaineDto courante, SemaineDto precedente,
-                              java.util.List<DelegationDto> delegations, int nbDestinataires) {
+                              java.util.List<DelegationDto> delegations,
+                              java.util.List<DelegationDto> delegationsPrecedentes,
+                              int nbDestinataires) {
 
         /** Vrai quand aucune semaine de reference n'existe : les variations sont alors taues. */
         public boolean premiereSemaine() {

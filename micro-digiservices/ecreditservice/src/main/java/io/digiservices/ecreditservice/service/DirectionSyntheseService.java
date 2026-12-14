@@ -208,8 +208,13 @@ public class DirectionSyntheseService {
                 null, null, false);
 
         SemaineDto precedente = repository.photo(lundi.minusWeeks(1)).orElse(null);
+        // Le detail par delegation de la semaine d'avant, pour la mise en regard. Il n'est lu que
+        // si cette semaine a reellement ete envoyee : un essai ne laisse pas de detail.
+        List<DelegationDto> delegationsPrecedentes = precedente == null ? List.of()
+                : repository.delegations(precedente.semaineDu());
         return new SyntheseDto(courante, precedente,
-                delegations(lundi, finExclue, pf == null ? null : pf.datePhoto(), limite, oct), 0);
+                delegations(lundi, finExclue, pf == null ? null : pf.datePhoto(), limite, oct),
+                delegationsPrecedentes, 0);
     }
 
     /**
@@ -420,6 +425,10 @@ public class DirectionSyntheseService {
         SemaineDto s = synthese.courante();
         SemaineDto p = synthese.precedente();
         List<DelegationDto> dels = synthese.delegations() == null ? List.of() : synthese.delegations();
+        Map<String, DelegationDto> avant = new java.util.HashMap<>();
+        if (synthese.delegationsPrecedentes() != null) {
+            synthese.delegationsPrecedentes().forEach(d -> avant.put(d.delegation(), d));
+        }
         StringBuilder h = new StringBuilder();
         h.append("<div style='font-family:Arial,sans-serif;color:#1F2921;font-size:14px;max-width:760px'>")
                 .append("<h2 style='color:#1E6B4F;margin:0 0 2px'>Synthèse hebdomadaire</h2>")
@@ -433,6 +442,8 @@ public class DirectionSyntheseService {
                 .append(LocalDate.now().format(JOUR)).append(".");
         if (p == null) {
             h.append(" Première synthèse : les variations apparaîtront la semaine prochaine.");
+        } else {
+            h.append(" Chaque tableau met la semaine précédente en regard de la semaine décrite.");
         }
         h.append("</p>");
         if (essai) {
@@ -441,7 +452,7 @@ public class DirectionSyntheseService {
 
         // Bloc 1 : situation des credits
         h.append(titre("1. Situation des crédits"));
-        h.append(ouvrirTable());
+        h.append(ouvrirTable(s, p));
         h.append(ligne("Dossiers reçus, en attente d'instruction", s.demRecu(),
                 p == null ? null : p.demRecu(), Sens.NEUTRE, false));
         h.append(ligne("Dossiers en instruction", s.demInstruction(),
@@ -468,8 +479,8 @@ public class DirectionSyntheseService {
         h.append(note("Le flux hebdomadaire des refus n'est pas mesurable : les sorties de dossiers "
                 + "empruntent une voie que la plateforme ne journalise pas. C'est la variation du stock, "
                 + "disponible dès la semaine prochaine, qui le donnera."));
-        h.append(detail(dels, new String[]{"En instruction", "Accordés", "Octrois SAF"},
-                d -> new String[]{entier(d.demInstruction()), entier(d.demAccordesSemaine()),
+        h.append(detail(dels, avant, new String[]{"En instruction", "Accordés", "Octrois SAF"},
+                (d, a) -> new String[]{entier(d.demInstruction()), entier(d.demAccordesSemaine()),
                         d.octNb() == null ? "—" : entier(d.octNb()) + " · " + milliardsOuTiret(d.octMontant())}));
 
         // Bloc 2 : niveau du portefeuille du reseau
@@ -478,7 +489,7 @@ public class DirectionSyntheseService {
             h.append(encadre("Portefeuille non disponible : aucune photo n'a été prise. "
                     + "La photo quotidienne de 08 h 40 n'a pas abouti."));
         } else {
-            h.append(ouvrirTable());
+            h.append(ouvrirTable(s, p));
             h.append(ligne("Crédits vivants", s.pfCredits(), p == null ? null : p.pfCredits(),
                     Sens.NEUTRE, false));
             h.append(ligne("Encours", s.pfEncours(), p == null ? null : p.pfEncours(),
@@ -490,9 +501,17 @@ public class DirectionSyntheseService {
             h.append(ligne("Dossiers au contentieux déclarés", s.pfContentieux(),
                     p == null ? null : p.pfContentieux(), Sens.BAISSE_BONNE, false));
             h.append(fermerTable());
-            h.append(detail(dels, new String[]{"Crédits", "Encours", "Impayés"},
-                    d -> new String[]{entier(d.pfCredits()), milliardsOuTiret(d.pfEncours()),
-                            milliardsOuTiret(d.pfImpaye())}));
+            h.append(detail(dels, avant, new String[]{"Crédits", "Encours préc.", "Encours", "Écart",
+                            "Impayés préc.", "Impayés", "Écart"},
+                    (d, a) -> new String[]{entier(d.pfCredits()),
+                            discret(milliardsOuTiret(a == null ? null : a.pfEncours())),
+                            milliardsOuTiret(d.pfEncours()),
+                            evolution(d.pfEncours(), a == null ? null : a.pfEncours(),
+                                    Sens.HAUSSE_BONNE, true, false),
+                            discret(milliardsOuTiret(a == null ? null : a.pfImpaye())),
+                            milliardsOuTiret(d.pfImpaye()),
+                            evolution(d.pfImpaye(), a == null ? null : a.pfImpaye(),
+                                    Sens.BAISSE_BONNE, true, false)}));
         }
 
         // Bloc 3 : portefeuille a risque par tranche
@@ -500,7 +519,7 @@ public class DirectionSyntheseService {
         if (s.pfEncours() == null) {
             h.append(encadre("Indisponible pour la même raison que le bloc précédent."));
         } else {
-            h.append(ouvrirTable());
+            h.append(ouvrirTable(s, p));
             h.append(tranche("PAR 30 jours", s, p, s.par30Encours(),
                     p == null ? null : p.par30Encours(), s.par30Nb(), seuil(SEUIL_PAR30, "5")));
             h.append(tranche("PAR 60 jours", s, p, s.par60Encours(),
@@ -512,14 +531,22 @@ public class DirectionSyntheseService {
             h.append(fermerTable());
             h.append(note("Le taux est l'encours de la tranche rapporté à l'encours total. "
                     + "Les seuils d'attention sont ceux de l'écran « Portefeuille à risque »."));
-            h.append(detail(dels, new String[]{"PAR 30 j", "PAR 90 j", "Encours"},
-                    d -> new String[]{pourcent(d.taux(d.par30Encours())),
-                            pourcent(d.taux(d.par90Encours())), milliardsOuTiret(d.pfEncours())}));
+            h.append(detail(dels, avant, new String[]{"PAR 30 j préc.", "PAR 30 j", "Écart",
+                            "PAR 90 j préc.", "PAR 90 j", "Écart"},
+                    (d, a) -> new String[]{
+                            discret(pourcent(a == null ? null : a.taux(a.par30Encours()))),
+                            pourcent(d.taux(d.par30Encours())),
+                            variationTaux(d.taux(d.par30Encours()),
+                                    a == null ? null : a.taux(a.par30Encours())),
+                            discret(pourcent(a == null ? null : a.taux(a.par90Encours()))),
+                            pourcent(d.taux(d.par90Encours())),
+                            variationTaux(d.taux(d.par90Encours()),
+                                    a == null ? null : a.taux(a.par90Encours()))}));
         }
 
         // Bloc 4 : assainissement
         h.append(titre("4. Évolution de l'assainissement"));
-        h.append(ouvrirTable());
+        h.append(ouvrirTable(s, p));
         h.append(ligne("Fiches validées dans la semaine", s.assValideSemaine(),
                 p == null ? null : p.assValideSemaine(), Sens.HAUSSE_BONNE, false));
         h.append(ligne("Fiches rejetées dans la semaine", s.assRejeteSemaine(),
@@ -531,12 +558,21 @@ public class DirectionSyntheseService {
         h.append(fermerTable());
         h.append(note("Le flux de la semaine est daté par la dernière modification de la fiche, "
                 + "faute de date de changement de statut dans la base."));
-        h.append(detail(dels, new String[]{"Validées", "En attente"},
-                d -> new String[]{entier(d.assValideSemaine()), entier(d.assEnAttente())}));
+        h.append(detail(dels, avant, new String[]{"Validées préc.", "Validées", "Écart",
+                        "En attente préc.", "En attente", "Écart"},
+                (d, a) -> new String[]{
+                        discret(entier(a == null ? null : a.assValideSemaine())),
+                        entier(d.assValideSemaine()),
+                        evolution(d.assValideSemaine(), a == null ? null : a.assValideSemaine(),
+                                Sens.HAUSSE_BONNE, false, false),
+                        discret(entier(a == null ? null : a.assEnAttente())),
+                        entier(d.assEnAttente()),
+                        evolution(d.assEnAttente(), a == null ? null : a.assEnAttente(),
+                                Sens.BAISSE_BONNE, false, false)}));
 
         // Bloc 5 : arretes de caisse
         h.append(titre("5. Évolution du suivi des arrêtés de caisse"));
-        h.append(ouvrirTable());
+        h.append(ouvrirTable(s, p));
         h.append(ligne("Points de service à jour", s.arrAJour(),
                 p == null ? null : p.arrAJour(), Sens.HAUSSE_BONNE, false));
         h.append(ligne("En attente de validation", s.arrAValider(),
@@ -551,8 +587,8 @@ public class DirectionSyntheseService {
         h.append(note("Un arrêté est à jour s'il porte la date du dernier jour ouvré, soit le "
                 + (s.arrDateLimite() == null ? "" : s.arrDateLimite().format(JOUR))
                 + ". Sur " + (s.arrTotal() == null ? "?" : s.arrTotal()) + " points de service."));
-        h.append(detail(dels, new String[]{"En retard", "Jamais remonté"},
-                d -> new String[]{entier(d.arrEnRetard()), entier(d.arrJamaisRemonte())}));
+        h.append(detail(dels, avant, new String[]{"En retard", "Jamais remonté"},
+                (d, a) -> new String[]{entier(d.arrEnRetard()), entier(d.arrJamaisRemonte())}));
 
         h.append("<p style='color:#5C6B60;font-size:12px;margin-top:18px'>")
                 .append("Le détail de chaque rubrique est dans la plateforme digi, avec ses exports. ")
@@ -566,8 +602,9 @@ public class DirectionSyntheseService {
      * Le mini-tableau par delegation sous un bloc. Les delegations dont toutes les cellules sont
      * vides sont omises : une ligne de tirets n'apprend rien et allonge le courriel.
      */
-    private static String detail(List<DelegationDto> delegations, String[] entetes,
-                                 java.util.function.Function<DelegationDto, String[]> cellules) {
+    private static String detail(List<DelegationDto> delegations, Map<String, DelegationDto> avant,
+                                 String[] entetes,
+                                 java.util.function.BiFunction<DelegationDto, DelegationDto, String[]> cellules) {
         if (delegations.isEmpty()) {
             return "";
         }
@@ -575,10 +612,13 @@ public class DirectionSyntheseService {
         int lignes = 0;
         StringBuilder corps = new StringBuilder();
         for (DelegationDto d : delegations) {
-            String[] c = cellules.apply(d);
+            // La meme delegation, une semaine plus tot : nulle si elle n'avait pas ete mesuree.
+            String[] c = cellules.apply(d, avant.get(d.delegation()));
             boolean vide = true;
             for (String v : c) {
-                if (v != null && !v.equals("—") && !v.equals("0")) {
+                // Le texte seul compte : une cellule coloree qui dit « — » reste une cellule vide.
+                String texte = v == null ? "—" : v.replaceAll("<[^>]+>", "");
+                if (!texte.equals("—") && !texte.equals("0") && !texte.equals("inchangé")) {
                     vide = false;
                     break;
                 }
@@ -628,8 +668,31 @@ public class DirectionSyntheseService {
         return "<h3 style='color:#1E6B4F;margin:18px 0 6px;font-size:15px'>" + t + "</h3>";
     }
 
-    private static String ouvrirTable() {
-        return "<table style='border-collapse:collapse;font-size:13px;width:100%'>";
+    private static final DateTimeFormatter COURT = DateTimeFormatter.ofPattern("dd/MM");
+    private static final String CELLULE = "border-bottom:1px solid #E8EDE9;padding:5px 8px;";
+    private static final String A_DROITE = CELLULE + "text-align:right;white-space:nowrap;";
+
+    /**
+     * Le tableau d'un bloc s'ouvre sur ses colonnes : la semaine precedente, la semaine decrite,
+     * l'ecart. Les deux semaines sont datees, pour qu'une synthese transferee ou relue un mois
+     * plus tard dise encore de quoi elle parle.
+     */
+    private static String ouvrirTable(SemaineDto s, SemaineDto p) {
+        String th = "<th style='padding:4px 8px;text-align:right;color:#5C6B60;font-weight:normal;"
+                + "font-size:11px;border-bottom:2px solid #E8EDE9;white-space:nowrap'>";
+        return "<table style='border-collapse:collapse;font-size:13px;width:100%'><tr>"
+                + "<th style='border-bottom:2px solid #E8EDE9'></th>"
+                + th + "Semaine précédente<br>" + (p == null ? "—" : bornes(p)) + "</th>"
+                + th + "Cette semaine<br>" + bornes(s) + "</th>"
+                + th + "Écart</th></tr>";
+    }
+
+    private static String bornes(SemaineDto s) {
+        return s.semaineDu().format(COURT) + " → " + s.semaineAu().format(COURT);
+    }
+
+    private static String discret(String texte) {
+        return "<span style='color:#5C6B60'>" + texte + "</span>";
     }
 
     private static String fermerTable() {
@@ -650,13 +713,43 @@ public class DirectionSyntheseService {
                                 boolean montant) {
         String v = valeur == null ? gris("non disponible")
                 : montant ? milliards(valeur) : ENTIER.format(valeur.longValue());
+        String avant = precedent == null ? gris("—")
+                : montant ? milliards(precedent) : ENTIER.format(precedent.longValue());
         return "<tr>"
-                + "<td style='border-bottom:1px solid #E8EDE9;padding:5px 8px'>" + libelle + "</td>"
-                + "<td style='border-bottom:1px solid #E8EDE9;padding:5px 8px;text-align:right;"
-                + "font-weight:bold;white-space:nowrap'>" + v + "</td>"
-                + "<td style='border-bottom:1px solid #E8EDE9;padding:5px 8px;text-align:right;"
-                + "white-space:nowrap'>" + variation(valeur, precedent, sens) + "</td>"
-                + "</tr>";
+                + "<td style='" + CELLULE + "'>" + libelle + "</td>"
+                + "<td style='" + A_DROITE + "color:#5C6B60'>" + avant + "</td>"
+                + "<td style='" + A_DROITE + "font-weight:bold'>" + v + "</td>"
+                + "<td style='" + A_DROITE + "'>" + evolution(valeur, precedent, sens, montant, true)
+                + "</td></tr>";
+    }
+
+    /**
+     * L'ecart entre les deux semaines, dans l'unite de la valeur — un encours en milliards se
+     * compare en milliards, pas au franc pres — suivi de l'ecart relatif, qui seul permet de
+     * comparer deux lignes de tailles differentes. Un ecart trop petit pour se lire en milliards
+     * est donne en francs plutot qu'arrondi a « 0,00 Md ».
+     */
+    static String evolution(Number valeur, Number precedent, Sens sens, boolean montant,
+                            boolean avecRelatif) {
+        if (valeur == null || precedent == null) {
+            return gris("—");
+        }
+        BigDecimal ecart = new BigDecimal(valeur.toString()).subtract(new BigDecimal(precedent.toString()));
+        if (ecart.signum() == 0) {
+            return gris("inchangé");
+        }
+        boolean hausse = ecart.signum() > 0;
+        boolean lisibleEnMilliards = montant && ecart.abs().compareTo(BigDecimal.valueOf(10_000_000L)) >= 0;
+        String texte = (hausse ? "+" : "")
+                + (lisibleEnMilliards ? milliards(ecart) : ENTIER.format(ecart.longValue()));
+        String relatif = "";
+        BigDecimal base = new BigDecimal(precedent.toString());
+        if (avecRelatif && base.signum() != 0) {
+            BigDecimal pct = ecart.multiply(BigDecimal.valueOf(100)).divide(base.abs(), 1, RoundingMode.HALF_UP);
+            relatif = " <span style='color:#5C6B60;font-size:11px'>(" + (hausse ? "+" : "")
+                    + pct.toPlainString().replace('.', ',') + " %)</span>";
+        }
+        return colore(texte, hausse, sens) + relatif;
     }
 
     /** Une tranche de portefeuille a risque : encours, taux, variation du taux, seuil. */
@@ -667,18 +760,18 @@ public class DirectionSyntheseService {
         boolean alerte = seuil != null && taux != null && depasse(taux, seuil);
         String couleur = alerte ? "#B3261E" : "#1F2921";
         return "<tr>"
-                + "<td style='border-bottom:1px solid #E8EDE9;padding:5px 8px'>" + libelle
+                + "<td style='" + CELLULE + "'>" + libelle
                 + (nb == null ? "" : " <span style='color:#5C6B60'>(" + ENTIER.format(nb)
-                        + " crédits)</span>") + "</td>"
-                + "<td style='border-bottom:1px solid #E8EDE9;padding:5px 8px;text-align:right;"
-                + "white-space:nowrap'>" + (encours == null ? "—" : milliards(encours)) + "</td>"
-                + "<td style='border-bottom:1px solid #E8EDE9;padding:5px 8px;text-align:right;"
-                + "font-weight:bold;color:" + couleur + ";white-space:nowrap'>"
-                + (taux == null ? "—" : taux.toPlainString() + " %")
-                + (seuil == null ? "" : " <span style='font-weight:normal;color:#5C6B60;font-size:11px'>"
-                        + "(seuil " + seuil + " %)</span>") + "</td>"
-                + "<td style='border-bottom:1px solid #E8EDE9;padding:5px 8px;text-align:right;"
-                + "white-space:nowrap'>" + variationTaux(taux, tauxPrecedent) + "</td>"
+                        + " crédits)</span>")
+                + (seuil == null ? "" : " <span style='color:#5C6B60;font-size:11px'>"
+                        + "· seuil " + seuil + " %</span>") + "</td>"
+                + "<td style='" + A_DROITE + "color:#5C6B60'>"
+                + (encoursPrecedent == null ? gris("—")
+                        : milliards(encoursPrecedent) + " · " + pourcent(tauxPrecedent)) + "</td>"
+                + "<td style='" + A_DROITE + "'>" + (encours == null ? "—" : milliards(encours))
+                + " · <span style='font-weight:bold;color:" + couleur + "'>" + pourcent(taux)
+                + "</span></td>"
+                + "<td style='" + A_DROITE + "'>" + variationTaux(taux, tauxPrecedent) + "</td>"
                 + "</tr>";
     }
 
@@ -705,16 +798,22 @@ public class DirectionSyntheseService {
         return colore((ecart > 0 ? "+" : "") + ENTIER.format(ecart), ecart > 0, sens);
     }
 
-    private static String variationTaux(BigDecimal taux, BigDecimal precedent) {
-        if (taux == null || precedent == null) {
+    /** L'ecart entre deux taux se dit en points, jamais en pourcentage d'un pourcentage. */
+    static String variationTaux(BigDecimal taux, BigDecimal precedent) {
+        return variationDecimale(taux, precedent, 2, " pt", Sens.BAISSE_BONNE);
+    }
+
+    private static String variationDecimale(BigDecimal valeur, BigDecimal precedent, int decimales,
+                                            String unite, Sens sens) {
+        if (valeur == null || precedent == null) {
             return gris("—");
         }
-        BigDecimal ecart = taux.subtract(precedent).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal ecart = valeur.subtract(precedent).setScale(decimales, RoundingMode.HALF_UP);
         if (ecart.compareTo(BigDecimal.ZERO) == 0) {
             return gris("inchangé");
         }
         boolean hausse = ecart.compareTo(BigDecimal.ZERO) > 0;
-        return colore((hausse ? "+" : "") + ecart.toPlainString() + " pt", hausse, Sens.BAISSE_BONNE);
+        return colore((hausse ? "+" : "") + ecart.toPlainString().replace('.', ',') + unite, hausse, sens);
     }
 
     private static String colore(String texte, boolean hausse, Sens sens) {
@@ -744,15 +843,18 @@ public class DirectionSyntheseService {
     /** Une valeur a une decimale : le retard moyen en jours se perdrait a l'entier. */
     private static String ligneDecimale(String libelle, BigDecimal valeur, BigDecimal precedent,
                                         Sens sens) {
-        String v = valeur == null ? gris("non disponible")
-                : valeur.setScale(1, RoundingMode.HALF_UP).toPlainString().replace('.', ',');
+        String v = valeur == null ? gris("non disponible") : uneDecimale(valeur);
         return "<tr>"
-                + "<td style='border-bottom:1px solid #E8EDE9;padding:5px 8px'>" + libelle + "</td>"
-                + "<td style='border-bottom:1px solid #E8EDE9;padding:5px 8px;text-align:right;"
-                + "font-weight:bold;white-space:nowrap'>" + v + "</td>"
-                + "<td style='border-bottom:1px solid #E8EDE9;padding:5px 8px;text-align:right;"
-                + "white-space:nowrap'>" + variationTaux(valeur, precedent) + "</td>"
-                + "</tr>";
+                + "<td style='" + CELLULE + "'>" + libelle + "</td>"
+                + "<td style='" + A_DROITE + "color:#5C6B60'>"
+                + (precedent == null ? gris("—") : uneDecimale(precedent)) + "</td>"
+                + "<td style='" + A_DROITE + "font-weight:bold'>" + v + "</td>"
+                + "<td style='" + A_DROITE + "'>" + variationDecimale(valeur, precedent, 1, " j", sens)
+                + "</td></tr>";
+    }
+
+    private static String uneDecimale(BigDecimal v) {
+        return v.setScale(1, RoundingMode.HALF_UP).toPlainString().replace('.', ',');
     }
 
     private static String nom(User user) {
