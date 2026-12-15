@@ -15,6 +15,18 @@ spring:
       client:
         composite-indicator:
           enabled: true
+    # Le bloc « feign.client.config » plus bas est l'ancien prefixe, ignore depuis OpenFeign 4 :
+    # tous les clients Feign tournent au delai par defaut de 60 s, et un GET coupe est rejoue
+    # une fois par le repartiteur de charge. Constate le 15/12/2026 : la requete des credits
+    # clotures avec reste du (73 s dans SAF) etait coupee a 60 s puis relancee, donc executee
+    # deux fois sur la production pour rien. Delai releve pour le seul client portefeuille,
+    # au-dessus du delai des requetes lentes d'ebanking (110 s) : c'est ebanking qui coupe.
+    openfeign:
+      client:
+        config:
+          ebankingPortefeuilleClient:
+            connectTimeout: 15000
+            readTimeout: 150000
   profiles:
     active: default
   datasource:
