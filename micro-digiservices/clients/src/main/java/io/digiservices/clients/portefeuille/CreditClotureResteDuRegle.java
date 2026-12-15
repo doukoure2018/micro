@@ -104,9 +104,17 @@ public final class CreditClotureResteDuRegle {
         return du != null && paye != null && paye.compareTo(du) < 0;
     }
 
-    /** Le compte de remboursement couvre le reste du a l'instant. */
-    public static boolean recuperableSurCompte(BigDecimal soldeCompte, BigDecimal resteTotal) {
-        return soldeCompte != null && resteTotal != null && soldeCompte.compareTo(resteTotal) >= 0;
+    /**
+     * Le compte de remboursement couvre le reste du a l'instant.
+     *
+     * Jamais pour un refinancement probable (decision DSIG du 15/12/2026) : le nouveau credit a
+     * le plus souvent ete decaisse sur le meme compte, et le solde qui couvre le reste du est
+     * alors l'argent du nouveau pret, pas une epargne disponible. L'afficher « recuperable »
+     * invitait a rembourser l'ancien credit avec le nouveau.
+     */
+    public static boolean recuperableSurCompte(String famille, BigDecimal soldeCompte, BigDecimal resteTotal) {
+        return !REFINANCEMENT_PROBABLE.equals(famille)
+                && soldeCompte != null && resteTotal != null && soldeCompte.compareTo(resteTotal) >= 0;
     }
 
     /** Complete une ligne lue dans SAF : reste total, famille et indicateurs. */
@@ -116,7 +124,7 @@ public final class CreditClotureResteDuRegle {
         c.setFamille(famille(c.getCreditSuivant(), c.getNbPaiements(), c.getResteCapital(),
                 c.getCapitalPaye(), c.getMonCredito(), c.getResteInterets(), c.getResteAutres()));
         c.setPrelevementPartiel(prelevementPartiel(c.getPrelevementDu(), c.getPrelevementPaye()));
-        c.setRecuperableSurCompte(recuperableSurCompte(c.getSoldeCompteRemb(), total));
+        c.setRecuperableSurCompte(recuperableSurCompte(c.getFamille(), c.getSoldeCompteRemb(), total));
         return c;
     }
 
