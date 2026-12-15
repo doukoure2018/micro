@@ -97,6 +97,17 @@ public class MonTableauRepository {
                 """, Map.of());
     }
 
+    /**
+     * Credits clotures avec reste du a traiter (V240) : la colonne {@code a_traiter} est posee par
+     * la surveillance a partir des reglages, c'est la meme definition que l'ecran.
+     */
+    public int creditsCloturesResteDuATraiter() {
+        return compter("""
+                SELECT count(*) FROM credit_cloture_anomalie
+                 WHERE corrige_at IS NULL AND a_traiter
+                """, Map.of());
+    }
+
     // ==================== Mes agents ====================
 
     /**

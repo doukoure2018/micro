@@ -115,6 +115,8 @@ public class MonTableauService {
                 repository.creditsNegatifsOuverts(), "/dashboards/credits-negatifs", "urgent");
         ajouter(lignes, "comptes_mal_adosses", "Comptes de remboursement à corriger",
                 repository.comptesMalAdossesATraiter(), "/dashboards/comptes-mal-adosses", "attention");
+        ajouter(lignes, "credits_clotures_reste_du", "Crédits clôturés avec reste dû",
+                repository.creditsCloturesResteDuATraiter(), "/dashboards/credits-clotures-reste-du", "attention");
     }
 
     /** Une ligne n'entre que si elle a quelque chose a dire. */
