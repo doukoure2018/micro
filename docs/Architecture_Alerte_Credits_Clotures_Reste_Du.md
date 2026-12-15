@@ -46,7 +46,8 @@ SAF PRODUCTION (SQL Server, via le VPN bancaire)
 ebanking ── GET /ebanking/portefeuille/credits-clotures-reste-du?dateDebut=…&seuil=…
    ▼
 ecreditservice ── CreditClotureResteDuService.surveiller()
-   │  chaque heure à HH:40, de 06h à 20h GMT (15 min après les comptes mal adossés)
+   │  chaque heure à HH:40, de 06h à 20h GMT (15 min après les comptes mal adossés,
+   │  même minute que les comptes hors agence : un seul fil d'ordonnancement, l'une attend l'autre)
    │  compare au journal credit_cloture_anomalie (Postgres, V240)
    ▼
 événement PORTEFEUILLE_ALERTE ──► Kafka ──► notificationservice ──► courriel
@@ -155,6 +156,7 @@ L'écran « Crédits clôturés avec reste dû » est rangé sous « Crédits n�
 - **La requête n'a pas encore été exécutée par digi sur SAF.** Elle reprend la requête de référence, validée sur SAF par la DSIG, mais la version intégrée (avec l'agence, les noms et l'agent) n'a pas été jouée sur SAF depuis le poste de développement. Le premier passage après déploiement le fera.
 - **Les colonnes de `PR_RECIBOS` autres que `MON_PRINCIPAL` et `TIP_TRANSACCION` ne sont pas confirmées.** Le dossier lit les reçus avec `SELECT r.*` et prend la date, le numéro, les intérêts et le total sous plusieurs noms possibles. Une colonne absente laisse le champ vide au lieu de faire échouer le dossier.
 - **Les codes d'opération 9 et 11** sont affichés tels quels (« Code 9 »), sans interprétation.
+- **Délai d'appel.** La requête de liste a pris **73 s** au premier passage du 15/12/2026. Le client Feign portefeuille attend 150 s (`spring.cloud.openfeign.client.config.ebankingPortefeuilleClient`) ; ebanking coupe à 110 s. L'ancien réglage `feign.client.config.default` d'ecreditservice est ignoré depuis OpenFeign 4 : les autres clients restent à 60 s, avec une nouvelle tentative sur un GET coupé.
 - **Un changement de seuil** déplace des crédits d'un côté à l'autre de la règle. Un relèvement du seuil refermera comme « régularisés » les crédits passés en dessous.
 
 ## 6. Pièges pris en compte
