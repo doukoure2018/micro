@@ -127,24 +127,40 @@ class CreditClotureResteDuRegleTest {
     @Test
     @DisplayName("recuperable sur le compte : le solde couvre le reste du, egalite comprise")
     void recuperable() {
-        assertTrue(CreditClotureResteDuRegle.recuperableSurCompte(gnf("500000"), gnf("500000")));
-        assertFalse(CreditClotureResteDuRegle.recuperableSurCompte(gnf("499999"), gnf("500000")));
-        assertFalse(CreditClotureResteDuRegle.recuperableSurCompte(null, gnf("500000")),
+        assertTrue(CreditClotureResteDuRegle.recuperableSurCompte(INTERETS_NON_ENCAISSES, gnf("500000"), gnf("500000")));
+        assertFalse(CreditClotureResteDuRegle.recuperableSurCompte(INTERETS_NON_ENCAISSES, gnf("499999"), gnf("500000")));
+        assertFalse(CreditClotureResteDuRegle.recuperableSurCompte(INTERETS_NON_ENCAISSES, null, gnf("500000")),
                 "compte inexistant : rien a recuperer");
+    }
+
+    @Test
+    @DisplayName("refinancement probable : jamais recuperable, meme si le compte couvre le reste du")
+    void refinancementJamaisRecuperable() {
+        // Cas 523062 (POPODARA) du 15/12/2026 : le nouveau credit 549715 a ete decaisse sur le
+        // compte, dont le solde couvrait alors l'ancien reste du.
+        CreditClotureResteDuDto c = CreditClotureResteDuDto.builder()
+                .codAgencia("102").numCredito(523062L).monCredito(gnf("25000000"))
+                .resteCapital(gnf("4165809")).resteInterets(gnf("187500")).resteAutres(BigDecimal.ZERO)
+                .capitalPaye(gnf("20834191")).nbPaiements(8).creditSuivant(549715L)
+                .soldeCompteRemb(gnf("30000000"))
+                .build();
+        CreditClotureResteDuRegle.completer(c);
+        assertEquals(REFINANCEMENT_PROBABLE, c.getFamille());
+        assertFalse(c.isRecuperableSurCompte());
+        assertFalse(CreditClotureResteDuRegle.recuperableSurCompte(REFINANCEMENT_PROBABLE, gnf("30000000"), gnf("4353309")));
     }
 
     @Test
     @DisplayName("credit 499975 (agence 322) : interets non encaisses, 7 015 166,67, partiel et recuperable")
     void cas499975() {
-        // Reconstitution du cas reel cite dans la demande du 15/12/2026, a partir de ses
-        // caracteristiques connues : capital solde, reste d'interets, prelevement partiel, compte
-        // suffisamment approvisionne. Les montants autres que le reste sont illustratifs.
+        // Montants reels lus dans SAF le 15/12/2026 (dossier du credit, KANKAN) : 113,9 M en une
+        // echeance, prelevement de masse du 19/05/2026 du 141 036 000, preleve 134 020 833,33.
         CreditClotureResteDuDto c = CreditClotureResteDuDto.builder()
-                .codAgencia("322").numCredito(499975L).monCredito(gnf("50000000"))
+                .codAgencia("322").numCredito(499975L).monCredito(gnf("113900000"))
                 .resteCapital(BigDecimal.ZERO).resteInterets(gnf("7015166.67")).resteAutres(BigDecimal.ZERO)
-                .capitalPaye(gnf("50000000")).nbPaiements(10)
-                .prelevementDu(gnf("12000000")).prelevementPaye(gnf("4984833.33"))
-                .soldeCompteRemb(gnf("8000000"))
+                .capitalPaye(gnf("113900000")).nbPaiements(2)
+                .prelevementDu(gnf("141036000")).prelevementPaye(gnf("134020833.33"))
+                .soldeCompteRemb(gnf("141036000"))
                 .build();
         CreditClotureResteDuRegle.completer(c);
         assertEquals(INTERETS_NON_ENCAISSES, c.getFamille());

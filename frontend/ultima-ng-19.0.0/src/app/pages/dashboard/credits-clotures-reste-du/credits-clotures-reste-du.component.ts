@@ -80,7 +80,7 @@ import { TooltipModule } from 'primeng/tooltip';
                     <div class="text-xs text-gray-500">signalés par courriel</div>
                 </div>
                 <div class="border rounded p-3 border-green-300 cursor-pointer" (click)="basculerRecuperables()"
-                     pTooltip="Le compte de remboursement couvre le reste dû : la régularisation peut se faire tout de suite. Cliquez pour filtrer.">
+                     pTooltip="Le compte de remboursement couvre le reste dû : la régularisation peut se faire tout de suite. Jamais pour un refinancement probable, dont le solde peut venir du nouveau crédit. Cliquez pour filtrer.">
                     <div class="text-xs text-gray-500 uppercase">Récupérables sur le compte</div>
                     <div class="text-xl font-bold text-green-700">{{ x.nbRecuperables | number }}</div>
                     <div class="text-xs text-gray-500">{{ recuperables ? 'filtre actif' : 'au dernier passage' }}</div>
@@ -276,14 +276,17 @@ import { TooltipModule } from 'primeng/tooltip';
                     </div>
                     <div class="text-xs text-gray-500">{{ d.nbEcheances }} échéance(s) ouverte(s) · capital payé {{ d.capitalPaye | number: '1.0-0' }} en {{ d.nbPaiements }} paiement(s)</div>
                 </div>
-                <div class="border rounded p-3" [class.border-green-300]="(d.soldeCompteRemb || 0) >= (d.resteTotal || 0) && d.soldeCompteRemb !== null">
+                <div class="border rounded p-3" [class.border-green-300]="!d.creditSuivant && (d.soldeCompteRemb || 0) >= (d.resteTotal || 0) && d.soldeCompteRemb !== null">
                     <div class="text-xs text-gray-500 uppercase mb-1">Compte de remboursement</div>
                     <div *ngIf="d.soldeCompteRemb === null" class="text-red-600 text-sm">{{ d.idCuenta || '(aucun)' }} — compte introuvable</div>
                     <div *ngIf="d.soldeCompteRemb !== null">
                         <span class="font-mono text-sm">{{ d.idCuenta }}</span>
-                        <div class="text-lg font-bold" [class.text-green-700]="(d.soldeCompteRemb || 0) >= (d.resteTotal || 0)">{{ d.soldeCompteRemb | number: '1.0-0' }} GNF</div>
+                        <div class="text-lg font-bold" [class.text-green-700]="!d.creditSuivant && (d.soldeCompteRemb || 0) >= (d.resteTotal || 0)">{{ d.soldeCompteRemb | number: '1.0-0' }} GNF</div>
                         <div class="text-xs text-gray-500">état {{ d.etatCompteRemb }} ·
                             {{ (d.soldeCompteRemb || 0) >= (d.resteTotal || 0) ? 'couvre le reste dû' : 'ne couvre pas le reste dû' }}</div>
+                        <div *ngIf="d.creditSuivant" class="text-xs text-orange-600 mt-1">
+                            Refinancement probable : ce solde peut venir du décaissement du crédit {{ d.creditSuivant }}. Ne pas prélever sans décision.
+                        </div>
                     </div>
                 </div>
                 <div class="border rounded p-3">
