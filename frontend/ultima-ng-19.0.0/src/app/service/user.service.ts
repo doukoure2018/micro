@@ -24,6 +24,7 @@ import { DemandeIndividuel } from '@/interface/demande-individuel.interface';
 import { Avis } from '@/interface/avis';
 import { PersonnePhysique } from '@/interface/personnePhysique';
 import { ArreteCaisse } from '@/interface/arrete-caisse';
+import { FiltresCreditsClotures } from '@/interface/credit-cloture-reste-du';
 
 /** Filtres de l'etat TT1 (echeances de la periode). */
 /**
@@ -2297,6 +2298,31 @@ export class UserService {
         const p: Record<string, string | boolean> = { inclureCorriges: f.inclureCorriges, tout: f.tout };
         if (f.famille) p['famille'] = f.famille;
         if (f.etat) p['etat'] = f.etat;
+        if (f.agence) p['agence'] = f.agence;
+        if (f.saisiPar) p['saisiPar'] = f.saisiPar;
+        if (f.recherche) p['recherche'] = f.recherche;
+        return p;
+    }
+
+    // ==================== Crédits clôturés avec reste dû (V240) ====================
+    getCreditsCloturesResteDu$ = (f: FiltresCreditsClotures) =>
+        <Observable<IResponse>>this.http.get<IResponse>(`${this.server}/ecredit/credits-clotures-reste-du`, { params: this.paramsClotures(f) }).pipe(catchError(this.handleError));
+    suiviCreditCloture$ = (id: number, traite: boolean, commentaire: string | null) =>
+        <Observable<IResponse>>this.http
+            .post<IResponse>(`${this.server}/ecredit/credits-clotures-reste-du/${id}/suivi`, {}, { params: commentaire ? { traite, commentaire } : { traite } })
+            .pipe(catchError(this.handleError));
+    /** Confronte un crédit à la base de production, tout de suite : s'il a été régularisé, la ligne se referme. */
+    verifierCreditCloture$ = (id: number) =>
+        <Observable<IResponse>>this.http.post<IResponse>(`${this.server}/ecredit/credits-clotures-reste-du/${id}/verifier`, {}).pipe(catchError(this.handleError));
+    verifierPrisesEnChargeClotures$ = () =>
+        <Observable<IResponse>>this.http.post<IResponse>(`${this.server}/ecredit/credits-clotures-reste-du/verifier-prises-en-charge`, {}).pipe(catchError(this.handleError));
+    getDossierCreditCloture$ = (id: number) =>
+        <Observable<IResponse>>this.http.get<IResponse>(`${this.server}/ecredit/credits-clotures-reste-du/${id}/dossier`).pipe(catchError(this.handleError));
+    exportCreditsClotures$ = (f: FiltresCreditsClotures) =>
+        this.http.get(`${this.server}/ecredit/credits-clotures-reste-du/export`, { params: this.paramsClotures(f), responseType: 'blob', observe: 'response' });
+    private paramsClotures(f: FiltresCreditsClotures): Record<string, string | boolean> {
+        const p: Record<string, string | boolean> = { recuperables: f.recuperables, inclureCorriges: f.inclureCorriges, tout: f.tout };
+        if (f.famille) p['famille'] = f.famille;
         if (f.agence) p['agence'] = f.agence;
         if (f.saisiPar) p['saisiPar'] = f.saisiPar;
         if (f.recherche) p['recherche'] = f.recherche;

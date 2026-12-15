@@ -199,6 +199,12 @@ export default [
         loadComponent: () => import('./comptes-mal-adosses/comptes-mal-adosses.component').then((c) => c.ComptesMalAdossesComponent)
     },
     {
+        path: 'credits-clotures-reste-du',
+        canActivate: [HabilitationGuard],
+        data: { breadcrumb: 'Crédits clôturés avec reste dû', rubriques: ['CREDITS_NEGATIFS', 'AUDIT_CAISSE'] },
+        loadComponent: () => import('./credits-clotures-reste-du/credits-clotures-reste-du.component').then((c) => c.CreditsCloturesResteDuComponent)
+    },
+    {
         path: 'comptes-hors-agence',
         canActivate: [HabilitationGuard],
         data: { breadcrumb: 'Comptes hors agence', rubriques: ['CREDITS_NEGATIFS', 'AUDIT_CAISSE'] },
