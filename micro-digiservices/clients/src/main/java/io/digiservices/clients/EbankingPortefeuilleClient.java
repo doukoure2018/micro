@@ -90,6 +90,21 @@ public interface EbankingPortefeuilleClient {
     @GetMapping("/ebanking/portefeuille/comptes-mal-adosses")
     List<io.digiservices.clients.portefeuille.CompteMalAdosseDto> getComptesMalAdosses();
 
+    /**
+     * Credits clotures par SAF avec un reste du sur le plan (PRODUCTION forcee dans le depot).
+     * La date de depart et le seuil sont des reglages d'ecreditservice, transmis a chaque appel :
+     * la regle n'a qu'un endroit ou se regler.
+     */
+    @GetMapping("/ebanking/portefeuille/credits-clotures-reste-du")
+    List<io.digiservices.clients.portefeuille.CreditClotureResteDuDto> getCreditsCloturesResteDu(
+            @RequestParam("dateDebut") String dateDebut, @RequestParam("seuil") java.math.BigDecimal seuil);
+
+    /** Le dossier SAF d'un credit cloture avec reste du ; 404 si le credit n'existe pas. */
+    @GetMapping("/ebanking/portefeuille/credits/{codAgencia}/{numCredito}/dossier-cloture")
+    io.digiservices.clients.portefeuille.DossierCreditClotureSafDto getDossierCreditCloture(
+            @org.springframework.web.bind.annotation.PathVariable("codAgencia") String codAgencia,
+            @org.springframework.web.bind.annotation.PathVariable("numCredito") Long numCredito);
+
     /** Comptes ouverts dans une agence differente de celle du client (PRODUCTION forcee dans le depot). */
     @GetMapping("/ebanking/portefeuille/comptes-hors-agence")
     List<io.digiservices.clients.portefeuille.CompteHorsAgenceDto> getComptesHorsAgence();

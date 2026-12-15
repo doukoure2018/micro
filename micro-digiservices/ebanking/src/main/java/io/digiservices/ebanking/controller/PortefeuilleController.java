@@ -313,6 +313,40 @@ public class PortefeuilleController {
         return ResponseEntity.ok(repository.findComptesMalAdosses());
     }
 
+    /**
+     * Credits clotures par SAF avec un reste du : lecture de la PRODUCTION, forcee dans le depot.
+     * La date de depart est FIXE et le seuil en GNF : tous deux sont des reglages
+     * d'ecreditservice, envoyes a chaque appel.
+     */
+    @GetMapping("/credits-clotures-reste-du")
+    public ResponseEntity<List<io.digiservices.clients.portefeuille.CreditClotureResteDuDto>> getCreditsCloturesResteDu(
+            @RequestParam("dateDebut") String dateDebut,
+            @RequestParam("seuil") java.math.BigDecimal seuil) {
+        java.time.LocalDate debut;
+        try {
+            debut = java.time.LocalDate.parse(dateDebut);
+        } catch (java.time.format.DateTimeParseException e) {
+            throw new BlogAPIException(HttpStatus.BAD_REQUEST, "dateDebut attendue au format AAAA-MM-JJ");
+        }
+        if (seuil == null || seuil.signum() < 0) {
+            throw new BlogAPIException(HttpStatus.BAD_REQUEST, "seuil attendu positif ou nul");
+        }
+        return ResponseEntity.ok(repository.findCreditsCloturesResteDu(debut, seuil));
+    }
+
+    /**
+     * Le dossier d'un credit cloture avec reste du : echeances ouvertes, recus, derniere
+     * operation, prelevement automatique, solde du compte. Lecture de la PRODUCTION.
+     */
+    @GetMapping("/credits/{codAgencia}/{numCredito}/dossier-cloture")
+    public ResponseEntity<io.digiservices.clients.portefeuille.DossierCreditClotureSafDto> getDossierCreditCloture(
+            @PathVariable("codAgencia") String codAgencia,
+            @PathVariable("numCredito") Long numCredito) {
+        return repository.findDossierCreditCloture(codAgencia, numCredito)
+                .map(ResponseEntity::ok)
+                .orElseGet(() -> ResponseEntity.notFound().build());
+    }
+
     /** Comptes ouverts hors de l'agence du client : lecture de la PRODUCTION, forcee dans le depot. */
     @GetMapping("/comptes-hors-agence")
     public ResponseEntity<List<io.digiservices.clients.portefeuille.CompteHorsAgenceDto>> getComptesHorsAgence() {

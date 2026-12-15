@@ -50,7 +50,8 @@ class AlertesSafDestinatairesTest {
     @Test
     @DisplayName("les deux alertes resolvent leurs destinataires par role OU departement")
     void lesDeuxAlertesHonorentLesRoles() {
-        for (String fichier : List.of("CreditNegatifService.java", "CompteMalAdosseService.java")) {
+        for (String fichier : List.of("CreditNegatifService.java", "CompteMalAdosseService.java",
+                "CreditClotureResteDuService.java")) {
             String source = lire(SOURCES.resolve(fichier));
             assertTrue(source.contains("porteursParRoleOuDepartement"),
                     fichier + " doit resoudre ses destinataires par role OU departement : la DE, "
