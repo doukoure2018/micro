@@ -1,0 +1,177 @@
+/**
+ * La page « Crédits clôturés avec reste dû » (V240).
+ *
+ * SAF2000 clôture un crédit (état C, solde nul) lors d'un paiement qui ne couvre pas la somme
+ * due : le crédit sort du portefeuille mais son plan garde des échéances ouvertes. Les compteurs
+ * portent sur la totalité du stock, la liste sur ce que le filtre retient.
+ */
+
+export type FamilleCloture = 'REFINANCEMENT_PROBABLE' | 'CLOTURE_SANS_PAIEMENT' | 'CAPITAL_NON_REMBOURSE' | 'INTERETS_NON_ENCAISSES' | 'PLAN_NON_MIS_A_JOUR';
+
+export interface LigneCreditCloture {
+    id: number;
+    codAgencia: string | null;
+    desAgencia: string | null;
+    numCredito: number;
+    codCliente: string | null;
+    nomCliente: string | null;
+    tipCredito: number | null;
+    monCredito: number | null;
+    fecApertura: string | null;
+    fecVencimiento: string | null;
+    fecCancelacion: string | null;
+    idCuenta: string | null;
+
+    nbEcheances: number | null;
+    resteCapital: number | null;
+    resteInterets: number | null;
+    resteAutres: number | null;
+    resteTotal: number | null;
+    capitalPaye: number | null;
+    nbPaiements: number | null;
+
+    typeDerniereOp: number | null;
+    libelleDerniereOp: string | null;
+    dateDerniereOp: string | null;
+    montantDerniereOp: number | null;
+    agenceDerniereOp: string | null;
+    prelevementDu: number | null;
+    prelevementPaye: number | null;
+    creditSuivant: number | null;
+    soldeCompteRemb: number | null;
+
+    famille: FamilleCloture;
+    familleLibelle: string;
+    prelevementPartiel: boolean;
+    recuperableSurCompte: boolean;
+
+    saisiPar: string | null;
+    nomSaisiPar: string | null;
+    dateSaisie: string | null;
+    agentCredit: string | null;
+    nomAgentCredit: string | null;
+
+    detecteAt: string | null;
+    dernierVuAt: string | null;
+    familleChangeeAt: string | null;
+    signaleAt: string | null;
+    corrigeAt: string | null;
+    fermetureMotif: string | null;
+    resteALaCorrection: number | null;
+    familleALaCorrection: string | null;
+    verifieSafAt: string | null;
+    verificationConclusion: string | null;
+    verificationLibelle: string | null;
+
+    traitePar: string | null;
+    traiteAt: string | null;
+    commentaire: string | null;
+    joursDepuisPriseEnCharge: number | null;
+    /** Relève du courriel : famille alertée, et pour les intérêts seuls, au-delà du seuil d'alerte. */
+    estATraiter: boolean;
+}
+
+export interface CompteurCloture {
+    cle: string;
+    libelle: string;
+    nb: number;
+    nbATraiter: number;
+    nbRecuperables: number;
+    resteTotal: number;
+    resteCapital: number;
+}
+
+export interface SituationCreditsClotures {
+    nbOuvertes: number;
+    resteTotalOuvert: number;
+    resteCapitalOuvert: number;
+    nbATraiter: number;
+    nbRecuperables: number;
+    nbPrisesEnCharge: number;
+    nbPrisesEnChargeAnciennes: number;
+    nbCorrigeesCeMois: number;
+    nbDetecteesAujourdhui: number;
+    parFamille: CompteurCloture[];
+    parAgence: CompteurCloture[];
+    parUsager: CompteurCloture[];
+    lignes: LigneCreditCloture[];
+    nbLignesFiltrees: number;
+    tronquee: boolean;
+    dernierPassage: string | null;
+    dateDebut: string | null;
+    seuilReste: number | null;
+    seuilAlerteInterets: number | null;
+    message: string;
+}
+
+export interface EcheanceOuverte {
+    numCuota: number | null;
+    fecCuota: string | null;
+    salPrincipal: number | null;
+    salInt: number | null;
+    salComision: number | null;
+    salPoliza: number | null;
+    indEstado: string | null;
+}
+
+export interface RecuCredit {
+    numero: string | null;
+    date: string | null;
+    tipTransaccion: number | null;
+    libelleOperation: string | null;
+    monPrincipal: number | null;
+    monInteres: number | null;
+    monTotal: number | null;
+    indEstado: string | null;
+}
+
+/** Ce que SAF dit maintenant d'un crédit clôturé avec reste dû. */
+export interface DossierCreditCloture {
+    codAgencia: string | null;
+    desAgencia: string | null;
+    numCredito: number;
+    codCliente: string | null;
+    nomCliente: string | null;
+    monCredito: number | null;
+    monSaldo: number | null;
+    indEstado: string | null;
+    fecApertura: string | null;
+    fecVencimiento: string | null;
+    fecCancelacion: string | null;
+    idCuenta: string | null;
+    codUsuario: string | null;
+    nomUsuario: string | null;
+    codOficial: string | null;
+    nomOficial: string | null;
+    nbEcheances: number | null;
+    resteCapital: number | null;
+    resteInterets: number | null;
+    resteAutres: number | null;
+    resteTotal: number | null;
+    capitalPaye: number | null;
+    nbPaiements: number | null;
+    creditSuivant: number | null;
+    typeDerniereOp: number | null;
+    libelleDerniereOp: string | null;
+    dateDerniereOp: string | null;
+    montantDerniereOp: number | null;
+    agenceDerniereOp: string | null;
+    prelevementExiste: boolean;
+    prelevementDate: string | null;
+    prelevementDu: number | null;
+    prelevementPaye: number | null;
+    soldeCompteRemb: number | null;
+    etatCompteRemb: string | null;
+    echeancesOuvertes: EcheanceOuverte[];
+    recus: RecuCredit[];
+}
+
+export interface FiltresCreditsClotures {
+    famille: string | null;
+    agence: string | null;
+    saisiPar: string | null;
+    recherche: string | null;
+    recuperables: boolean;
+    inclureCorriges: boolean;
+    tout: boolean;
+}
