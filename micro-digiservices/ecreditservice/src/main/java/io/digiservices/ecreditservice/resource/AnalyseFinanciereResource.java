@@ -25,6 +25,7 @@ public class AnalyseFinanciereResource {
 
     private final AnalyseFinanciereService analyseService;
     private final UserClient userClient;
+    private final io.digiservices.ecreditservice.ia.IaSyntheseDossierService iaSynthese;
 
     // ==================== ANALYSE (Header) - 5 endpoints ====================
 
@@ -399,6 +400,8 @@ public class AnalyseFinanciereResource {
         var result = analyseService.soumettreAnalyse(request, user.getUsername(), fullName);
 
         if (result.getSucces()) {
+            // V241 : la synthese IA se prepare en arriere-plan, une fois la soumission validee en base.
+            iaSynthese.apresSoumission(request.getAnalyseId(), user.getUsername());
             return ResponseEntity.ok(
                     getResponse(httpRequest, Map.of("soumission", result),
                             "Analyse soumise avec succes", OK));

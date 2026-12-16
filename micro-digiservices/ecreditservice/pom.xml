@@ -162,6 +162,13 @@
             <artifactId>poi-ooxml</artifactId>
             <version>5.2.5</version>
         </dependency>
+        <!-- Synthese IA du dossier de credit (chantier IA, V241) : SDK officiel Anthropic.
+             Desactive par defaut (ecredit.ia.synthese.actif=false) tant que la cle n'est pas posee. -->
+        <dependency>
+            <groupId>com.anthropic</groupId>
+            <artifactId>anthropic-java</artifactId>
+            <version>3.16.0</version>
+        </dependency>
     </dependencies>
 
 </project>

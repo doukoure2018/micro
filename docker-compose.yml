@@ -314,6 +314,9 @@ services:
       ECREDIT_AGRI_API_KEY: ${EBANKING_AGRI_API_KEY:-}
       # Cle de l'outil de bureau pour pousser ses photos d'ecarts (V217) ; vide = envoi refuse.
       ECREDIT_RAPPROCHEMENT_API_KEY: ${ECREDIT_RAPPROCHEMENT_API_KEY:-}
+      # Synthese IA du dossier (V241) : eteinte tant que .env.prod ne pose pas les deux variables.
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      ECREDIT_IA_SYNTHESE_ACTIF: ${ECREDIT_IA_SYNTHESE_ACTIF:-false}
       # Cle presentee par ecreditservice pour appeler /ebanking/agri/** (photo mensuelle du
       # portefeuille agricole, point 6 du tableau de bord DE).
       EBANKING_AGRI_API_KEY: ${EBANKING_AGRI_API_KEY:-}
