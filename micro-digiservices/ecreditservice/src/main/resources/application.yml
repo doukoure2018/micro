@@ -224,6 +224,15 @@ ecredit:
   # (401), jamais d'ouverture par omission.
   rapprochement:
     api-key: ${ECREDIT_RAPPROCHEMENT_API_KEY:}
+  # Synthese IA du dossier de credit (V241). Eteinte par defaut : il faut actif=true ET une cle.
+  # La cle vient d'un espace de travail dedie de la Console Claude, jamais du depot.
+  ia:
+    anthropic:
+      api-key: ${ANTHROPIC_API_KEY:}
+    synthese:
+      actif: ${ECREDIT_IA_SYNTHESE_ACTIF:false}
+      modele: ${ECREDIT_IA_SYNTHESE_MODELE:claude-opus-5-5}
+      effort: ${ECREDIT_IA_SYNTHESE_EFFORT:low}
 
 # Cle presentee par ecreditservice pour appeler le perimetre agricole d'ebanking
 # (photo mensuelle du portefeuille). Meme cle que celle d'agriculteurservice.

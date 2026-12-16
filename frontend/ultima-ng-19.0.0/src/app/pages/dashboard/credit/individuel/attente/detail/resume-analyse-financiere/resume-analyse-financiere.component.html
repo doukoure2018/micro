@@ -36,6 +36,9 @@
     <!-- Main Content -->
     @if (state().synthese && !state().loading) {
 
+    <!-- SYNTHÈSE IA (V241) : préparée à la soumission de l'analyse, absente si la fonction est éteinte -->
+    <app-synthese-ia [demandeId]="demandeId" [peutRegenerer]="peutRegenererIa()"></app-synthese-ia>
+
     <!-- ══════════════════════════════════════════════════════════════════════════ -->
     <!-- PROPOSITION DE L'AGENT (V152) : traite et nombre d'échéances calculés par le serveur -->
     <!-- ══════════════════════════════════════════════════════════════════════════ -->

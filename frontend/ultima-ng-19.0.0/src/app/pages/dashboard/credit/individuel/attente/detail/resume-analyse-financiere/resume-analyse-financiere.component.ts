@@ -18,6 +18,7 @@ import { ProgressSpinnerModule } from 'primeng/progressspinner';
 import { TableModule } from 'primeng/table';
 import { TagModule } from 'primeng/tag';
 import { ToastModule } from 'primeng/toast';
+import { SyntheseIaComponent } from '../synthese-ia/synthese-ia.component';
 
 // Interface pour les lignes de tableau avec plusieurs colonnes
 interface BilanRowItem {
@@ -284,7 +285,7 @@ interface RatioDetail {
 @Component({
     selector: 'app-resume-analyse-financiere',
     standalone: true,
-    imports: [CommonModule, FormsModule, CardModule, TableModule, TagModule, ButtonModule, ProgressSpinnerModule, ToastModule, DividerModule, DialogModule, InputNumberModule, SelectModule],
+    imports: [CommonModule, FormsModule, CardModule, TableModule, TagModule, ButtonModule, ProgressSpinnerModule, ToastModule, DividerModule, DialogModule, InputNumberModule, SelectModule, SyntheseIaComponent],
     templateUrl: './resume-analyse-financiere.component.html',
     styleUrl: './resume-analyse-financiere.component.scss',
     providers: [MessageService]
@@ -463,6 +464,13 @@ export class ResumeAnalyseFinanciereComponent {
 
     isAgentCredit(): boolean {
         return this.state().user?.role === 'AGENT_CREDIT';
+    }
+
+    /** V241 : qui peut redemander la synthèse IA (le serveur revérifie). */
+    peutRegenererIa(): boolean {
+        const u = this.state().user;
+        const role = u?.role;
+        return role === 'DA' || role === 'RA' || role === 'DR' || role === 'SUPER_ADMIN' || (role === 'MANAGER' && (u as any)?.service?.toUpperCase() === 'DSIG');
     }
 
     canViewRatios(): boolean {
