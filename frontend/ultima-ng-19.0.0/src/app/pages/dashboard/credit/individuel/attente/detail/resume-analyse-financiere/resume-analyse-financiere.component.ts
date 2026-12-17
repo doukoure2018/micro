@@ -470,7 +470,9 @@ export class ResumeAnalyseFinanciereComponent {
     peutRegenererIa(): boolean {
         const u = this.state().user;
         const role = u?.role;
-        return role === 'DA' || role === 'RA' || role === 'DR' || role === 'SUPER_ADMIN' || (role === 'MANAGER' && (u as any)?.service?.toUpperCase() === 'DSIG');
+        // Le DE est un MANAGER du service DE ; la DSIG un MANAGER du service DSIG.
+        const service = (u as any)?.service?.toUpperCase();
+        return role === 'DA' || role === 'RA' || role === 'DR' || role === 'DE' || role === 'DG' || role === 'SUPER_ADMIN' || (role === 'MANAGER' && (service === 'DSIG' || service === 'DE'));
     }
 
     canViewRatios(): boolean {

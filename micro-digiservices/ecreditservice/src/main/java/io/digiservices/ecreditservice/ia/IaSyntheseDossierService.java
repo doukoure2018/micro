@@ -56,7 +56,7 @@ import java.util.concurrent.Executors;
 public class IaSyntheseDossierService {
 
     static final String VERSION_PROMPT = "v2";
-    private static final Set<String> ROLES_REGENERATION = Set.of("DA", "RA", "DR", "SUPER_ADMIN");
+    private static final Set<String> ROLES_REGENERATION = Set.of("DA", "RA", "DR", "DE", "DG", "SUPER_ADMIN");
 
     private final IaSyntheseDossierRepository repository;
     private final AnalyseFinanciereService analyses;
@@ -136,13 +136,15 @@ public class IaSyntheseDossierService {
         }
     }
 
-    /** Le DA (ou RA, DR, DSIG) redemande une synthese, par exemple apres une correction du dossier. */
+    /** Un decideur (DA, RA, DR, DE, DG) ou la DSIG redemande une synthese, par exemple apres une correction du dossier. */
     public Map<String, Object> regenerer(String uuid, Long demandeId) {
         User user = userClient.getUserByUuid(uuid);
         boolean autorise = user != null && (ROLES_REGENERATION.contains(user.getRole())
-                || ("MANAGER".equals(user.getRole()) && "DSIG".equalsIgnoreCase(user.getService())));
+                // Le DE est un MANAGER rattache au service DE ; la DSIG un MANAGER rattache au service DSIG.
+                || ("MANAGER".equals(user.getRole()) && user.getService() != null
+                        && Set.of("DSIG", "DE").contains(user.getService().toUpperCase())));
         if (!autorise) {
-            throw new ApiException("La régénération de la synthèse IA est réservée au directeur d'agence");
+            throw new ApiException("La synthèse IA ne peut être demandée que par un décideur du dossier (DA, RA, DR, DE, DG)");
         }
         if (!actif) {
             throw new ApiException("La synthèse IA n'est pas activée sur cet environnement");
