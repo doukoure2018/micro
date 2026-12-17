@@ -45,6 +45,7 @@ public class CreditClotureRetablissementService {
     private final UserClient userClient;
     private final SlackNotifier slack;
     private final ObjectMapper objectMapper;
+    private final HabilitationService habilitations;
 
     @Value("${ecredit.retablissement.cle:}")
     private String cle;
@@ -131,7 +132,7 @@ public class CreditClotureRetablissementService {
                     avant.getMonSaldo() == null ? BigDecimal.ZERO : avant.getMonSaldo(),
                     avant.getFecCancelacion(), simulation.getNbEcheances(), simulation.getCapitalOuvert(),
                     simulation.getInteretsOuverts(), simulation.getResteTotal(),
-                    avant.getRecus() == null ? 0 : avant.getRecus().size(), photo,
+                    nbRecus(avant), photo,
                     simulation.getEtatApres(), simulation.getSoldeApres(),
                     simulation.isBloqueRefinancement(), motifNet, user.getUserId(), parNom));
         } catch (DuplicateKeyException e) {
@@ -188,12 +189,122 @@ public class CreditClotureRetablissementService {
         return repository.parId(id).orElseThrow();
     }
 
-    public List<Ligne> journal(String uuid) {
+    /**
+     * Remet le credit a son etat initial (lot 3). Accepte seulement si le credit est reste
+     * exactement tel que digi l'a laisse : meme etat, meme solde, meme echeancier ouvert, aucun
+     * recu nouveau. Sinon le retour est refuse et la raison est dite : la regularisation se fait
+     * alors dans SAF, avec la photo sous les yeux.
+     */
+    public Ligne annuler(String uuid, Long retablissementId, String motif, Long numeroConfirme) {
+        if (!actif()) {
+            throw new ApiException("Le rétablissement n'est pas activé sur ce serveur");
+        }
         User user = userClient.getUserByUuid(uuid);
         if (user == null || !"SUPER_ADMIN".equals(user.getRole())) {
-            throw new ApiException("Le journal des rétablissements est réservé à l'administrateur");
+            throw new ApiException("Le retour à l'état initial est réservé à l'administrateur");
         }
-        return repository.journal(500);
+        String motifNet = motif == null ? "" : motif.trim();
+        if (motifNet.length() < MOTIF_MIN) {
+            throw new ApiException("Le motif est obligatoire (" + MOTIF_MIN + " caractères au moins)");
+        }
+        var r = repository.pourRetour(retablissementId)
+                .orElseThrow(() -> new ApiException("Rétablissement introuvable"));
+        if (!"RETABLI".equals(r.statut())) {
+            throw new ApiException("Seul un rétablissement effectué peut être annulé (statut actuel : " + r.statut() + ")");
+        }
+        if (numeroConfirme == null || !numeroConfirme.equals(r.numCredito())) {
+            throw new ApiException("Le numéro retapé ne correspond pas au crédit " + r.numCredito());
+        }
+
+        // 1. Relire SAF : le credit est-il reste tel que digi l'a laisse ?
+        DossierCreditClotureSafDto maintenant = lire(r.codAgencia(), r.numCredito());
+        String ecart = ecartDepuisLeRetablissement(r, maintenant);
+        if (ecart != null) {
+            throw new ApiException("Retour impossible : " + ecart + " La régularisation se fait dans SAF, "
+                    + "avec la photo du crédit (solde " + r.soldeAvant().toPlainString() + ", état " + r.etatAvant() + ").");
+        }
+
+        // 2. L'ecriture, que SAF rejuge avec les memes conditions, puis 3. la relecture.
+        String erreurAppel = null;
+        Integer lignes = null;
+        try {
+            Object n = portefeuilleClient.annulerRetablissement(r.codAgencia(), r.numCredito(), r.etatAvant(),
+                    r.soldeAvant(), r.soldeEcrit(), r.nbEcheances(), r.capitalOuvert(), r.resteTotal(),
+                    r.nbRecus(), cle).get("lignes");
+            lignes = n instanceof Number nb ? nb.intValue() : null;
+        } catch (Exception e) {
+            erreurAppel = e.getMessage();
+            log.error("[RETABLISSEMENT] Retour : appel SAF en erreur pour {}/{} : {}", r.codAgencia(), r.numCredito(), erreurAppel);
+        }
+        DossierCreditClotureSafDto apres = lire(r.codAgencia(), r.numCredito());
+        String etatRelu = apres.getIndEstado() == null ? null : apres.getIndEstado().trim();
+        BigDecimal soldeRelu = apres.getMonSaldo();
+        boolean revenu = r.etatAvant().equalsIgnoreCase(etatRelu)
+                && soldeRelu != null && soldeRelu.compareTo(r.soldeAvant()) == 0;
+        if (!revenu) {
+            String raison = erreurAppel != null ? "SAF n'a pas répondu à l'écriture (" + erreurAppel + ")"
+                    : Integer.valueOf(0).equals(lignes)
+                            ? "SAF a refusé le retour : le crédit a changé entre le contrôle et l'écriture"
+                            : "Le retour n'apparaît pas dans SAF à la relecture";
+            log.warn("[RETABLISSEMENT] RETOUR EN ECHEC {}/{} par {} : {}", r.codAgencia(), r.numCredito(), uuid, raison);
+            throw new ApiException(raison + ". Rien n'a été modifié : état " + etatRelu + ", solde "
+                    + (soldeRelu == null ? "inconnu" : soldeRelu.toPlainString()) + ".");
+        }
+
+        String parNom = ((user.getFirstName() == null ? "" : user.getFirstName()) + " "
+                + (user.getLastName() == null ? "" : user.getLastName())).trim();
+        repository.annuler(r.id(), user.getUserId(), parNom, motifNet);
+        log.warn("[RETABLISSEMENT] RETOUR FAIT {}/{} par {} ({}) : solde {} -> {}, etat {} -> {}",
+                r.codAgencia(), r.numCredito(), parNom, uuid, r.soldeEcrit(), soldeRelu, r.etatEcrit(), etatRelu);
+        prevenir("Crédit remis à son état initial dans SAF", r.codAgencia(), r.numCredito(), parNom,
+                "Solde " + r.soldeEcrit() + " → " + soldeRelu + ", état " + r.etatEcrit() + " → " + etatRelu
+                        + ". Motif : " + motifNet);
+        return repository.parId(r.id()).orElseThrow();
+    }
+
+    /** Ce qui a change dans SAF depuis le retablissement, en une phrase ; null si rien n'a bouge. */
+    static String ecartDepuisLeRetablissement(
+            CreditClotureRetablissementRepository.PourRetour r, DossierCreditClotureSafDto d) {
+        String etat = d.getIndEstado() == null ? "" : d.getIndEstado().trim();
+        BigDecimal solde = d.getMonSaldo() == null ? BigDecimal.ZERO : d.getMonSaldo();
+        if (!r.etatEcrit().equalsIgnoreCase(etat) || solde.compareTo(r.soldeEcrit()) != 0) {
+            return "le crédit a été modifié depuis (état " + etat + ", solde " + solde.toPlainString()
+                    + " au lieu de " + r.etatEcrit() + " et " + r.soldeEcrit().toPlainString() + ").";
+        }
+        if (nbRecus(d) != r.nbRecus()) {
+            return "un paiement a été enregistré depuis le rétablissement (" + nbRecus(d) + " reçu(s) au lieu de "
+                    + r.nbRecus() + ").";
+        }
+        SimulationRetablissementDto plan = RetablissementCreditCloture.simuler(d);
+        if (plan.getNbEcheances() != r.nbEcheances()
+                || plan.getCapitalOuvert().compareTo(r.capitalOuvert()) != 0
+                || plan.getResteTotal().compareTo(r.resteTotal()) != 0) {
+            return "l'échéancier ouvert a changé depuis le rétablissement (" + plan.getNbEcheances()
+                    + " échéance(s), reste dû " + plan.getResteTotal().toPlainString() + " au lieu de "
+                    + r.nbEcheances() + " et " + r.resteTotal().toPlainString() + ").";
+        }
+        return null;
+    }
+
+    private static int nbRecus(DossierCreditClotureSafDto d) {
+        if (d.getNbRecusTotal() != null) {
+            return d.getNbRecusTotal();
+        }
+        return d.getRecus() == null ? 0 : d.getRecus().size();
+    }
+
+    /** Le journal : ouvert a ceux qui lisent deja l'ecran de l'alerte (dont l'Audit). */
+    public Map<String, Object> journal(String uuid) {
+        habilitations.exigerUneDe(uuid, HabilitationService.CREDITS_NEGATIFS, HabilitationService.AUDIT_CAISSE);
+        Map<String, Object> reponse = new HashMap<>();
+        reponse.put("retablissements", repository.journal(500));
+        reponse.put("peutRetablir", Boolean.TRUE.equals(droits(uuid, "", 0L).get("peutRetablir")));
+        return reponse;
+    }
+
+    public List<Ligne> lignesDuJournal(String uuid) {
+        habilitations.exigerUneDe(uuid, HabilitationService.CREDITS_NEGATIFS, HabilitationService.AUDIT_CAISSE);
+        return repository.journal(5000);
     }
 
     private DossierCreditClotureSafDto lire(String codAgencia, Long numCredito) {

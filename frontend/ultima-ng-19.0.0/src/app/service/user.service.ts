@@ -2325,6 +2325,17 @@ export class UserService {
                 .post<IResponse>(`${this.server}/ecredit/credits-clotures-reste-du/${id}/retablir`, {}, { params: { motif, numeroConfirme, leverRefinancement } })
                 .pipe(catchError(this.handleError))
         );
+    /** V242 : le journal des rétablissements, et le droit de ce compte d'en faire ou d'en annuler. */
+    getRetablissementsCredits$ = () =>
+        <Observable<IResponse>>this.http.get<IResponse>(`${this.server}/ecredit/credits-clotures-reste-du/retablissements`, { params: { _t: Date.now() } }).pipe(catchError(this.handleError));
+    /** V242 : remet un crédit rétabli à son état initial dans SAF ; refusé si le crédit a changé depuis. */
+    annulerRetablissementCredit$ = (retablissementId: number, motif: string, numeroConfirme: number) =>
+        <Observable<IResponse>>(
+            this.http
+                .post<IResponse>(`${this.server}/ecredit/credits-clotures-reste-du/retablissements/${retablissementId}/annuler`, {}, { params: { motif, numeroConfirme } })
+                .pipe(catchError(this.handleError))
+        );
+    exportRetablissementsCredits$ = () => this.http.get(`${this.server}/ecredit/credits-clotures-reste-du/retablissements/export`, { responseType: 'blob', observe: 'response' });
     exportCreditsClotures$ = (f: FiltresCreditsClotures) =>
         this.http.get(`${this.server}/ecredit/credits-clotures-reste-du/export`, { params: this.paramsClotures(f), responseType: 'blob', observe: 'response' });
     private paramsClotures(f: FiltresCreditsClotures): Record<string, string | boolean> {

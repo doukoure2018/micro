@@ -125,9 +125,32 @@ public class CreditClotureResteDuResource {
     @GetMapping("/retablissements")
     public ResponseEntity<Response> retablissements(@NotNull Authentication authentication,
                                                     HttpServletRequest request) {
-        return ResponseEntity.ok(getResponse(request,
-                Map.of("retablissements", retablissements.journal(authentication.getName())),
+        return ResponseEntity.ok(getResponse(request, retablissements.journal(authentication.getName()),
                 "Journal des retablissements", OK));
+    }
+
+    /** Remet un credit retabli a son etat initial ; refuse si le credit a change depuis. */
+    @PostMapping("/retablissements/{retablissementId}/annuler")
+    public ResponseEntity<Response> annulerRetablissement(@NotNull Authentication authentication,
+                                                          @PathVariable("retablissementId") Long retablissementId,
+                                                          @RequestParam("motif") String motif,
+                                                          @RequestParam("numeroConfirme") Long numeroConfirme,
+                                                          HttpServletRequest request) {
+        var ligne = retablissements.annuler(authentication.getName(), retablissementId, motif, numeroConfirme);
+        return ResponseEntity.ok(getResponse(request, Map.of("retablissement", ligne),
+                "Crédit " + ligne.numCredito() + " remis à son état initial dans SAF", OK));
+    }
+
+    @GetMapping("/retablissements/export")
+    public ResponseEntity<byte[]> exporterRetablissements(@NotNull Authentication authentication) {
+        byte[] contenu = io.digiservices.ecreditservice.utils.CreditClotureRetablissementExcelUtils
+                .classeur(retablissements.lignesDuJournal(authentication.getName()));
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.parseMediaType(
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"));
+        headers.setContentDispositionFormData("attachment", "Retablissements_credits_" + LocalDate.now() + ".xlsx");
+        headers.setContentLength(contenu.length);
+        return ResponseEntity.ok().headers(headers).body(contenu);
     }
 
     @GetMapping("/export")

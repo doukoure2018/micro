@@ -1458,6 +1458,72 @@ public class PortefeuilleRepository {
             """;
 
     /**
+     * Le retour a l'etat initial d'UN credit retabli par digi : MON_SALDO et IND_ESTADO reprennent
+     * les valeurs de la photo. Une seule instruction, et elle ne passe que si le credit est reste
+     * EXACTEMENT tel que digi l'a laisse :
+     *
+     * <ul>
+     *   <li>etat D et solde egal a celui que digi a ecrit : personne d'autre ne l'a modifie ;</li>
+     *   <li>echeancier ouvert identique a la photo (nombre, capital, reste du) : aucune echeance
+     *       n'a ete payee ni modifiee ;</li>
+     *   <li>meme nombre de recus qu'a la photo : aucun paiement n'a ete impute depuis.</li>
+     * </ul>
+     */
+    static final String SQL_ANNULER_RETABLISSEMENT = """
+            UPDATE cr
+               SET cr.MON_SALDO = :soldeAvant,
+                   cr.IND_ESTADO = :etatAvant
+              FROM PR.PR_CREDITOS cr
+             CROSS APPLY (
+                   SELECT ISNULL(SUM(ISNULL(PP.SAL_PRINCIPAL, 0)), 0) AS CAPITAL,
+                          COUNT(*) AS NB,
+                          ISNULL(SUM(ISNULL(PP.SAL_PRINCIPAL, 0) + ISNULL(PP.SAL_INT, 0)
+                                   + ISNULL(PP.SAL_COMISION, 0) + ISNULL(PP.SAL_POLIZA, 0)), 0) AS RESTE
+                     FROM PR.PR_PLAN_PAGOS PP
+                    WHERE PP.COD_EMPRESA = cr.COD_EMPRESA AND PP.NUM_CREDITO = cr.NUM_CREDITO
+                      AND PP.IND_ESTADO = 'A' AND PP.NUM_CUOTA <> 0) X
+             WHERE cr.COD_AGENCIA = :codAgencia AND cr.NUM_CREDITO = :numCredito
+               AND cr.IND_ESTADO = 'D' AND cr.MON_SALDO = :soldeEcrit
+               AND X.NB = :nbEcheances AND X.CAPITAL = :capitalOuvert AND X.RESTE = :resteTotal
+               AND (SELECT COUNT(*) FROM PR.PR_RECIBOS r
+                     WHERE r.COD_EMPRESA = cr.COD_EMPRESA AND r.NUM_CREDITO = cr.NUM_CREDITO) = :nbRecus
+               AND (SELECT COUNT(*) FROM PR.PR_CREDITOS c2
+                     WHERE c2.COD_AGENCIA = cr.COD_AGENCIA AND c2.NUM_CREDITO = cr.NUM_CREDITO) = 1
+            """;
+
+    /** Ecrit le retour a l'etat initial dans la PRODUCTION ; 1 = fait, 0 = refuse par SAF. */
+    public int annulerRetablissement(String codAgencia, Long numCredito, String etatAvant, BigDecimal soldeAvant,
+                                     BigDecimal soldeEcrit, int nbEcheances, BigDecimal capitalOuvert,
+                                     BigDecimal resteTotal, int nbRecus) {
+        if (!"C".equalsIgnoreCase(etatAvant)) {
+            throw new IllegalArgumentException("Etat initial inattendu : " + etatAvant);
+        }
+        io.digiservices.ebanking.config.SafRoutage.Cible avant =
+                io.digiservices.ebanking.config.SafRoutage.courante();
+        io.digiservices.ebanking.config.SafRoutage.forcer(
+                io.digiservices.ebanking.config.SafRoutage.Cible.PRODUCTION);
+        try {
+            return execute("portefeuille.annulerRetablissement", () -> {
+                int lignes = primary.update(SQL_ANNULER_RETABLISSEMENT, new MapSqlParameterSource()
+                        .addValue("codAgencia", codAgencia).addValue("numCredito", numCredito)
+                        .addValue("etatAvant", "C").addValue("soldeAvant", soldeAvant)
+                        .addValue("soldeEcrit", soldeEcrit).addValue("nbEcheances", nbEcheances)
+                        .addValue("capitalOuvert", capitalOuvert).addValue("resteTotal", resteTotal)
+                        .addValue("nbRecus", nbRecus));
+                log.warn("[RETABLISSEMENT] ECRITURE SAF PR.PR_CREDITOS credit {}/{} : RETOUR solde {} , etat C, {} ligne(s)",
+                        codAgencia, numCredito, soldeAvant, lignes);
+                return lignes;
+            });
+        } finally {
+            if (avant == null) {
+                io.digiservices.ebanking.config.SafRoutage.effacer();
+            } else {
+                io.digiservices.ebanking.config.SafRoutage.forcer(avant);
+            }
+        }
+    }
+
+    /**
      * Ecrit le retablissement dans la PRODUCTION et rend le nombre de lignes modifiees : 1 = fait,
      * 0 = SAF a refuse (le credit a change depuis le controle). L'appelant relit ensuite le
      * dossier : c'est la relecture, pas ce compteur, qui fait foi.
@@ -1566,6 +1632,7 @@ public class PortefeuilleRepository {
                 recus.sort(java.util.Comparator.comparing(
                         io.digiservices.clients.portefeuille.DossierCreditClotureSafDto.RecuDto::getDate,
                         java.util.Comparator.nullsLast(java.util.Comparator.reverseOrder())));
+                dossier.setNbRecusTotal(recus.size());
                 dossier.setRecus(recus.size() > MAX_RECUS_DOSSIER
                         ? new java.util.ArrayList<>(recus.subList(0, MAX_RECUS_DOSSIER)) : recus);
                 return java.util.Optional.of(dossier);

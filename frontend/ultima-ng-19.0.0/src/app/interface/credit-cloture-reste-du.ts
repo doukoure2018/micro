@@ -221,6 +221,13 @@ export interface RetablissementCredit {
     erreur: string | null;
     createdAt: string;
     termineAt: string | null;
+    codAgencia: string;
+    nomCliente: string | null;
+    etatEcrit: string;
+    soldeEcrit: number;
+    annuleParNom: string | null;
+    annuleAt: string | null;
+    annuleMotif: string | null;
 }
 
 /** Ce que l'écran doit savoir pour proposer, ou non, le rétablissement. */

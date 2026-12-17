@@ -35,7 +35,8 @@ public class CreditClotureRetablissementRepository {
                         String etatEcrit, BigDecimal soldeEcrit, String etatRelu, BigDecimal soldeRelu,
                         int nbEcheances, BigDecimal capitalOuvert, BigDecimal interetsOuverts,
                         BigDecimal resteTotal, boolean refinancementLeve, String motif, String parNom,
-                        String erreur, OffsetDateTime createdAt, OffsetDateTime termineAt) {
+                        String erreur, OffsetDateTime createdAt, OffsetDateTime termineAt,
+                        String annuleParNom, OffsetDateTime annuleAt, String annuleMotif) {
     }
 
     /**
@@ -112,6 +113,41 @@ public class CreditClotureRetablissementRepository {
                 """).param("id", anomalieId).param("reste", resteTotal).update();
     }
 
+    /** Ce que le retour a l'etat initial doit retrouver dans SAF, tire de la photo. */
+    public record PourRetour(Long id, Long anomalieId, String codAgencia, Long numCredito, String statut,
+                             String etatAvant, BigDecimal soldeAvant, String etatEcrit, BigDecimal soldeEcrit,
+                             int nbEcheances, BigDecimal capitalOuvert, BigDecimal resteTotal, int nbRecus) {
+    }
+
+    public Optional<PourRetour> pourRetour(Long id) {
+        return jdbcClient.sql("""
+                SELECT id, anomalie_id, cod_agencia, num_credito, statut, etat_avant, solde_avant,
+                       etat_ecrit, solde_ecrit, nb_echeances, capital_ouvert, reste_total, nb_recus
+                  FROM credit_cloture_retablissement WHERE id = :id
+                """).param("id", id).query((rs, n) -> {
+                    Number anomalie = (Number) rs.getObject("anomalie_id");
+                    return new PourRetour(rs.getLong("id"), anomalie == null ? null : anomalie.longValue(),
+                            rs.getString("cod_agencia"), rs.getLong("num_credito"), rs.getString("statut"),
+                            rs.getString("etat_avant"), rs.getBigDecimal("solde_avant"),
+                            rs.getString("etat_ecrit"), rs.getBigDecimal("solde_ecrit"),
+                            rs.getInt("nb_echeances"), rs.getBigDecimal("capital_ouvert"),
+                            rs.getBigDecimal("reste_total"), rs.getInt("nb_recus"));
+                }).optional();
+    }
+
+    /**
+     * Fige le retour a l'etat initial. Le credit n'a plus de retablissement vivant : il pourra
+     * etre retabli de nouveau, et l'alerte le reprendra a son prochain passage.
+     */
+    public int annuler(Long id, Long userId, String nom, String motif) {
+        return jdbcClient.sql("""
+                UPDATE credit_cloture_retablissement
+                   SET statut = 'ANNULE', annule_par_user_id = :u, annule_par_nom = :nom,
+                       annule_at = CURRENT_TIMESTAMP, annule_motif = :motif
+                 WHERE id = :id AND statut = 'RETABLI'
+                """).param("id", id).param("u", userId).param("nom", nom).param("motif", motif).update();
+    }
+
     public Optional<Ligne> parId(Long id) {
         return jdbcClient.sql(SELECT + " WHERE id = :id").param("id", id).query(this::ligne).optional();
     }
@@ -130,7 +166,8 @@ public class CreditClotureRetablissementRepository {
             SELECT id, anomalie_id, cod_agencia, num_credito, cod_cliente, nom_cliente, statut,
                    etat_avant, solde_avant, etat_ecrit, solde_ecrit, etat_relu, solde_relu,
                    nb_echeances, capital_ouvert, interets_ouverts, reste_total, refinancement_leve,
-                   motif, par_nom, erreur, created_at, termine_at
+                   motif, par_nom, erreur, created_at, termine_at,
+                   annule_par_nom, annule_at, annule_motif
               FROM credit_cloture_retablissement
             """;
 
@@ -144,6 +181,8 @@ public class CreditClotureRetablissementRepository {
                 rs.getBigDecimal("capital_ouvert"), rs.getBigDecimal("interets_ouverts"),
                 rs.getBigDecimal("reste_total"), rs.getBoolean("refinancement_leve"), rs.getString("motif"),
                 rs.getString("par_nom"), rs.getString("erreur"),
-                rs.getObject("created_at", OffsetDateTime.class), rs.getObject("termine_at", OffsetDateTime.class));
+                rs.getObject("created_at", OffsetDateTime.class), rs.getObject("termine_at", OffsetDateTime.class),
+                rs.getString("annule_par_nom"), rs.getObject("annule_at", OffsetDateTime.class),
+                rs.getString("annule_motif"));
     }
 }

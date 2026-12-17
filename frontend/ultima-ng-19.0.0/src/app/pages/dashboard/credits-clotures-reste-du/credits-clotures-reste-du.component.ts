@@ -1,4 +1,4 @@
-import { CompteurCloture, DossierCreditCloture, DroitsRetablissement, FiltresCreditsClotures, LigneCreditCloture, SimulationRetablissement, SituationCreditsClotures } from '@/interface/credit-cloture-reste-du';
+import { CompteurCloture, DossierCreditCloture, DroitsRetablissement, RetablissementCredit, FiltresCreditsClotures, LigneCreditCloture, SimulationRetablissement, SituationCreditsClotures } from '@/interface/credit-cloture-reste-du';
 import { IResponse } from '@/interface/response';
 import { UserService } from '@/service/user.service';
 import { CommonModule } from '@angular/common';
@@ -59,6 +59,7 @@ import { TooltipModule } from 'primeng/tooltip';
                 <h2 class="text-xl font-bold m-0">Crédits clôturés avec reste dû</h2>
                 <div class="flex items-center gap-2">
                     <button pButton icon="pi pi-refresh" class="p-button-text" (click)="charger()" [loading]="loading()"></button>
+                    <button pButton icon="pi pi-replay" label="Rétablissements" class="p-button-outlined" pTooltip="Journal des crédits rétablis dans SAF depuis digi, et retour à l'état initial" (click)="ouvrirJournalRetablissements()"></button>
                     <button pButton icon="pi pi-refresh" label="Vérifier les prises en charge" class="p-button-outlined" [loading]="verifieToutEnCours()"
                         pTooltip="Confronte à la base de production tous les crédits pris en charge : ceux qui ont été régularisés dans SAF quittent la liste"
                         (click)="verifierPrisesEnCharge()"></button>
@@ -251,6 +252,58 @@ import { TooltipModule } from 'primeng/tooltip';
             </p-table>
             }
         </div>
+
+        <p-dialog header="Crédits rétablis dans SAF" [(visible)]="dialogueJournal" [modal]="true" [style]="{ width: '72rem' }">
+            <div class="flex justify-content-between align-items-center mb-2">
+                <span class="text-sm text-gray-600">Chaque écriture de digi dans SAF, de la plus récente à la plus ancienne. Un crédit rétabli peut être remis à son état initial tant que rien n'a bougé dessus.</span>
+                <button pButton icon="pi pi-file-excel" label="Exporter" class="p-button-outlined p-button-sm" (click)="exporterRetablissements()"></button>
+            </div>
+            <div *ngIf="chargementJournal()" class="text-center py-4"><i class="pi pi-spin pi-spinner text-2xl"></i></div>
+            <p-table [value]="journalRetablissements()" styleClass="p-datatable-sm" *ngIf="!chargementJournal()" [scrollable]="true" scrollHeight="28rem">
+                <ng-template pTemplate="header">
+                    <tr><th>Date</th><th>Crédit</th><th>Client</th><th>Statut</th><th class="text-right">Solde avant → écrit</th><th>État</th><th>Par</th><th>Motif</th><th></th></tr>
+                </ng-template>
+                <ng-template pTemplate="body" let-r>
+                    <tr>
+                        <td>{{ r.createdAt | date: 'dd/MM/yyyy HH:mm' }}</td>
+                        <td>{{ r.numCredito }}<div class="text-xs text-gray-500">PS {{ r.codAgencia }}</div></td>
+                        <td>{{ r.nomCliente }}</td>
+                        <td>
+                            <p-tag [value]="libelleStatutRetablissement(r.statut)" [severity]="r.statut === 'RETABLI' ? 'success' : r.statut === 'ANNULE' ? 'secondary' : r.statut === 'ECHEC' ? 'danger' : 'warn'"></p-tag>
+                            <div *ngIf="r.annuleAt" class="text-xs text-gray-500">le {{ r.annuleAt | date: 'dd/MM/yyyy HH:mm' }} par {{ r.annuleParNom }}</div>
+                        </td>
+                        <td class="text-right">{{ r.soldeAvant | number: '1.0-0' }} → {{ r.soldeEcrit | number: '1.0-0' }}</td>
+                        <td>{{ r.etatAvant }} → {{ r.etatEcrit }}</td>
+                        <td>{{ r.parNom }}</td>
+                        <td class="text-sm">{{ r.motif }}<div *ngIf="r.erreur" class="text-xs text-red-600">{{ r.erreur }}</div><div *ngIf="r.annuleMotif" class="text-xs text-gray-500">Retour : {{ r.annuleMotif }}</div></td>
+                        <td><button *ngIf="peutAnnulerRetablissement() && r.statut === 'RETABLI'" pButton icon="pi pi-undo" label="État initial" class="p-button-sm p-button-warning p-button-outlined" (click)="ouvrirRetour(r)"></button></td>
+                    </tr>
+                </ng-template>
+                <ng-template pTemplate="emptymessage"><tr><td colspan="9" class="text-center text-gray-500 py-4">Aucun crédit n'a encore été rétabli depuis digi.</td></tr></ng-template>
+            </p-table>
+        </p-dialog>
+
+        <p-dialog header="Remettre le crédit à son état initial" [(visible)]="dialogueRetour" [modal]="true" [style]="{ width: '34rem' }">
+            @if (retourCible(); as r) {
+            <p class="m-0 mb-3">
+                Vous allez <strong>écrire dans la base de production SAF</strong> pour le crédit <strong>{{ r.numCredito }}</strong> ({{ r.nomCliente }}) :
+                solde {{ r.soldeEcrit | number: '1.0-0' }} → <strong>{{ r.soldeAvant | number: '1.0-0' }} GNF</strong>, état {{ r.etatEcrit }} → <strong>{{ r.etatAvant }}</strong>.
+            </p>
+            <p class="text-sm text-gray-600 m-0 mb-3">Le retour est refusé si le crédit, son échéancier ou ses reçus ont changé depuis le rétablissement.</p>
+            <div class="field mb-3">
+                <label class="block mb-1 font-medium">Motif (obligatoire, 10 caractères au moins)</label>
+                <textarea pTextarea [(ngModel)]="motifRetour" rows="3" class="w-full" maxlength="500"></textarea>
+            </div>
+            <div class="field mb-3">
+                <label class="block mb-1 font-medium">Retapez le numéro du crédit pour confirmer</label>
+                <input pInputText type="text" inputmode="numeric" [(ngModel)]="numeroRetour" class="w-full" autocomplete="off" />
+            </div>
+            <div class="flex justify-content-end gap-2">
+                <button pButton label="Annuler" class="p-button-text" (click)="dialogueRetour = false" [disabled]="envoiRetour()"></button>
+                <button pButton icon="pi pi-undo" label="Écrire dans SAF" class="p-button-danger" [loading]="envoiRetour()" [disabled]="motifRetour.trim().length < 10 || numeroRetour.trim() !== '' + r.numCredito" (click)="confirmerRetour()"></button>
+            </div>
+            }
+        </p-dialog>
 
         <p-dialog header="Rétablir le crédit dans SAF" [(visible)]="dialogueRetablissement" [modal]="true" [style]="{ width: '34rem' }">
             @if (dossier(); as d) {
@@ -463,6 +516,17 @@ export class CreditsCloturesResteDuComponent implements OnInit {
     numeroRetablissement = '';
     leverRefinancement = false;
     private ligneDossier: LigneCreditCloture | null = null;
+
+    /** Lot 3 : le journal des rétablissements et le retour à l'état initial. */
+    readonly journalRetablissements = signal<RetablissementCredit[]>([]);
+    readonly chargementJournal = signal(false);
+    readonly peutAnnulerRetablissement = signal(false);
+    readonly retourCible = signal<RetablissementCredit | null>(null);
+    readonly envoiRetour = signal(false);
+    dialogueJournal = false;
+    dialogueRetour = false;
+    motifRetour = '';
+    numeroRetour = '';
     readonly chargementDossier = signal(false);
 
     famille: string | null = null;
@@ -589,6 +653,70 @@ export class CreditsCloturesResteDuComponent implements OnInit {
 
     libelleStatutRetablissement(statut: string): string {
         return { EN_COURS: 'en cours', RETABLI: 'crédit rétabli', ECHEC: 'échec, rien écrit', A_VERIFIER: 'à vérifier dans SAF', ANNULE: 'annulé' }[statut] || statut;
+    }
+
+    ouvrirJournalRetablissements(): void {
+        this.dialogueJournal = true;
+        this.chargementJournal.set(true);
+        this.userService
+            .getRetablissementsCredits$()
+            .pipe(takeUntilDestroyed(this.destroyRef))
+            .subscribe({
+                next: (r: IResponse) => {
+                    this.journalRetablissements.set(((r.data as any)?.retablissements as RetablissementCredit[]) || []);
+                    this.peutAnnulerRetablissement.set(!!(r.data as any)?.peutRetablir);
+                    this.chargementJournal.set(false);
+                },
+                error: (err) => {
+                    this.chargementJournal.set(false);
+                    this.messageService.add({ severity: 'error', summary: 'Rétablissements', detail: err || 'Journal indisponible', life: 6000 });
+                }
+            });
+    }
+
+    ouvrirRetour(r: RetablissementCredit): void {
+        this.retourCible.set(r);
+        this.motifRetour = '';
+        this.numeroRetour = '';
+        this.dialogueRetour = true;
+    }
+
+    confirmerRetour(): void {
+        const r = this.retourCible();
+        if (!r || this.envoiRetour()) return;
+        this.envoiRetour.set(true);
+        this.userService
+            .annulerRetablissementCredit$(r.id, this.motifRetour.trim(), Number(this.numeroRetour.trim()))
+            .pipe(takeUntilDestroyed(this.destroyRef))
+            .subscribe({
+                next: (rep: IResponse) => {
+                    this.envoiRetour.set(false);
+                    this.dialogueRetour = false;
+                    this.messageService.add({ severity: 'success', summary: 'État initial rétabli', detail: rep.message || 'Le crédit est revenu à son état initial dans SAF', life: 8000 });
+                    this.ouvrirJournalRetablissements();
+                },
+                error: (err) => {
+                    this.envoiRetour.set(false);
+                    this.messageService.add({ severity: 'error', summary: 'Retour refusé', detail: err || "SAF n'a pas répondu", life: 15000 });
+                }
+            });
+    }
+
+    exporterRetablissements(): void {
+        this.userService
+            .exportRetablissementsCredits$()
+            .pipe(takeUntilDestroyed(this.destroyRef))
+            .subscribe({
+                next: (reponse) => {
+                    const url = URL.createObjectURL(reponse.body as Blob);
+                    const lien = document.createElement('a');
+                    lien.href = url;
+                    lien.download = 'Retablissements_credits.xlsx';
+                    lien.click();
+                    URL.revokeObjectURL(url);
+                },
+                error: () => this.messageService.add({ severity: 'error', summary: 'Export', detail: "L'export n'a pas pu être produit", life: 6000 })
+            });
     }
 
     ouvrirRetablissement(): void {

@@ -113,4 +113,10 @@ public class DossierCreditClotureSafDto {
     private List<EcheanceDto> echeancesOuvertes = new ArrayList<>();
     @Builder.Default
     private List<RecuDto> recus = new ArrayList<>();
+
+    /**
+     * Le nombre REEL de recus du credit dans SAF. La liste {@code recus} est bornee aux plus
+     * recents : c'est ce compteur, pas sa taille, qui dit si un paiement est arrive depuis.
+     */
+    private Integer nbRecusTotal;
 }

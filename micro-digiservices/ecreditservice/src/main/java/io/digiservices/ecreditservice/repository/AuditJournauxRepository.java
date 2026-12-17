@@ -441,6 +441,20 @@ public class AuditJournauxRepository {
                        'telephone signale · ' || COALESCE(s.motif, ''), 'signalement_telephone'
                   FROM signalement_telephone s
                 UNION ALL
+                SELECT x.created_at, 'RETABLISSEMENT_CREDIT', COALESCE(x.par_nom, ''),
+                       'Credit ' || x.cod_agencia || '/' || x.num_credito,
+                       'ecriture SAF ' || x.statut || ' : solde ' || x.solde_avant || ' → ' || x.solde_ecrit
+                           || ', etat ' || x.etat_avant || ' → ' || x.etat_ecrit || ' · ' || x.motif,
+                       'credit_cloture_retablissement'
+                  FROM credit_cloture_retablissement x
+                UNION ALL
+                SELECT x.annule_at, 'RETABLISSEMENT_CREDIT', COALESCE(x.annule_par_nom, ''),
+                       'Credit ' || x.cod_agencia || '/' || x.num_credito,
+                       'retour a l''etat initial dans SAF : solde ' || x.solde_ecrit || ' → ' || x.solde_avant
+                           || ', etat ' || x.etat_ecrit || ' → ' || x.etat_avant || COALESCE(' · ' || x.annule_motif, ''),
+                       'credit_cloture_retablissement'
+                  FROM credit_cloture_retablissement x WHERE x.annule_at IS NOT NULL
+                UNION ALL
                 SELECT n.traite_at, 'CREDIT_NEGATIF',
                        COALESCE((SELECT TRIM(COALESCE(u.first_name,'') || ' ' || COALESCE(u.last_name,''))
                                    FROM users u WHERE u.user_id = n.traite_par_user_id), ''),
