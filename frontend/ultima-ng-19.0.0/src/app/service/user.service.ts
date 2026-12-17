@@ -2318,11 +2318,11 @@ export class UserService {
         <Observable<IResponse>>this.http.post<IResponse>(`${this.server}/ecredit/credits-clotures-reste-du/verifier-prises-en-charge`, {}).pipe(catchError(this.handleError));
     getDossierCreditCloture$ = (id: number) =>
         <Observable<IResponse>>this.http.get<IResponse>(`${this.server}/ecredit/credits-clotures-reste-du/${id}/dossier`).pipe(catchError(this.handleError));
-    /** V242 : rétablit le crédit dans SAF (solde = capital ouvert, état C → D). Réservé à l'administrateur. */
+    /** V242 : rétablit le crédit dans SAF (solde = capital ouvert, état C → D). Réservé à l'équipe opérationnelle de la DSIG. Le motif part dans le corps (accents). */
     retablirCreditCloture$ = (id: number, motif: string, numeroConfirme: number, leverRefinancement: boolean) =>
         <Observable<IResponse>>(
             this.http
-                .post<IResponse>(`${this.server}/ecredit/credits-clotures-reste-du/${id}/retablir`, {}, { params: { motif, numeroConfirme, leverRefinancement } })
+                .post<IResponse>(`${this.server}/ecredit/credits-clotures-reste-du/${id}/retablir`, { motif, numeroConfirme, leverRefinancement })
                 .pipe(catchError(this.handleError))
         );
     /** V242 : le journal des rétablissements, et le droit de ce compte d'en faire ou d'en annuler. */
@@ -2332,7 +2332,7 @@ export class UserService {
     annulerRetablissementCredit$ = (retablissementId: number, motif: string, numeroConfirme: number) =>
         <Observable<IResponse>>(
             this.http
-                .post<IResponse>(`${this.server}/ecredit/credits-clotures-reste-du/retablissements/${retablissementId}/annuler`, {}, { params: { motif, numeroConfirme } })
+                .post<IResponse>(`${this.server}/ecredit/credits-clotures-reste-du/retablissements/${retablissementId}/annuler`, { motif, numeroConfirme })
                 .pipe(catchError(this.handleError))
         );
     exportRetablissementsCredits$ = () => this.http.get(`${this.server}/ecredit/credits-clotures-reste-du/retablissements/export`, { responseType: 'blob', observe: 'response' });

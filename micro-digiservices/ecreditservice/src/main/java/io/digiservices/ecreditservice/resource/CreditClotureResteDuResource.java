@@ -14,6 +14,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -112,10 +113,17 @@ public class CreditClotureResteDuResource {
     @PostMapping("/{id}/retablir")
     public ResponseEntity<Response> retablir(@NotNull Authentication authentication,
                                              @PathVariable("id") Long id,
-                                             @RequestParam("motif") String motif,
-                                             @RequestParam("numeroConfirme") Long numeroConfirme,
-                                             @RequestParam(name = "leverRefinancement", defaultValue = "false") boolean leverRefinancement,
+                                             @RequestParam(name = "motif", required = false) String motifParam,
+                                             @RequestParam(name = "numeroConfirme", required = false) Long numeroParam,
+                                             @RequestParam(name = "leverRefinancement", defaultValue = "false") boolean leverParam,
+                                             @RequestBody(required = false) Map<String, Object> corps,
                                              HttpServletRequest request) {
+        // Le motif voyage dans le corps : en parametre d'adresse, un accent (« dû ») arrivait a
+        // Tomcat en octet brut et la requete etait rejetee avant le controleur (17/12/2026).
+        String motif = texteDuCorps(corps, "motif", motifParam);
+        Long numeroConfirme = nombreDuCorps(corps, "numeroConfirme", numeroParam);
+        boolean leverRefinancement = corps != null && corps.get("leverRefinancement") != null
+                ? Boolean.parseBoolean(String.valueOf(corps.get("leverRefinancement"))) : leverParam;
         var ligne = retablissements.retablir(authentication.getName(), id, motif, numeroConfirme, leverRefinancement);
         return ResponseEntity.ok(getResponse(request, Map.of("retablissement", ligne),
                 "Crédit " + ligne.numCredito() + " rétabli dans SAF", OK));
@@ -133,12 +141,35 @@ public class CreditClotureResteDuResource {
     @PostMapping("/retablissements/{retablissementId}/annuler")
     public ResponseEntity<Response> annulerRetablissement(@NotNull Authentication authentication,
                                                           @PathVariable("retablissementId") Long retablissementId,
-                                                          @RequestParam("motif") String motif,
-                                                          @RequestParam("numeroConfirme") Long numeroConfirme,
+                                                          @RequestParam(name = "motif", required = false) String motifParam,
+                                                          @RequestParam(name = "numeroConfirme", required = false) Long numeroParam,
+                                                          @RequestBody(required = false) Map<String, Object> corps,
                                                           HttpServletRequest request) {
+        String motif = texteDuCorps(corps, "motif", motifParam);
+        Long numeroConfirme = nombreDuCorps(corps, "numeroConfirme", numeroParam);
         var ligne = retablissements.annuler(authentication.getName(), retablissementId, motif, numeroConfirme);
         return ResponseEntity.ok(getResponse(request, Map.of("retablissement", ligne),
                 "Crédit " + ligne.numCredito() + " remis à son état initial dans SAF", OK));
+    }
+
+    private static String texteDuCorps(Map<String, Object> corps, String cle, String defaut) {
+        Object v = corps == null ? null : corps.get(cle);
+        return v == null ? defaut : String.valueOf(v);
+    }
+
+    private static Long nombreDuCorps(Map<String, Object> corps, String cle, Long defaut) {
+        Object v = corps == null ? null : corps.get(cle);
+        if (v == null) {
+            return defaut;
+        }
+        if (v instanceof Number n) {
+            return n.longValue();
+        }
+        try {
+            return Long.valueOf(String.valueOf(v).trim());
+        } catch (NumberFormatException e) {
+            return null;
+        }
     }
 
     @GetMapping("/retablissements/export")
