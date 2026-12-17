@@ -362,6 +362,41 @@ public class PortefeuilleController {
         return ResponseEntity.ok(reponse);
     }
 
+    /**
+     * Retablit UN credit cloture avec reste du (ecriture dans PR.PR_CREDITOS, PRODUCTION).
+     * {@code capitalAttendu} est le capital ouvert que l'utilisateur a vu : SAF refuse s'il a change.
+     * Rend {@code lignes} : 1 = ecrit, 0 = refuse par les controles de l'instruction.
+     */
+    public static final String EN_TETE_CLE_RETABLISSEMENT = "X-Retablissement-Cle";
+
+    /** Cle interne partagee avec ecreditservice ; vide = retablissement eteint. */
+    @org.springframework.beans.factory.annotation.Value("${saf.retablissement.cle:}")
+    private String cleRetablissement;
+
+    @org.springframework.web.bind.annotation.PostMapping("/credits/{codAgencia}/{numCredito}/retablir")
+    public ResponseEntity<java.util.Map<String, Object>> retablirCreditCloture(
+            @PathVariable("codAgencia") String codAgencia,
+            @PathVariable("numCredito") Long numCredito,
+            @RequestParam("capitalAttendu") java.math.BigDecimal capitalAttendu,
+            @org.springframework.web.bind.annotation.RequestHeader(name = EN_TETE_CLE_RETABLISSEMENT, required = false) String cle) {
+        // /ebanking/portefeuille/** n'exige aucun jeton : cette ECRITURE porte donc sa propre garde.
+        // Sans cle configuree sur le serveur, le retablissement est eteint et tout appel est refuse.
+        if (cleRetablissement == null || cleRetablissement.isBlank()) {
+            log.warn("[RETABLISSEMENT] Appel refuse pour {}/{} : fonction eteinte (aucune cle configuree)", codAgencia, numCredito);
+            return ResponseEntity.status(org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE)
+                    .body(java.util.Map.of("message", "Retablissement eteint sur ce serveur"));
+        }
+        if (cle == null || !java.security.MessageDigest.isEqual(
+                cle.getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                cleRetablissement.getBytes(java.nio.charset.StandardCharsets.UTF_8))) {
+            log.warn("[RETABLISSEMENT] Appel refuse pour {}/{} : cle absente ou fausse", codAgencia, numCredito);
+            return ResponseEntity.status(org.springframework.http.HttpStatus.FORBIDDEN)
+                    .body(java.util.Map.of("message", "Acces refuse"));
+        }
+        int lignes = repository.retablirCreditCloture(codAgencia, numCredito, capitalAttendu);
+        return ResponseEntity.ok(java.util.Map.of("lignes", lignes));
+    }
+
     /** Comptes ouverts hors de l'agence du client : lecture de la PRODUCTION, forcee dans le depot. */
     @GetMapping("/comptes-hors-agence")
     public ResponseEntity<List<io.digiservices.clients.portefeuille.CompteHorsAgenceDto>> getComptesHorsAgence() {

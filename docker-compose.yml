@@ -317,6 +317,8 @@ services:
       # Synthese IA du dossier (V241) : eteinte tant que .env.prod ne pose pas les deux variables.
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       ECREDIT_IA_SYNTHESE_ACTIF: ${ECREDIT_IA_SYNTHESE_ACTIF:-false}
+      # Retablissement d'un credit cloture (V242) : eteint tant que .env.prod ne pose pas la cle.
+      SAF_RETABLISSEMENT_CLE: ${SAF_RETABLISSEMENT_CLE:-}
       # Cle presentee par ecreditservice pour appeler /ebanking/agri/** (photo mensuelle du
       # portefeuille agricole, point 6 du tableau de bord DE).
       EBANKING_AGRI_API_KEY: ${EBANKING_AGRI_API_KEY:-}
@@ -514,6 +516,8 @@ services:
       AGRIPILOT_API_KEY: ${AGRIPILOT_API_KEY:-}
       # Cle INTERNE protegeant /ebanking/reg/** (bcrgservice -> ebanking). Meme valeur que EBANKING_REG_API_KEY.
       BCRG_INTERNAL_API_KEY: ${BCRG_INTERNAL_API_KEY:-}
+      # Cle INTERNE du retablissement d'un credit cloture (ecriture PR.PR_CREDITOS). Vide = eteint.
+      SAF_RETABLISSEMENT_CLE: ${SAF_RETABLISSEMENT_CLE:-}
       SPRING_JPA_PROPERTIES_HIBERNATE_CACHE_USE_SECOND_LEVEL_CACHE: "false"
       SPRING_JPA_PROPERTIES_HIBERNATE_CACHE_USE_QUERY_CACHE: "false"
       SPRING_JPA_PROPERTIES_HIBERNATE_CACHE_REGION_FACTORY_CLASS: "org.hibernate.cache.internal.NoCachingRegionFactory"

@@ -206,3 +206,27 @@ export interface SimulationRetablissement {
     ecritureProductionPossible: boolean | null;
     controles: ControleRetablissement[];
 }
+
+/** Une ligne du journal des rétablissements (V242). */
+export interface RetablissementCredit {
+    id: number;
+    numCredito: number;
+    statut: 'EN_COURS' | 'RETABLI' | 'ECHEC' | 'A_VERIFIER' | 'ANNULE';
+    etatAvant: string;
+    soldeAvant: number;
+    etatRelu: string | null;
+    soldeRelu: number | null;
+    motif: string;
+    parNom: string | null;
+    erreur: string | null;
+    createdAt: string;
+    termineAt: string | null;
+}
+
+/** Ce que l'écran doit savoir pour proposer, ou non, le rétablissement. */
+export interface DroitsRetablissement {
+    actif: boolean;
+    peutRetablir: boolean;
+    plafondJour: number;
+    dernier?: RetablissementCredit;
+}

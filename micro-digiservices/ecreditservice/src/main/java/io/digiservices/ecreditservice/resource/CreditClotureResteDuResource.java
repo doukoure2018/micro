@@ -38,6 +38,7 @@ import static org.springframework.http.HttpStatus.OK;
 public class CreditClotureResteDuResource {
 
     private final CreditClotureResteDuService service;
+    private final io.digiservices.ecreditservice.service.CreditClotureRetablissementService retablissements;
 
     /** La situation. Par defaut la liste ne montre que les cas a traiter ; les compteurs, tout. */
     @GetMapping
@@ -98,8 +99,35 @@ public class CreditClotureResteDuResource {
                                             HttpServletRequest request) {
         var dossier = service.dossier(authentication.getName(), id);
         return ResponseEntity.ok(getResponse(request,
-                Map.of("dossier", dossier, "retablissement", service.simulerRetablissement(dossier)),
+                Map.of("dossier", dossier, "retablissement", service.simulerRetablissement(dossier),
+                        "droitsRetablissement", retablissements.droits(authentication.getName(),
+                                dossier.getCodAgencia(), dossier.getNumCredito())),
                 "Dossier SAF du credit", OK));
+    }
+
+    /**
+     * Retablit ce credit dans SAF (V242) : solde = capital des echeances ouvertes, etat C -> D.
+     * Reserve a l'administrateur, eteint tant que la cle interne n'est pas configuree.
+     */
+    @PostMapping("/{id}/retablir")
+    public ResponseEntity<Response> retablir(@NotNull Authentication authentication,
+                                             @PathVariable("id") Long id,
+                                             @RequestParam("motif") String motif,
+                                             @RequestParam("numeroConfirme") Long numeroConfirme,
+                                             @RequestParam(name = "leverRefinancement", defaultValue = "false") boolean leverRefinancement,
+                                             HttpServletRequest request) {
+        var ligne = retablissements.retablir(authentication.getName(), id, motif, numeroConfirme, leverRefinancement);
+        return ResponseEntity.ok(getResponse(request, Map.of("retablissement", ligne),
+                "Crédit " + ligne.numCredito() + " rétabli dans SAF", OK));
+    }
+
+    /** Le journal des retablissements, du plus recent au plus ancien. */
+    @GetMapping("/retablissements")
+    public ResponseEntity<Response> retablissements(@NotNull Authentication authentication,
+                                                    HttpServletRequest request) {
+        return ResponseEntity.ok(getResponse(request,
+                Map.of("retablissements", retablissements.journal(authentication.getName())),
+                "Journal des retablissements", OK));
     }
 
     @GetMapping("/export")

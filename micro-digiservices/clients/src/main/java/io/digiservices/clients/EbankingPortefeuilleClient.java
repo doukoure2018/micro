@@ -109,6 +109,14 @@ public interface EbankingPortefeuilleClient {
     @GetMapping("/ebanking/portefeuille/capacites/retablissement-credit")
     java.util.Map<String, Object> getCapaciteRetablissementCredit();
 
+    /** ECRITURE SAF : retablit un credit cloture (solde = capital ouvert, etat D) ; {@code lignes} = 1 si ecrit. */
+    @org.springframework.web.bind.annotation.PostMapping("/ebanking/portefeuille/credits/{codAgencia}/{numCredito}/retablir")
+    java.util.Map<String, Object> retablirCreditCloture(
+            @org.springframework.web.bind.annotation.PathVariable("codAgencia") String codAgencia,
+            @org.springframework.web.bind.annotation.PathVariable("numCredito") Long numCredito,
+            @RequestParam("capitalAttendu") java.math.BigDecimal capitalAttendu,
+            @org.springframework.web.bind.annotation.RequestHeader("X-Retablissement-Cle") String cle);
+
     /** Comptes ouverts dans une agence differente de celle du client (PRODUCTION forcee dans le depot). */
     @GetMapping("/ebanking/portefeuille/comptes-hors-agence")
     List<io.digiservices.clients.portefeuille.CompteHorsAgenceDto> getComptesHorsAgence();

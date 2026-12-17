@@ -1422,6 +1422,69 @@ public class PortefeuilleRepository {
         }
     }
 
+    /**
+     * Le retablissement d'UN credit cloture : MON_SALDO reprend le capital des echeances ouvertes
+     * et IND_ESTADO passe de C a D. Une seule instruction, donc atomique : tous les controles sont
+     * dans sa clause WHERE et sont juges par SAF au moment meme de l'ecriture.
+     *
+     * <ul>
+     *   <li>le credit est toujours cloture (C) avec un solde nul ;</li>
+     *   <li>il garde au moins une echeance ouverte avec un reste du (capital OU interets) ;</li>
+     *   <li>le capital ouvert est exactement celui que l'utilisateur a vu ({@code :capitalAttendu}) ;</li>
+     *   <li>il ne depasse pas le montant octroye ;</li>
+     *   <li>le couple agence / numero ne designe qu'un seul credit.</li>
+     * </ul>
+     */
+    static final String SQL_RETABLIR_CREDIT_CLOTURE = """
+            UPDATE cr
+               SET cr.MON_SALDO = X.CAPITAL,
+                   cr.IND_ESTADO = 'D'
+              FROM PR.PR_CREDITOS cr
+             CROSS APPLY (
+                   SELECT ISNULL(SUM(ISNULL(PP.SAL_PRINCIPAL, 0)), 0) AS CAPITAL,
+                          COUNT(*) AS NB,
+                          ISNULL(SUM(ISNULL(PP.SAL_PRINCIPAL, 0) + ISNULL(PP.SAL_INT, 0)
+                                   + ISNULL(PP.SAL_COMISION, 0) + ISNULL(PP.SAL_POLIZA, 0)), 0) AS RESTE
+                     FROM PR.PR_PLAN_PAGOS PP
+                    WHERE PP.COD_EMPRESA = cr.COD_EMPRESA AND PP.NUM_CREDITO = cr.NUM_CREDITO
+                      AND PP.IND_ESTADO = 'A' AND PP.NUM_CUOTA <> 0) X
+             WHERE cr.COD_AGENCIA = :codAgencia AND cr.NUM_CREDITO = :numCredito
+               AND cr.IND_ESTADO = 'C' AND cr.MON_SALDO = 0
+               AND X.NB > 0 AND X.RESTE > 0
+               AND X.CAPITAL = :capitalAttendu
+               AND X.CAPITAL <= cr.MON_CREDITO
+               AND (SELECT COUNT(*) FROM PR.PR_CREDITOS c2
+                     WHERE c2.COD_AGENCIA = cr.COD_AGENCIA AND c2.NUM_CREDITO = cr.NUM_CREDITO) = 1
+            """;
+
+    /**
+     * Ecrit le retablissement dans la PRODUCTION et rend le nombre de lignes modifiees : 1 = fait,
+     * 0 = SAF a refuse (le credit a change depuis le controle). L'appelant relit ensuite le
+     * dossier : c'est la relecture, pas ce compteur, qui fait foi.
+     */
+    public int retablirCreditCloture(String codAgencia, Long numCredito, BigDecimal capitalAttendu) {
+        io.digiservices.ebanking.config.SafRoutage.Cible avant =
+                io.digiservices.ebanking.config.SafRoutage.courante();
+        io.digiservices.ebanking.config.SafRoutage.forcer(
+                io.digiservices.ebanking.config.SafRoutage.Cible.PRODUCTION);
+        try {
+            return execute("portefeuille.retablirCreditCloture", () -> {
+                int lignes = primary.update(SQL_RETABLIR_CREDIT_CLOTURE, new MapSqlParameterSource()
+                        .addValue("codAgencia", codAgencia).addValue("numCredito", numCredito)
+                        .addValue("capitalAttendu", capitalAttendu));
+                log.warn("[RETABLISSEMENT] ECRITURE SAF PR.PR_CREDITOS credit {}/{} : solde {} , etat D, {} ligne(s)",
+                        codAgencia, numCredito, capitalAttendu, lignes);
+                return lignes;
+            });
+        } finally {
+            if (avant == null) {
+                io.digiservices.ebanking.config.SafRoutage.effacer();
+            } else {
+                io.digiservices.ebanking.config.SafRoutage.forcer(avant);
+            }
+        }
+    }
+
     /** Au-dela, le dossier ne montre que les recus les plus recents. */
     private static final int MAX_RECUS_DOSSIER = 200;
 
