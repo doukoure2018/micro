@@ -158,6 +158,19 @@ public class HabilitationService {
         throw new ApiException("Vous n'avez pas accès à cet écran");
     }
 
+    /**
+     * Vrai si le compte est rattache au departement operationnel de la DSIG. Sert aux ecritures
+     * dans SAF (retablissement d'un credit cloture), reservees a cette equipe : la question porte
+     * sur le rattachement du compte et non sur la matrice, pour qu'un reglage de la matrice, le
+     * poste « tout voir » de la responsable ou le role d'administrateur n'ouvrent pas ce droit.
+     */
+    public boolean estOperationnelDsig(String uuid) {
+        return repository.contexte(uuid)
+                .map(c -> "DSIG".equalsIgnoreCase(c.serviceOuVide())
+                        && "OPERATIONNEL".equals(c.departementCode()))
+                .orElse(false);
+    }
+
     public boolean peutUneDe(String uuid, String... rubriques) {
         Set<String> accordees = rubriques(uuid);
         for (String r : rubriques) {
