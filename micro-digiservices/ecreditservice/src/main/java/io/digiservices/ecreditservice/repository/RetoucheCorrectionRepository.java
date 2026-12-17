@@ -83,7 +83,7 @@ public class RetoucheCorrectionRepository {
                         WHERE cod_cliente = :codCliente
                         """)
                 .param("numId", f.getNumId()).param("typePiece", f.getTypePiece())
-                .param("nomCliente", f.getNomCliente()).param("nomClient", f.getNomClient()).param("prenomClient", f.getPrenomClient())
+                .param("nomCliente", io.digiservices.ecreditservice.validation.NomSaf.majuscules(f.getNomCliente())).param("nomClient", io.digiservices.ecreditservice.validation.NomSaf.majuscules(f.getNomClient())).param("prenomClient", io.digiservices.ecreditservice.validation.NomSaf.majuscules(f.getPrenomClient()))
                 .param("telPrincipal", f.getTelPrincipal()).param("telOtro", f.getTelOtro())
                 .param("fecVencim", f.getFecVencim()).param("fechNacimiento", f.getFechNacimiento())
                 .param("lieuxNaiss", f.getLieuxNaiss()).param("nationalite", f.getNationalite()).param("pays", f.getPays())

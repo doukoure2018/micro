@@ -146,7 +146,7 @@
                 <div class="grid">
                     <div class="col-12 md:col-4">
                         <label for="nomClient">Nom *</label>
-                        <input id="nomClient" type="text" pInputText formControlName="nomClient" class="w-full" />
+                        <input id="nomClient" type="text" pInputText formControlName="nomClient" class="w-full uppercase" (input)="enMajuscules('nomClient', $event)" />
                         <small class="p-error" *ngIf="f['nomClient'].touched && f['nomClient'].errors?.['required']">
                             Nom requis
                         </small>
@@ -154,7 +154,7 @@
 
                     <div class="col-12 md:col-4">
                         <label for="prenomClient">Prénom *</label>
-                        <input id="prenomClient" type="text" pInputText formControlName="prenomClient" class="w-full" />
+                        <input id="prenomClient" type="text" pInputText formControlName="prenomClient" class="w-full uppercase" (input)="enMajuscules('prenomClient', $event)" />
                         <small class="p-error"
                             *ngIf="f['prenomClient'].touched && f['prenomClient'].errors?.['required']">
                             Prénom requis
@@ -163,7 +163,7 @@
 
                     <div class="col-12 md:col-4">
                         <label for="nomCliente">Nom Complet *</label>
-                        <input id="nomCliente" type="text" pInputText formControlName="nomCliente" class="w-full" />
+                        <input id="nomCliente" type="text" pInputText formControlName="nomCliente" class="w-full uppercase" (input)="enMajuscules('nomCliente', $event)" />
                         <small class="p-error" *ngIf="f['nomCliente'].touched && f['nomCliente'].errors?.['required']">
                             Nom complet requis
                         </small>
