@@ -389,7 +389,7 @@ export class AppMenu {
         if (['AGENT_CREDIT', 'DA', 'DR', 'DG', 'SUPER_ADMIN'].includes(role) || this.estManager('DE')) {
             pilotage.push(
                 { label: 'Indicateurs mensuels', icon: 'pi pi-fw pi-table', routerLink: ['/dashboards/rapport-mensuel'] },
-                { label: "Rapport d'activité", icon: 'pi pi-fw pi-book', routerLink: ['/dashboards/rapport-activite'] }
+                { label: 'Rapport annuel', icon: 'pi pi-fw pi-book', routerLink: ['/dashboards/rapport-activite'] }
             );
         }
         // Synthese hebdomadaire de direction (V198) : le courriel du lundi, relisible a l'ecran.

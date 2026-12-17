@@ -246,7 +246,7 @@ export default [
     },
     {
         path: 'rapport-activite',
-        data: { breadcrumb: "Rapport d'activité", module: 'ACTIVITE' },
+        data: { breadcrumb: 'Rapport annuel', module: 'ACTIVITE' },
         loadComponent: () => import('./rapports/rapport-mensuel.component').then((c) => c.RapportMensuelComponent)
     },
     {
