@@ -377,6 +377,26 @@ jobs:
 
             # === FIN GARDE-FOUS ===
 
+            # Images AVANT tout le reste : ni migration ni arrêt tant qu'elles ne sont pas sur le
+            # serveur. Le 17/12/2026, le téléchargement se faisait après le « down » ; Docker Hub a
+            # refusé un jeton (erreur passagère), le script s'est arrêté là et toute la production
+            # est restée éteinte, conteneurs supprimés, jusqu'à une relance à la main. Désormais un
+            # téléchargement en échec, après 5 essais, arrête le déploiement en laissant les
+            # services actuels en ligne. Les conteneurs qui tournent gardent leur ancienne image :
+            # télécharger ne les touche pas.
+            echo "📥 Pulling all latest images (services still running)..."
+            essai=1
+            until sudo docker compose --env-file .env.prod pull; do
+              if [ "$essai" -ge 5 ]; then
+                echo "❌ Images introuvables après $essai essais : déploiement abandonné, les services actuels restent en ligne."
+                exit 1
+              fi
+              echo "⚠️ Téléchargement en échec (essai $essai/5), nouvel essai dans 20 s..."
+              essai=$((essai + 1))
+              sleep 20
+            done
+            echo "✅ Images téléchargées"
+
             # Migrations AVANT l'arrêt des services : si PostgreSQL tourne déjà, on migre
             # maintenant. En cas d'échec, on s'arrête ici -> les services actuels restent en
             # ligne (zéro coupure). Sinon (premier déploiement), on migrera après le démarrage
@@ -394,9 +414,7 @@ jobs:
             sudo docker compose --env-file .env.prod down --remove-orphans || true
             sudo docker network prune -f
 
-            # Pull images
-            echo "📥 Pulling all latest images..."
-            sudo docker compose --env-file .env.prod pull
+            # Les images ont été téléchargées plus haut, avant l'arrêt.
 
             # Clean old images
             sudo docker image prune -f
