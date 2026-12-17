@@ -78,6 +78,37 @@ public class IaSyntheseDossierService {
     });
     private volatile AnthropicClient client;
 
+    /**
+     * Roles a qui la synthese est cachee pour le moment (decision du 17/12/2026 : les directeurs
+     * d'agence ne la voient pas encore). La synthese continue d'etre preparee a chaque soumission,
+     * pour que les autres profils la relisent. Se regle par ECREDIT_IA_SYNTHESE_ROLES_MASQUES
+     * (liste separee par des virgules, vide = personne) sans relivrer de code.
+     */
+    @Value("${ecredit.ia.synthese.roles-masques:DA,RA}")
+    private String rolesMasques = "DA,RA";
+
+    private boolean masqueePour(String uuid) {
+        if (rolesMasques == null || rolesMasques.isBlank()) {
+            return false;
+        }
+        User user;
+        try {
+            user = userClient.getUserByUuid(uuid);
+        } catch (Exception e) {
+            // Role illisible : on cache plutot que de montrer a quelqu'un qui ne devrait pas voir.
+            return true;
+        }
+        if (user == null || user.getRole() == null) {
+            return true;
+        }
+        for (String role : rolesMasques.split(",")) {
+            if (role.trim().equalsIgnoreCase(user.getRole())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public IaSyntheseDossierService(IaSyntheseDossierRepository repository,
                                     AnalyseFinanciereService analyses,
                                     UserClient userClient,
@@ -143,8 +174,8 @@ public class IaSyntheseDossierService {
                 // Le DE est un MANAGER rattache au service DE ; la DSIG un MANAGER rattache au service DSIG.
                 || ("MANAGER".equals(user.getRole()) && user.getService() != null
                         && Set.of("DSIG", "DE").contains(user.getService().toUpperCase())));
-        if (!autorise) {
-            throw new ApiException("La synthèse IA ne peut être demandée que par un décideur du dossier (DA, RA, DR, DE, DG)");
+        if (!autorise || masqueePour(uuid)) {
+            throw new ApiException("La synthèse IA n'est pas ouverte à votre profil pour le moment");
         }
         if (!actif) {
             throw new ApiException("La synthèse IA n'est pas activée sur cet environnement");
@@ -156,12 +187,18 @@ public class IaSyntheseDossierService {
             throw new ApiException("Ce dossier n'a pas encore d'analyse financière à synthétiser");
         }
         lancer(demandeId, "REGENERATION", user.getUsername());
-        return derniere(demandeId);
+        return derniere(uuid, demandeId);
     }
 
     /** L'etat a afficher : la fonction est-elle active, et la derniere synthese du dossier s'il y en a une. */
-    public Map<String, Object> derniere(Long demandeId) {
+    public Map<String, Object> derniere(String uuid, Long demandeId) {
         Map<String, Object> r = new LinkedHashMap<>();
+        if (masqueePour(uuid)) {
+            // Meme reponse que si la fonction etait eteinte : l'ecran n'affiche alors rien.
+            r.put("actif", false);
+            r.put("synthese", null);
+            return r;
+        }
         r.put("actif", actif);
         Optional<Map<String, Object>> ligne = repository.derniere(demandeId);
         if (ligne.isEmpty()) {

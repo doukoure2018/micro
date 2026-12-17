@@ -325,6 +325,8 @@ services:
       # Synthese IA du dossier (V241) : eteinte tant que .env.prod ne pose pas les deux variables.
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       ECREDIT_IA_SYNTHESE_ACTIF: ${ECREDIT_IA_SYNTHESE_ACTIF:-false}
+      # Synthese IA cachee a ces roles pour le moment ; « ECREDIT_IA_SYNTHESE_ROLES_MASQUES= » (vide) la rouvre a tous.
+      ECREDIT_IA_SYNTHESE_ROLES_MASQUES: ${ECREDIT_IA_SYNTHESE_ROLES_MASQUES-DA,RA}
       # Retablissement d'un credit cloture (V242) : eteint tant que .env.prod ne pose pas la cle.
       SAF_RETABLISSEMENT_CLE: ${SAF_RETABLISSEMENT_CLE:-}
       # Cle presentee par ecreditservice pour appeler /ebanking/agri/** (photo mensuelle du
