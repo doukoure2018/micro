@@ -121,6 +121,21 @@ export class UpdateCorrectionRejetComponent implements OnInit {
     reprise = false;
     private router = inject(Router);
 
+    /**
+     * SAF porte le nom et le prénom de l'associé en majuscules : la saisie est mise en majuscules
+     * au fil de la frappe (le serveur le refait de toute façon avant l'envoi vers SAF).
+     */
+    enMajuscules(champ: string, event: Event): void {
+        const saisie = event.target as HTMLInputElement;
+        const majuscules = saisie.value.toLocaleUpperCase('fr-FR');
+        if (majuscules === saisie.value) return;
+        const debut = saisie.selectionStart;
+        const fin = saisie.selectionEnd;
+        saisie.value = majuscules;
+        saisie.setSelectionRange(debut, fin);
+        this.personneForm.get(champ)?.setValue(majuscules, { emitEvent: false });
+    }
+
     ngOnInit(): void {
         this.chargerSecteursSaf();
         this.chargerActivitesSaf();

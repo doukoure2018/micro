@@ -182,9 +182,9 @@ public class FicheSignaletiqueRepository {
         storedProcedure.setParameter("p_tel_principal", truncate(dto.getTelPrincipal(), 15));
         storedProcedure.setParameter("p_cod_cliente", truncate(dto.getCodCliente(), 15));
         storedProcedure.setParameter("p_tel_otro", truncate(dto.getTelOtro(), 15));
-        storedProcedure.setParameter("p_nom_cliente", truncate(dto.getNomCliente(), 80));
-        storedProcedure.setParameter("p_nom_client", truncate(dto.getNomClient(), 20));
-        storedProcedure.setParameter("p_prenom_client", truncate(dto.getPrenomClient(), 20));
+        storedProcedure.setParameter("p_nom_cliente", truncate(majuscules(dto.getNomCliente()), 80));
+        storedProcedure.setParameter("p_nom_client", truncate(majuscules(dto.getNomClient()), 20));
+        storedProcedure.setParameter("p_prenom_client", truncate(majuscules(dto.getPrenomClient()), 20));
         storedProcedure.setParameter("p_fec_vencim", dto.getFecVencim() != null ? Date.valueOf(dto.getFecVencim()) : null);
         storedProcedure.setParameter("p_fech_nacimiento", dto.getFechNacimiento() != null ? Date.valueOf(dto.getFechNacimiento()) : null);
         storedProcedure.setParameter("p_lieux_naiss", truncate(dto.getLieuxNaiss(), 30));
@@ -216,6 +216,15 @@ public class FicheSignaletiqueRepository {
         storedProcedure.setParameter("p_code_agence", truncate(dto.getCodeAgence(), 5));
         storedProcedure.setParameter("p_prov_serv_destino", truncate(dto.getProvServDestino(), 15));
         storedProcedure.setParameter("p_conjoint", truncate(dto.getConjoint(), 15));
+    }
+
+    /**
+     * SAF porte le nom et le prenom de l'associe en majuscules. Tout ce qui part vers la procedure
+     * passe ici : une saisie en minuscules ne doit jamais arriver telle quelle dans la fiche du membre.
+     */
+    static String majuscules(String valeur) {
+        if (valeur == null) return null;
+        return valeur.trim().replaceAll("\\s+", " ").toUpperCase(java.util.Locale.ROOT);
     }
 
     private String truncate(String value, int maxLength) {
