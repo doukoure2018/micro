@@ -175,3 +175,34 @@ export interface FiltresCreditsClotures {
     inclureCorriges: boolean;
     tout: boolean;
 }
+
+/** Un contrôle d'éligibilité du rétablissement, tel que le serveur l'a jugé sur SAF. */
+export interface ControleRetablissement {
+    code: string;
+    libelle: string;
+    passe: boolean;
+    constat: string | null;
+}
+
+/** Ce que le rétablissement d'un crédit clôturé écrirait dans SAF, sans rien écrire (lot 1). */
+export interface SimulationRetablissement {
+    eligible: boolean;
+    bloqueRefinancement: boolean;
+    motifRefus: string | null;
+    etatAvant: string | null;
+    soldeAvant: number | null;
+    dateClotureAvant: string | null;
+    etatApres: string | null;
+    soldeApres: number | null;
+    nbEcheances: number | null;
+    capitalOuvert: number | null;
+    interetsOuverts: number | null;
+    autresOuverts: number | null;
+    resteTotal: number | null;
+    interetsSeuls: boolean;
+    soldeCompteRemb: number | null;
+    compteCouvreLeReste: boolean;
+    creditSuivant: number | null;
+    ecritureProductionPossible: boolean | null;
+    controles: ControleRetablissement[];
+}

@@ -96,8 +96,9 @@ public class CreditClotureResteDuResource {
     public ResponseEntity<Response> dossier(@NotNull Authentication authentication,
                                             @PathVariable("id") Long id,
                                             HttpServletRequest request) {
+        var dossier = service.dossier(authentication.getName(), id);
         return ResponseEntity.ok(getResponse(request,
-                Map.of("dossier", service.dossier(authentication.getName(), id)),
+                Map.of("dossier", dossier, "retablissement", service.simulerRetablissement(dossier)),
                 "Dossier SAF du credit", OK));
     }
 
