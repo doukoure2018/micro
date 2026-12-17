@@ -55,7 +55,7 @@ class CreditClotureRetablissementServiceTest {
     @BeforeEach
     void preparer() {
         service = new CreditClotureRetablissementService(anomalies, repository, saf, users, slack,
-                new ObjectMapper().registerModule(new JavaTimeModule()));
+                new ObjectMapper().registerModule(new JavaTimeModule()), mock(HabilitationService.class));
         ReflectionTestUtils.setField(service, "cle", "cle-de-test");
         ReflectionTestUtils.setField(service, "plafondJour", 20);
         User admin = new User();
@@ -147,6 +147,72 @@ class CreditClotureRetablissementServiceTest {
         assertThatThrownBy(() -> service.retablir("admin", 7L, "Clôture à tort constatée", 532224L, false))
                 .hasMessageContaining("blocage doit être levé");
         verify(saf, never()).retablirCreditCloture(anyString(), anyLong(), any(), anyString());
+    }
+
+    private static CreditClotureRetablissementRepository.PourRetour retabli() {
+        return new CreditClotureRetablissementRepository.PourRetour(40L, 7L, "913", 532224L, "RETABLI",
+                "C", BigDecimal.ZERO, "D", BigDecimal.valueOf(16_500_000), 2,
+                BigDecimal.valueOf(16_500_000), BigDecimal.valueOf(18_232_500), 1);
+    }
+
+    private static DossierCreditClotureSafDto avecRecus(DossierCreditClotureSafDto d, int n) {
+        d.setNbRecusTotal(n);
+        return d;
+    }
+
+    @Test
+    void retour_remetLEtatInitial_quandRienNABouge() {
+        when(repository.pourRetour(40L)).thenReturn(Optional.of(retabli()));
+        when(saf.getDossierCreditCloture("913", 532224L))
+                .thenReturn(avecRecus(dossier("D", 16_500_000), 1), avecRecus(dossier("C", 0), 1));
+        when(saf.annulerRetablissement(eq("913"), eq(532224L), eq("C"), any(), any(), eq(2), any(), any(),
+                eq(1), eq("cle-de-test"))).thenReturn(Map.of("lignes", 1));
+
+        service.annuler("admin", 40L, "Rétablissement fait par erreur", 532224L);
+
+        verify(repository).annuler(eq(40L), eq(1L), anyString(), eq("Rétablissement fait par erreur"));
+    }
+
+    @Test
+    void retour_refuse_quandUnPaiementEstArrive() {
+        when(repository.pourRetour(40L)).thenReturn(Optional.of(retabli()));
+        when(saf.getDossierCreditCloture("913", 532224L)).thenReturn(avecRecus(dossier("D", 16_500_000), 2));
+
+        assertThatThrownBy(() -> service.annuler("admin", 40L, "Rétablissement fait par erreur", 532224L))
+                .hasMessageContaining("un paiement a été enregistré");
+        verify(saf, never()).annulerRetablissement(anyString(), anyLong(), anyString(), any(), any(),
+                org.mockito.ArgumentMatchers.anyInt(), any(), any(), org.mockito.ArgumentMatchers.anyInt(), anyString());
+        verify(repository, never()).annuler(anyLong(), anyLong(), anyString(), anyString());
+    }
+
+    @Test
+    void retour_refuse_quandLeCreditOuLEcheancierAChange() {
+        when(repository.pourRetour(40L)).thenReturn(Optional.of(retabli()));
+        when(saf.getDossierCreditCloture("913", 532224L)).thenReturn(avecRecus(dossier("D", 8_250_000), 1));
+        assertThatThrownBy(() -> service.annuler("admin", 40L, "Rétablissement fait par erreur", 532224L))
+                .hasMessageContaining("a été modifié depuis");
+
+        DossierCreditClotureSafDto planChange = avecRecus(dossier("D", 16_500_000), 1);
+        planChange.setEcheancesOuvertes(List.of(planChange.getEcheancesOuvertes().get(1)));
+        when(saf.getDossierCreditCloture("913", 532224L)).thenReturn(planChange);
+        assertThatThrownBy(() -> service.annuler("admin", 40L, "Rétablissement fait par erreur", 532224L))
+                .hasMessageContaining("l'échéancier ouvert a changé");
+        verify(repository, never()).annuler(anyLong(), anyLong(), anyString(), anyString());
+    }
+
+    @Test
+    void retour_safRefuse_leStatutResteRetabli() {
+        when(repository.pourRetour(40L)).thenReturn(Optional.of(retabli()));
+        when(saf.getDossierCreditCloture("913", 532224L)).thenReturn(avecRecus(dossier("D", 16_500_000), 1));
+        when(saf.annulerRetablissement(anyString(), anyLong(), anyString(), any(), any(),
+                org.mockito.ArgumentMatchers.anyInt(), any(), any(), org.mockito.ArgumentMatchers.anyInt(), anyString()))
+                .thenReturn(Map.of("lignes", 0));
+
+        assertThatThrownBy(() -> service.annuler("admin", 40L, "Rétablissement fait par erreur", 532224L))
+                .hasMessageContaining("Rien n'a été modifié");
+        assertThatThrownBy(() -> service.annuler("da", 40L, "Rétablissement fait par erreur", 532224L))
+                .hasMessageContaining("réservé à l'administrateur");
+        verify(repository, never()).annuler(anyLong(), anyLong(), anyString(), anyString());
     }
 
     @Test

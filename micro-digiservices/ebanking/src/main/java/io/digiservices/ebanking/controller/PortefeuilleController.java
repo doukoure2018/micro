@@ -379,8 +379,20 @@ public class PortefeuilleController {
             @PathVariable("numCredito") Long numCredito,
             @RequestParam("capitalAttendu") java.math.BigDecimal capitalAttendu,
             @org.springframework.web.bind.annotation.RequestHeader(name = EN_TETE_CLE_RETABLISSEMENT, required = false) String cle) {
-        // /ebanking/portefeuille/** n'exige aucun jeton : cette ECRITURE porte donc sa propre garde.
-        // Sans cle configuree sur le serveur, le retablissement est eteint et tout appel est refuse.
+        ResponseEntity<java.util.Map<String, Object>> refus = refusRetablissement(cle, codAgencia, numCredito);
+        if (refus != null) {
+            return refus;
+        }
+        int lignes = repository.retablirCreditCloture(codAgencia, numCredito, capitalAttendu);
+        return ResponseEntity.ok(java.util.Map.of("lignes", lignes));
+    }
+
+    /**
+     * La garde des deux ECRITURES du retablissement. /ebanking/portefeuille/** n'exige aucun
+     * jeton : elles portent donc leur propre cle. Sans cle configuree sur le serveur, la fonction
+     * est eteinte et tout appel est refuse. Rend null quand l'appel est admis.
+     */
+    private ResponseEntity<java.util.Map<String, Object>> refusRetablissement(String cle, String codAgencia, Long numCredito) {
         if (cleRetablissement == null || cleRetablissement.isBlank()) {
             log.warn("[RETABLISSEMENT] Appel refuse pour {}/{} : fonction eteinte (aucune cle configuree)", codAgencia, numCredito);
             return ResponseEntity.status(org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE)
@@ -393,7 +405,31 @@ public class PortefeuilleController {
             return ResponseEntity.status(org.springframework.http.HttpStatus.FORBIDDEN)
                     .body(java.util.Map.of("message", "Acces refuse"));
         }
-        int lignes = repository.retablirCreditCloture(codAgencia, numCredito, capitalAttendu);
+        return null;
+    }
+
+    /**
+     * Remet a son etat initial UN credit retabli par digi (ecriture dans PR.PR_CREDITOS,
+     * PRODUCTION). SAF refuse si le credit, son echeancier ou ses recus ont change depuis.
+     */
+    @org.springframework.web.bind.annotation.PostMapping("/credits/{codAgencia}/{numCredito}/annuler-retablissement")
+    public ResponseEntity<java.util.Map<String, Object>> annulerRetablissement(
+            @PathVariable("codAgencia") String codAgencia,
+            @PathVariable("numCredito") Long numCredito,
+            @RequestParam("etatAvant") String etatAvant,
+            @RequestParam("soldeAvant") java.math.BigDecimal soldeAvant,
+            @RequestParam("soldeEcrit") java.math.BigDecimal soldeEcrit,
+            @RequestParam("nbEcheances") int nbEcheances,
+            @RequestParam("capitalOuvert") java.math.BigDecimal capitalOuvert,
+            @RequestParam("resteTotal") java.math.BigDecimal resteTotal,
+            @RequestParam("nbRecus") int nbRecus,
+            @org.springframework.web.bind.annotation.RequestHeader(name = EN_TETE_CLE_RETABLISSEMENT, required = false) String cle) {
+        ResponseEntity<java.util.Map<String, Object>> refus = refusRetablissement(cle, codAgencia, numCredito);
+        if (refus != null) {
+            return refus;
+        }
+        int lignes = repository.annulerRetablissement(codAgencia, numCredito, etatAvant, soldeAvant, soldeEcrit,
+                nbEcheances, capitalOuvert, resteTotal, nbRecus);
         return ResponseEntity.ok(java.util.Map.of("lignes", lignes));
     }
 

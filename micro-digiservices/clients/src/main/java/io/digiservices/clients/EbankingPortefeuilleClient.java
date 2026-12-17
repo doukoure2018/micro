@@ -117,6 +117,20 @@ public interface EbankingPortefeuilleClient {
             @RequestParam("capitalAttendu") java.math.BigDecimal capitalAttendu,
             @org.springframework.web.bind.annotation.RequestHeader("X-Retablissement-Cle") String cle);
 
+    /** ECRITURE SAF : remet un credit retabli a son etat initial ; {@code lignes} = 1 si ecrit, 0 si SAF refuse. */
+    @org.springframework.web.bind.annotation.PostMapping("/ebanking/portefeuille/credits/{codAgencia}/{numCredito}/annuler-retablissement")
+    java.util.Map<String, Object> annulerRetablissement(
+            @org.springframework.web.bind.annotation.PathVariable("codAgencia") String codAgencia,
+            @org.springframework.web.bind.annotation.PathVariable("numCredito") Long numCredito,
+            @RequestParam("etatAvant") String etatAvant,
+            @RequestParam("soldeAvant") java.math.BigDecimal soldeAvant,
+            @RequestParam("soldeEcrit") java.math.BigDecimal soldeEcrit,
+            @RequestParam("nbEcheances") int nbEcheances,
+            @RequestParam("capitalOuvert") java.math.BigDecimal capitalOuvert,
+            @RequestParam("resteTotal") java.math.BigDecimal resteTotal,
+            @RequestParam("nbRecus") int nbRecus,
+            @org.springframework.web.bind.annotation.RequestHeader("X-Retablissement-Cle") String cle);
+
     /** Comptes ouverts dans une agence differente de celle du client (PRODUCTION forcee dans le depot). */
     @GetMapping("/ebanking/portefeuille/comptes-hors-agence")
     List<io.digiservices.clients.portefeuille.CompteHorsAgenceDto> getComptesHorsAgence();
