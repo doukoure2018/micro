@@ -1,4 +1,4 @@
-import { CompteurCloture, DossierCreditCloture, FiltresCreditsClotures, LigneCreditCloture, SituationCreditsClotures } from '@/interface/credit-cloture-reste-du';
+import { CompteurCloture, DossierCreditCloture, FiltresCreditsClotures, LigneCreditCloture, SimulationRetablissement, SituationCreditsClotures } from '@/interface/credit-cloture-reste-du';
 import { IResponse } from '@/interface/response';
 import { UserService } from '@/service/user.service';
 import { CommonModule } from '@angular/common';
@@ -339,6 +339,44 @@ import { TooltipModule } from 'primeng/tooltip';
             </p-table>
             <p *ngIf="!d.recus.length" class="text-red-600 text-sm">Aucun reçu : le crédit a été clôturé sans paiement enregistré.</p>
 
+            @if (retablissement(); as s) {
+            <div class="border-1 border-round p-3 mt-4" [ngClass]="s.eligible && !s.bloqueRefinancement ? 'border-teal-300 bg-teal-50' : 'border-orange-300 bg-orange-50'">
+                <div class="flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                    <div class="font-semibold"><i class="pi pi-replay mr-2"></i>Rétablissement du crédit — ce qui serait écrit dans SAF</div>
+                    <p-tag *ngIf="s.eligible && !s.bloqueRefinancement" value="Peut être rétabli" severity="success"></p-tag>
+                    <p-tag *ngIf="s.eligible && s.bloqueRefinancement" value="Bloqué : refinancement probable" severity="warn"></p-tag>
+                    <p-tag *ngIf="!s.eligible" value="Ne peut pas être rétabli" severity="danger"></p-tag>
+                </div>
+                <p *ngIf="s.motifRefus" class="text-sm m-0 mb-2" [ngClass]="s.eligible ? 'text-orange-700' : 'text-red-700'">{{ s.motifRefus }}</p>
+
+                <table *ngIf="s.eligible" class="w-full text-sm mb-2" style="border-collapse: collapse">
+                    <tr class="text-gray-500"><th class="text-left py-1">Champ de PR.PR_CREDITOS</th><th class="text-right">Avant</th><th class="text-right">Après</th></tr>
+                    <tr><td class="py-1">MON_SALDO (solde)</td><td class="text-right">{{ s.soldeAvant | number: '1.0-0' }}</td><td class="text-right font-semibold">{{ s.soldeApres | number: '1.0-0' }}</td></tr>
+                    <tr><td class="py-1">IND_ESTADO (état)</td><td class="text-right">{{ s.etatAvant }}</td><td class="text-right font-semibold">{{ s.etatApres }}</td></tr>
+                </table>
+                <p *ngIf="s.eligible" class="text-sm m-0 mb-2">
+                    Solde remis = capital des {{ s.nbEcheances }} échéance(s) ouverte(s). Les intérêts ({{ s.interetsOuverts | number: '1.0-0' }} GNF) restent portés par l'échéancier.
+                    <span *ngIf="s.interetsSeuls" class="font-semibold"> Il ne reste que des intérêts : seul l'état change, le solde reste nul.</span>
+                    <span *ngIf="s.compteCouvreLeReste"> Le compte de remboursement couvre le reste dû : un prélèvement peut suivre le rétablissement.</span>
+                </p>
+
+                <div class="text-xs text-gray-500 uppercase mb-1">Contrôles, relus dans SAF à l'instant</div>
+                <ul class="list-none p-0 m-0 text-sm">
+                    <li *ngFor="let c of s.controles" class="mb-1">
+                        <i class="pi mr-2" [ngClass]="c.passe ? 'pi-check-circle text-green-600' : 'pi-times-circle text-red-600'"></i>
+                        <span class="font-medium">{{ c.libelle }}</span><span class="text-gray-600"> — {{ c.constat }}</span>
+                    </li>
+                </ul>
+
+                <p class="text-xs text-gray-600 mt-2 mb-0">
+                    Simulation seulement : rien n'est écrit dans SAF à cette étape.
+                    <span *ngIf="s.ecritureProductionPossible === true">Le compte SAF de digi a le droit de modifier PR.PR_CREDITOS.</span>
+                    <span *ngIf="s.ecritureProductionPossible === false" class="text-red-700">Le compte SAF de digi n'a pas le droit de modifier PR.PR_CREDITOS : le droit est à demander à l'équipe SAF avant le rétablissement.</span>
+                    <span *ngIf="s.ecritureProductionPossible === null">Le droit d'écriture du compte SAF de digi n'a pas pu être lu.</span>
+                </p>
+            </div>
+            }
+
             <p class="text-xs text-gray-500 mt-3">
                 Lecture directe de la base de production SAF, à l'instant. Les codes d'opération dont le sens n'est pas établi sont affichés tels quels.
                 La régularisation se fait dans SAF : digi lit la base, il n'y écrit pas.
@@ -374,6 +412,8 @@ export class CreditsCloturesResteDuComponent implements OnInit {
     readonly envoiSuivi = signal(false);
     readonly choisie = signal<LigneCreditCloture | null>(null);
     readonly dossier = signal<DossierCreditCloture | null>(null);
+    /** Lot 1 du rétablissement : ce qui serait écrit dans SAF, jugé par le serveur sur le dossier lu à l'instant. */
+    readonly retablissement = signal<SimulationRetablissement | null>(null);
     readonly chargementDossier = signal(false);
 
     famille: string | null = null;
@@ -500,6 +540,7 @@ export class CreditsCloturesResteDuComponent implements OnInit {
 
     ouvrirDossier(ligne: LigneCreditCloture): void {
         this.dossier.set(null);
+        this.retablissement.set(null);
         this.dialogueDossier = true;
         this.chargementDossier.set(true);
         this.userService
@@ -508,6 +549,7 @@ export class CreditsCloturesResteDuComponent implements OnInit {
             .subscribe({
                 next: (r: IResponse) => {
                     this.dossier.set(((r.data as any)?.dossier as DossierCreditCloture) || null);
+                    this.retablissement.set(((r.data as any)?.retablissement as SimulationRetablissement) || null);
                     this.chargementDossier.set(false);
                 },
                 error: (err) => {

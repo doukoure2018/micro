@@ -425,6 +425,25 @@ public class CreditClotureResteDuService {
      * automatique, et surtout le solde du compte de remboursement — c'est lui qui dit si la
      * regularisation peut se faire tout de suite.
      */
+    /**
+     * Ce que le retablissement de ce credit ecrirait dans SAF, sans rien ecrire (lot 1) : les
+     * controles d'eligibilite et les valeurs avant / apres, calcules sur le dossier lu a l'instant.
+     * Le droit d'ecriture du compte SAF de digi est joint quand SAF sait le dire.
+     */
+    public io.digiservices.clients.portefeuille.SimulationRetablissementDto simulerRetablissement(
+            DossierCreditClotureSafDto dossier) {
+        var simulation = io.digiservices.clients.portefeuille.RetablissementCreditCloture.simuler(dossier);
+        try {
+            Object ecriture = portefeuilleClient.getCapaciteRetablissementCredit().get("ecriture");
+            if (ecriture instanceof Boolean b) {
+                simulation.setEcritureProductionPossible(b);
+            }
+        } catch (Exception e) {
+            log.warn("[CREDIT CLOTURE] Droit d'ecriture SAF illisible : {}", e.getMessage());
+        }
+        return simulation;
+    }
+
     public DossierCreditClotureSafDto dossier(String uuid, Long id) {
         verifierLecture(uuid);
         String[] cle = repository.cle(id)

@@ -105,6 +105,10 @@ public interface EbankingPortefeuilleClient {
             @org.springframework.web.bind.annotation.PathVariable("codAgencia") String codAgencia,
             @org.springframework.web.bind.annotation.PathVariable("numCredito") Long numCredito);
 
+    /** Retablissement d'un credit cloture : {@code ecriture} = droit de modifier PR.PR_CREDITOS (absent si illisible). */
+    @GetMapping("/ebanking/portefeuille/capacites/retablissement-credit")
+    java.util.Map<String, Object> getCapaciteRetablissementCredit();
+
     /** Comptes ouverts dans une agence differente de celle du client (PRODUCTION forcee dans le depot). */
     @GetMapping("/ebanking/portefeuille/comptes-hors-agence")
     List<io.digiservices.clients.portefeuille.CompteHorsAgenceDto> getComptesHorsAgence();

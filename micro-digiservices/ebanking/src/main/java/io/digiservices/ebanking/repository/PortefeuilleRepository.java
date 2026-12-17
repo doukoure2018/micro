@@ -1393,6 +1393,35 @@ public class PortefeuilleRepository {
             WHERE r.COD_EMPRESA = :codEmpresa AND r.NUM_CREDITO = :numCredito
             """;
 
+    /**
+     * Le compte SAF de digi peut-il modifier PR.PR_CREDITOS en PRODUCTION ? Lu dans le catalogue de
+     * SQL Server (HAS_PERMS_BY_NAME), sans rien ecrire : c'est le prealable du retablissement d'un
+     * credit cloture. Rend null si SAF ne repond pas, pour ne jamais annoncer un droit a tort.
+     */
+    public Boolean ecritureCreditosPossible() {
+        io.digiservices.ebanking.config.SafRoutage.Cible avant =
+                io.digiservices.ebanking.config.SafRoutage.courante();
+        io.digiservices.ebanking.config.SafRoutage.forcer(
+                io.digiservices.ebanking.config.SafRoutage.Cible.PRODUCTION);
+        try {
+            return execute("portefeuille.ecritureCreditosPossible", () -> {
+                Number droit = primary.queryForObject(
+                        "SELECT HAS_PERMS_BY_NAME('PR.PR_CREDITOS', 'OBJECT', 'UPDATE')",
+                        new MapSqlParameterSource(), Number.class);
+                return droit == null ? null : droit.intValue() == 1;
+            });
+        } catch (Exception e) {
+            log.warn("[RETABLISSEMENT] Droit d'ecriture sur PR.PR_CREDITOS illisible : {}", e.getMessage());
+            return null;
+        } finally {
+            if (avant == null) {
+                io.digiservices.ebanking.config.SafRoutage.effacer();
+            } else {
+                io.digiservices.ebanking.config.SafRoutage.forcer(avant);
+            }
+        }
+    }
+
     /** Au-dela, le dossier ne montre que les recus les plus recents. */
     private static final int MAX_RECUS_DOSSIER = 200;
 

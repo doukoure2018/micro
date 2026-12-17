@@ -347,6 +347,21 @@ public class PortefeuilleController {
                 .orElseGet(() -> ResponseEntity.notFound().build());
     }
 
+    /**
+     * Retablissement d'un credit cloture : le compte SAF de digi peut-il ecrire dans
+     * PR.PR_CREDITOS en production ? Lecture du catalogue seulement ; {@code ecriture} est absent
+     * quand SAF n'a pas repondu.
+     */
+    @GetMapping("/capacites/retablissement-credit")
+    public ResponseEntity<java.util.Map<String, Object>> getCapaciteRetablissementCredit() {
+        java.util.Map<String, Object> reponse = new java.util.HashMap<>();
+        Boolean ecriture = repository.ecritureCreditosPossible();
+        if (ecriture != null) {
+            reponse.put("ecriture", ecriture);
+        }
+        return ResponseEntity.ok(reponse);
+    }
+
     /** Comptes ouverts hors de l'agence du client : lecture de la PRODUCTION, forcee dans le depot. */
     @GetMapping("/comptes-hors-agence")
     public ResponseEntity<List<io.digiservices.clients.portefeuille.CompteHorsAgenceDto>> getComptesHorsAgence() {
