@@ -126,6 +126,10 @@ feign:
 
 # Aiguillage SAF (DSIG 21/10/2026) : production pour les ecritures et les chemins listes, sauvegarde pour le reste.
 saf:
+  # Retablissement d'un credit cloture (ecriture dans PR.PR_CREDITOS) : cle interne partagee avec
+  # ecreditservice. Vide = fonction eteinte, tout appel est refuse.
+  retablissement:
+    cle: ${SAF_RETABLISSEMENT_CLE:}
   sauvegarde:
     active: ${SAF_SAUVEGARDE_ACTIVE:false}
     chemins-production:

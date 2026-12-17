@@ -2318,6 +2318,13 @@ export class UserService {
         <Observable<IResponse>>this.http.post<IResponse>(`${this.server}/ecredit/credits-clotures-reste-du/verifier-prises-en-charge`, {}).pipe(catchError(this.handleError));
     getDossierCreditCloture$ = (id: number) =>
         <Observable<IResponse>>this.http.get<IResponse>(`${this.server}/ecredit/credits-clotures-reste-du/${id}/dossier`).pipe(catchError(this.handleError));
+    /** V242 : rétablit le crédit dans SAF (solde = capital ouvert, état C → D). Réservé à l'administrateur. */
+    retablirCreditCloture$ = (id: number, motif: string, numeroConfirme: number, leverRefinancement: boolean) =>
+        <Observable<IResponse>>(
+            this.http
+                .post<IResponse>(`${this.server}/ecredit/credits-clotures-reste-du/${id}/retablir`, {}, { params: { motif, numeroConfirme, leverRefinancement } })
+                .pipe(catchError(this.handleError))
+        );
     exportCreditsClotures$ = (f: FiltresCreditsClotures) =>
         this.http.get(`${this.server}/ecredit/credits-clotures-reste-du/export`, { params: this.paramsClotures(f), responseType: 'blob', observe: 'response' });
     private paramsClotures(f: FiltresCreditsClotures): Record<string, string | boolean> {

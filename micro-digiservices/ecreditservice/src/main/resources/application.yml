@@ -216,6 +216,11 @@ feign:
 # interne du perimetre agricole : rien a ajouter dans .env.prod.
 # Defaut vide => fail-closed (401), jamais d'ouverture par omission.
 ecredit:
+  # Retablissement d'un credit cloture avec reste du (V242) : digi ECRIT dans SAF. Eteint tant que
+  # la cle interne, partagee avec ebanking, n'est pas posee dans .env.prod.
+  retablissement:
+    cle: ${SAF_RETABLISSEMENT_CLE:}
+    plafond-jour: ${ECREDIT_RETABLISSEMENT_PLAFOND_JOUR:20}
   agri:
     api-key: ${ECREDIT_AGRI_API_KEY:}
   # Cle presentee par l'OUTIL DE BUREAU pour pousser ses photos d'ecarts (V217), sur

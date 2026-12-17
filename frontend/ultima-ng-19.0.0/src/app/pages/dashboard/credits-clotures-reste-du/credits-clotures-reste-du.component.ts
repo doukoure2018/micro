@@ -1,4 +1,4 @@
-import { CompteurCloture, DossierCreditCloture, FiltresCreditsClotures, LigneCreditCloture, SimulationRetablissement, SituationCreditsClotures } from '@/interface/credit-cloture-reste-du';
+import { CompteurCloture, DossierCreditCloture, DroitsRetablissement, FiltresCreditsClotures, LigneCreditCloture, SimulationRetablissement, SituationCreditsClotures } from '@/interface/credit-cloture-reste-du';
 import { IResponse } from '@/interface/response';
 import { UserService } from '@/service/user.service';
 import { CommonModule } from '@angular/common';
@@ -252,6 +252,36 @@ import { TooltipModule } from 'primeng/tooltip';
             }
         </div>
 
+        <p-dialog header="Rétablir le crédit dans SAF" [(visible)]="dialogueRetablissement" [modal]="true" [style]="{ width: '34rem' }">
+            @if (dossier(); as d) {
+            @if (retablissement(); as s) {
+            <p class="m-0 mb-3">
+                Vous allez <strong>écrire dans la base de production SAF</strong> pour le crédit <strong>{{ d.numCredito }}</strong> ({{ d.nomCliente }}) :
+                solde {{ s.soldeAvant | number: '1.0-0' }} → <strong>{{ s.soldeApres | number: '1.0-0' }} GNF</strong>, état {{ s.etatAvant }} → <strong>{{ s.etatApres }}</strong>.
+            </p>
+            <p *ngIf="s.interetsSeuls" class="text-sm text-orange-700 m-0 mb-3">Il ne reste que des intérêts : seul l'état change, le solde reste nul.</p>
+            <div class="field mb-3">
+                <label class="block mb-1 font-medium">Motif (obligatoire, 10 caractères au moins)</label>
+                <textarea pTextarea [(ngModel)]="motifRetablissement" rows="3" class="w-full" maxlength="500"></textarea>
+            </div>
+            <div class="field mb-3">
+                <label class="block mb-1 font-medium">Retapez le numéro du crédit pour confirmer</label>
+                <input pInputText type="text" inputmode="numeric" [(ngModel)]="numeroRetablissement" class="w-full" autocomplete="off" />
+            </div>
+            <div *ngIf="s.bloqueRefinancement" class="p-2 border-round bg-orange-100 mb-3 text-sm">
+                <label class="flex align-items-start gap-2">
+                    <input type="checkbox" [(ngModel)]="leverRefinancement" class="mt-1" />
+                    <span>Un crédit suivant (n° {{ s.creditSuivant }}) existe pour ce membre. Je confirme avoir vérifié qu'il n'a pas repris cette dette et je lève le blocage.</span>
+                </label>
+            </div>
+            <div class="flex justify-content-end gap-2">
+                <button pButton label="Annuler" class="p-button-text" (click)="dialogueRetablissement = false" [disabled]="envoiRetablissement()"></button>
+                <button pButton icon="pi pi-check" label="Écrire dans SAF" class="p-button-danger" [loading]="envoiRetablissement()" [disabled]="!retablissementPret(d.numCredito, s.bloqueRefinancement)" (click)="confirmerRetablissement()"></button>
+            </div>
+            }
+            }
+        </p-dialog>
+
         <p-dialog header="Ce que SAF dit maintenant" [(visible)]="dialogueDossier" [modal]="true" [style]="{ width: '60rem' }">
             <div *ngIf="chargementDossier()" class="text-center py-4"><i class="pi pi-spin pi-spinner text-2xl"></i></div>
             @if (dossier(); as d) {
@@ -368,8 +398,19 @@ import { TooltipModule } from 'primeng/tooltip';
                     </li>
                 </ul>
 
+                @if (droits(); as dr) {
+                <div *ngIf="dr.dernier as der" class="text-sm mt-2 p-2 border-round" [ngClass]="der.statut === 'RETABLI' ? 'bg-green-100' : 'bg-orange-100'">
+                    <span class="font-semibold">Dernier rétablissement : {{ libelleStatutRetablissement(der.statut) }}</span>
+                    le {{ der.createdAt | date: 'dd/MM/yyyy à HH:mm' }} par {{ der.parNom || '—' }}.
+                    <span *ngIf="der.erreur"> {{ der.erreur }}</span>
+                </div>
+                <div *ngIf="dr.peutRetablir && s.eligible" class="mt-3">
+                    <button pButton icon="pi pi-replay" label="Rétablir ce crédit dans SAF" class="p-button-sm" [ngClass]="s.bloqueRefinancement ? 'p-button-warning' : ''" (click)="ouvrirRetablissement()"></button>
+                </div>
+                }
+
                 <p class="text-xs text-gray-600 mt-2 mb-0">
-                    Simulation seulement : rien n'est écrit dans SAF à cette étape.
+                    Rien n'est écrit dans SAF tant que le rétablissement n'est pas confirmé.
                     <span *ngIf="s.ecritureProductionPossible === true">Le compte SAF de digi a le droit de modifier PR.PR_CREDITOS.</span>
                     <span *ngIf="s.ecritureProductionPossible === false" class="text-red-700">Le compte SAF de digi n'a pas le droit de modifier PR.PR_CREDITOS : le droit est à demander à l'équipe SAF avant le rétablissement.</span>
                     <span *ngIf="s.ecritureProductionPossible === null">Le droit d'écriture du compte SAF de digi n'a pas pu être lu.</span>
@@ -379,7 +420,7 @@ import { TooltipModule } from 'primeng/tooltip';
 
             <p class="text-xs text-gray-500 mt-3">
                 Lecture directe de la base de production SAF, à l'instant. Les codes d'opération dont le sens n'est pas établi sont affichés tels quels.
-                La régularisation se fait dans SAF : digi lit la base, il n'y écrit pas.
+                Digi n'écrit dans SAF que par le rétablissement confirmé d'un crédit, réservé à l'administrateur et tracé.
             </p>
             }
         </p-dialog>
@@ -414,6 +455,14 @@ export class CreditsCloturesResteDuComponent implements OnInit {
     readonly dossier = signal<DossierCreditCloture | null>(null);
     /** Lot 1 du rétablissement : ce qui serait écrit dans SAF, jugé par le serveur sur le dossier lu à l'instant. */
     readonly retablissement = signal<SimulationRetablissement | null>(null);
+    /** Lot 2 : la fonction est-elle activée, ce compte peut-il rétablir, et le dernier rétablissement du crédit. */
+    readonly droits = signal<DroitsRetablissement | null>(null);
+    readonly envoiRetablissement = signal(false);
+    dialogueRetablissement = false;
+    motifRetablissement = '';
+    numeroRetablissement = '';
+    leverRefinancement = false;
+    private ligneDossier: LigneCreditCloture | null = null;
     readonly chargementDossier = signal(false);
 
     famille: string | null = null;
@@ -538,9 +587,50 @@ export class CreditsCloturesResteDuComponent implements OnInit {
             });
     }
 
+    libelleStatutRetablissement(statut: string): string {
+        return { EN_COURS: 'en cours', RETABLI: 'crédit rétabli', ECHEC: 'échec, rien écrit', A_VERIFIER: 'à vérifier dans SAF', ANNULE: 'annulé' }[statut] || statut;
+    }
+
+    ouvrirRetablissement(): void {
+        this.motifRetablissement = '';
+        this.numeroRetablissement = '';
+        this.leverRefinancement = false;
+        this.dialogueRetablissement = true;
+    }
+
+    /** Le bouton d'écriture ne s'allume que motif saisi, numéro retapé à l'identique et blocage levé s'il y en a un. */
+    retablissementPret(numCredito: number, bloque: boolean): boolean {
+        return this.motifRetablissement.trim().length >= 10 && this.numeroRetablissement.trim() === String(numCredito) && (!bloque || this.leverRefinancement);
+    }
+
+    confirmerRetablissement(): void {
+        const ligne = this.ligneDossier;
+        if (!ligne || this.envoiRetablissement()) return;
+        this.envoiRetablissement.set(true);
+        this.userService
+            .retablirCreditCloture$(ligne.id, this.motifRetablissement.trim(), Number(this.numeroRetablissement.trim()), this.leverRefinancement)
+            .pipe(takeUntilDestroyed(this.destroyRef))
+            .subscribe({
+                next: (r: IResponse) => {
+                    this.envoiRetablissement.set(false);
+                    this.dialogueRetablissement = false;
+                    this.messageService.add({ severity: 'success', summary: 'Crédit rétabli', detail: r.message || 'Le crédit est de nouveau en cours dans SAF', life: 8000 });
+                    this.ouvrirDossier(ligne);
+                    this.charger();
+                },
+                error: (err) => {
+                    this.envoiRetablissement.set(false);
+                    this.messageService.add({ severity: 'error', summary: 'Rétablissement refusé', detail: err || "SAF n'a pas répondu", life: 12000 });
+                    this.ouvrirDossier(ligne);
+                }
+            });
+    }
+
     ouvrirDossier(ligne: LigneCreditCloture): void {
         this.dossier.set(null);
         this.retablissement.set(null);
+        this.droits.set(null);
+        this.ligneDossier = ligne;
         this.dialogueDossier = true;
         this.chargementDossier.set(true);
         this.userService
@@ -550,6 +640,7 @@ export class CreditsCloturesResteDuComponent implements OnInit {
                 next: (r: IResponse) => {
                     this.dossier.set(((r.data as any)?.dossier as DossierCreditCloture) || null);
                     this.retablissement.set(((r.data as any)?.retablissement as SimulationRetablissement) || null);
+                    this.droits.set(((r.data as any)?.droitsRetablissement as DroitsRetablissement) || null);
                     this.chargementDossier.set(false);
                 },
                 error: (err) => {
