@@ -236,6 +236,8 @@ ecredit:
       api-key: ${ANTHROPIC_API_KEY:}
     synthese:
       actif: ${ECREDIT_IA_SYNTHESE_ACTIF:false}
+      # Roles a qui la synthese est cachee pour le moment (vide = personne).
+      roles-masques: ${ECREDIT_IA_SYNTHESE_ROLES_MASQUES:DA,RA}
       modele: ${ECREDIT_IA_SYNTHESE_MODELE:claude-opus-5-5}
       effort: ${ECREDIT_IA_SYNTHESE_EFFORT:low}
 

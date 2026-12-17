@@ -26,7 +26,7 @@ public class IaSyntheseDossierResource {
     @GetMapping("/{demandeId}")
     public ResponseEntity<Response> derniere(@NotNull Authentication authentication, @PathVariable Long demandeId,
                                              HttpServletRequest request) {
-        return ResponseEntity.ok(getResponse(request, service.derniere(demandeId), "Synthèse IA", OK));
+        return ResponseEntity.ok(getResponse(request, service.derniere(authentication.getName(), demandeId), "Synthèse IA", OK));
     }
 
     @PostMapping("/{demandeId}/regenerer")
