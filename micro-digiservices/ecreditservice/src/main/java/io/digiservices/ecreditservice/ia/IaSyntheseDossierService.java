@@ -55,7 +55,7 @@ import java.util.concurrent.Executors;
 @Slf4j
 public class IaSyntheseDossierService {
 
-    static final String VERSION_PROMPT = "v1";
+    static final String VERSION_PROMPT = "v2";
     private static final Set<String> ROLES_REGENERATION = Set.of("DA", "RA", "DR", "SUPER_ADMIN");
 
     private final IaSyntheseDossierRepository repository;
