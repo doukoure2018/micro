@@ -7,7 +7,7 @@ import io.digiservices.clients.portefeuille.PortefeuilleEcheanceDto;
 import io.digiservices.clients.portefeuille.PortefeuilleIndicateursDto;
 import io.digiservices.ebanking.exception.BlogAPIException;
 import io.digiservices.ebanking.repository.PortefeuilleRepository;
-import lombok.AllArgsConstructor;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -28,7 +28,7 @@ import java.util.List;
  */
 @RestController
 @RequestMapping("/ebanking/portefeuille")
-@AllArgsConstructor
+@RequiredArgsConstructor
 @Slf4j
 public class PortefeuilleController {
 
