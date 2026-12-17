@@ -43,7 +43,7 @@ interface GroupeAgence {
             <!-- En-tête : période, actions globales -->
             <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
                 <div>
-                    <h2 class="text-xl font-semibold m-0">{{ estActivite() ? "Rapport d'activité du point de service" : 'Indicateurs mensuels' }}</h2> <app-donnees-saf></app-donnees-saf>
+                    <h2 class="text-xl font-semibold m-0">{{ estActivite() ? 'Rapport annuel du point de service' : 'Indicateurs mensuels' }}</h2> <app-donnees-saf></app-donnees-saf>
                     <div class="text-sm text-gray-500">
                         <ng-container *ngIf="data()?.peutSaisir && !estActivite()">Saisissez les 13 rubriques de chaque point de service ; tout s'enregistre en brouillon au fil de la saisie. Soumettez l'agence quand tout est complet.</ng-container>
                         <ng-container *ngIf="data()?.peutSaisir && estActivite()">Remplissez le mois bloc par bloc ; une case vide vaut 0, tout s'enregistre en brouillon au fil de la saisie. Les blocs trimestriels n'apparaissent qu'en mars, juin, septembre et décembre ; les soldes d'ouverture en janvier.</ng-container>
@@ -55,7 +55,7 @@ interface GroupeAgence {
                     <p-select [options]="moisOptions" [ngModel]="mois()" (ngModelChange)="changerPeriode($event, annee())" optionLabel="label" optionValue="value" styleClass="w-40" appendTo="body"></p-select>
                     <p-select [options]="anneeOptions" [ngModel]="annee()" (ngModelChange)="changerPeriode(mois(), $event)" optionLabel="label" optionValue="value" styleClass="w-28" appendTo="body"></p-select>
                     <button pButton icon="pi pi-refresh" class="p-button-text" (click)="charger()" [loading]="loading()" pTooltip="Recharger"></button>
-                    <button *ngIf="data()?.peutDesigner" pButton icon="pi pi-user-edit" label="Agents saisissants" class="p-button-outlined" (click)="ouvrirDesignations()" pTooltip="Désigner, par point de service, les agents de crédit qui saisissent les indicateurs et le rapport d'activité"></button>
+                    <button *ngIf="data()?.peutDesigner" pButton icon="pi pi-user-edit" label="Agents saisissants" class="p-button-outlined" (click)="ouvrirDesignations()" pTooltip="Désigner, par point de service, les agents de crédit qui saisissent les indicateurs et le rapport annuel"></button>
                     <button *ngIf="!estActivite()" pButton icon="pi pi-sync" label="Contrôle SAF" class="p-button-outlined" [loading]="safEnCours()" (click)="actualiserSaf()" pTooltip="Relit dans SAF les valeurs de contrôle (encours, retards, capital en retard, octrois du mois)"></button>
                     <button pButton icon="pi pi-file-excel" [label]="estActivite() ? 'Exporter l’exercice' : 'Exporter Excel'" class="p-button-success p-button-outlined" [loading]="exportEnCours()" [disabled]="!data()?.lignes?.length" (click)="exporter()" [pTooltip]="estActivite() ? 'Classeur au format du rapport Forécariah : une feuille par point de service et un total pour l’agence choisie dans la vue annuelle ; sans agence choisie, un total par agence' : ''"></button>
                 </div>
@@ -411,7 +411,7 @@ interface GroupeAgence {
 
         <!-- Agents saisissants (DA) -->
         <p-dialog header="Agents désignés pour la saisie des rapports" [(visible)]="showDesignations" [modal]="true" [style]="{ width: '44rem', maxWidth: '96vw' }">
-            <p class="text-sm text-gray-600 mb-3">Cochez, pour chaque point de service, les agents de crédit qui saisissent les indicateurs mensuels et le rapport d'activité à votre place. Vous gardez la main : vous pouvez toujours saisir, et vous seul soumettez. Les agents non cochés consultent seulement.</p>
+            <p class="text-sm text-gray-600 mb-3">Cochez, pour chaque point de service, les agents de crédit qui saisissent les indicateurs mensuels et le rapport annuel à votre place. Vous gardez la main : vous pouvez toujours saisir, et vous seul soumettez. Les agents non cochés consultent seulement.</p>
             <div *ngIf="designationsLoading()" class="text-gray-500"><i class="pi pi-spin pi-spinner mr-1"></i>Chargement…</div>
             <div *ngFor="let ps of designations()" class="border rounded mb-2">
                 <div class="px-3 py-2 bg-gray-50 border-b font-semibold">{{ ps.pointService }} <span class="text-xs text-gray-400 font-normal">{{ ps.codAgencia }}</span></div>
