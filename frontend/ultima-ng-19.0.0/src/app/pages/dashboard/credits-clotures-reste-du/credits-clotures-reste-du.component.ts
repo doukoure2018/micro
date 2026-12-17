@@ -473,7 +473,7 @@ import { TooltipModule } from 'primeng/tooltip';
 
             <p class="text-xs text-gray-500 mt-3">
                 Lecture directe de la base de production SAF, à l'instant. Les codes d'opération dont le sens n'est pas établi sont affichés tels quels.
-                Digi n'écrit dans SAF que par le rétablissement confirmé d'un crédit, réservé à l'administrateur et tracé.
+                Digi n'écrit dans SAF que par le rétablissement confirmé d'un crédit, réservé à l'équipe opérationnelle de la DSIG et tracé.
             </p>
             }
         </p-dialog>

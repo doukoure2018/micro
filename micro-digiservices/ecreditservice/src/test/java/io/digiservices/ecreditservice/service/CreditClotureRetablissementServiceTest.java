@@ -39,6 +39,7 @@ class CreditClotureRetablissementServiceTest {
     private final EbankingPortefeuilleClient saf = mock(EbankingPortefeuilleClient.class);
     private final UserClient users = mock(UserClient.class);
     private final SlackNotifier slack = mock(SlackNotifier.class);
+    private final HabilitationService habilitations = mock(HabilitationService.class);
     private CreditClotureRetablissementService service;
 
     private static DossierCreditClotureSafDto dossier(String etat, long solde) {
@@ -55,11 +56,18 @@ class CreditClotureRetablissementServiceTest {
     @BeforeEach
     void preparer() {
         service = new CreditClotureRetablissementService(anomalies, repository, saf, users, slack,
-                new ObjectMapper().registerModule(new JavaTimeModule()), mock(HabilitationService.class));
+                new ObjectMapper().registerModule(new JavaTimeModule()), habilitations);
         ReflectionTestUtils.setField(service, "cle", "cle-de-test");
         ReflectionTestUtils.setField(service, "plafondJour", 20);
+        // Un MANAGER du departement operationnel de la DSIG : le seul profil qui ecrit dans SAF.
+        User ope = new User();
+        ope.setUserId(1L);
+        ope.setRole("MANAGER");
+        when(users.getUserByUuid("ope")).thenReturn(ope);
+        when(habilitations.estOperationnelDsig("ope")).thenReturn(true);
+        // L'administrateur n'est pas de l'equipe operationnelle : il est refuse comme les autres.
         User admin = new User();
-        admin.setUserId(1L);
+        admin.setUserId(3L);
         admin.setRole("SUPER_ADMIN");
         when(users.getUserByUuid("admin")).thenReturn(admin);
         User da = new User();
@@ -78,7 +86,7 @@ class CreditClotureRetablissementServiceTest {
         when(saf.retablirCreditCloture(eq("913"), eq(532224L), any(), eq("cle-de-test")))
                 .thenReturn(Map.of("lignes", 1));
 
-        service.retablir("admin", 7L, "Clôture à tort, compte approvisionné", 532224L, false);
+        service.retablir("ope", 7L, "Clôture à tort, compte approvisionné", 532224L, false);
 
         var ordre = org.mockito.Mockito.inOrder(repository, saf);
         ordre.verify(repository).ouvrir(any());
@@ -95,7 +103,7 @@ class CreditClotureRetablissementServiceTest {
         when(saf.retablirCreditCloture(anyString(), anyLong(), any(), anyString()))
                 .thenReturn(Map.of("lignes", 0));
 
-        assertThatThrownBy(() -> service.retablir("admin", 7L, "Clôture à tort constatée", 532224L, false))
+        assertThatThrownBy(() -> service.retablir("ope", 7L, "Clôture à tort constatée", 532224L, false))
                 .isInstanceOf(ApiException.class).hasMessageContaining("Rien n'a été modifié");
         verify(repository).terminer(eq(40L), eq("ECHEC"), eq("C"), any(), anyString());
         verify(repository, never()).cloreAnomalie(anyLong(), any());
@@ -108,7 +116,7 @@ class CreditClotureRetablissementServiceTest {
         when(saf.retablirCreditCloture(anyString(), anyLong(), any(), anyString()))
                 .thenThrow(new RuntimeException("Read timed out"));
 
-        service.retablir("admin", 7L, "Clôture à tort constatée", 532224L, false);
+        service.retablir("ope", 7L, "Clôture à tort constatée", 532224L, false);
         verify(repository).terminer(eq(40L), eq("RETABLI"), eq("D"), any(), isNull());
     }
 
@@ -117,21 +125,23 @@ class CreditClotureRetablissementServiceTest {
         when(saf.getDossierCreditCloture("913", 532224L)).thenReturn(dossier("C", 0));
 
         assertThatThrownBy(() -> service.retablir("da", 7L, "Clôture à tort constatée", 532224L, false))
-                .hasMessageContaining("réservé à l'administrateur");
-        assertThatThrownBy(() -> service.retablir("admin", 7L, "court", 532224L, false))
+                .hasMessageContaining("réservé à l'équipe opérationnelle");
+        assertThatThrownBy(() -> service.retablir("admin", 7L, "Clôture à tort constatée", 532224L, false))
+                .hasMessageContaining("réservé à l'équipe opérationnelle");
+        assertThatThrownBy(() -> service.retablir("ope", 7L, "court", 532224L, false))
                 .hasMessageContaining("motif est obligatoire");
-        assertThatThrownBy(() -> service.retablir("admin", 7L, "Clôture à tort constatée", 532225L, false))
+        assertThatThrownBy(() -> service.retablir("ope", 7L, "Clôture à tort constatée", 532225L, false))
                 .hasMessageContaining("ne correspond pas");
         when(repository.ecritsAujourdhui(1L)).thenReturn(20);
-        assertThatThrownBy(() -> service.retablir("admin", 7L, "Clôture à tort constatée", 532224L, false))
+        assertThatThrownBy(() -> service.retablir("ope", 7L, "Clôture à tort constatée", 532224L, false))
                 .hasMessageContaining("Plafond journalier");
         when(repository.ecritsAujourdhui(1L)).thenReturn(0);
         when(repository.vivant("913", 532224L)).thenReturn(true);
-        assertThatThrownBy(() -> service.retablir("admin", 7L, "Clôture à tort constatée", 532224L, false))
+        assertThatThrownBy(() -> service.retablir("ope", 7L, "Clôture à tort constatée", 532224L, false))
                 .hasMessageContaining("déjà un rétablissement");
 
         ReflectionTestUtils.setField(service, "cle", "");
-        assertThatThrownBy(() -> service.retablir("admin", 7L, "Clôture à tort constatée", 532224L, false))
+        assertThatThrownBy(() -> service.retablir("ope", 7L, "Clôture à tort constatée", 532224L, false))
                 .hasMessageContaining("pas activé");
 
         verify(saf, never()).retablirCreditCloture(anyString(), anyLong(), any(), anyString());
@@ -144,7 +154,7 @@ class CreditClotureRetablissementServiceTest {
         refi.setCreditSuivant(540001L);
         when(saf.getDossierCreditCloture("913", 532224L)).thenReturn(refi);
 
-        assertThatThrownBy(() -> service.retablir("admin", 7L, "Clôture à tort constatée", 532224L, false))
+        assertThatThrownBy(() -> service.retablir("ope", 7L, "Clôture à tort constatée", 532224L, false))
                 .hasMessageContaining("blocage doit être levé");
         verify(saf, never()).retablirCreditCloture(anyString(), anyLong(), any(), anyString());
     }
@@ -168,7 +178,7 @@ class CreditClotureRetablissementServiceTest {
         when(saf.annulerRetablissement(eq("913"), eq(532224L), eq("C"), any(), any(), eq(2), any(), any(),
                 eq(1), eq("cle-de-test"))).thenReturn(Map.of("lignes", 1));
 
-        service.annuler("admin", 40L, "Rétablissement fait par erreur", 532224L);
+        service.annuler("ope", 40L, "Rétablissement fait par erreur", 532224L);
 
         verify(repository).annuler(eq(40L), eq(1L), anyString(), eq("Rétablissement fait par erreur"));
     }
@@ -178,7 +188,7 @@ class CreditClotureRetablissementServiceTest {
         when(repository.pourRetour(40L)).thenReturn(Optional.of(retabli()));
         when(saf.getDossierCreditCloture("913", 532224L)).thenReturn(avecRecus(dossier("D", 16_500_000), 2));
 
-        assertThatThrownBy(() -> service.annuler("admin", 40L, "Rétablissement fait par erreur", 532224L))
+        assertThatThrownBy(() -> service.annuler("ope", 40L, "Rétablissement fait par erreur", 532224L))
                 .hasMessageContaining("un paiement a été enregistré");
         verify(saf, never()).annulerRetablissement(anyString(), anyLong(), anyString(), any(), any(),
                 org.mockito.ArgumentMatchers.anyInt(), any(), any(), org.mockito.ArgumentMatchers.anyInt(), anyString());
@@ -189,13 +199,13 @@ class CreditClotureRetablissementServiceTest {
     void retour_refuse_quandLeCreditOuLEcheancierAChange() {
         when(repository.pourRetour(40L)).thenReturn(Optional.of(retabli()));
         when(saf.getDossierCreditCloture("913", 532224L)).thenReturn(avecRecus(dossier("D", 8_250_000), 1));
-        assertThatThrownBy(() -> service.annuler("admin", 40L, "Rétablissement fait par erreur", 532224L))
+        assertThatThrownBy(() -> service.annuler("ope", 40L, "Rétablissement fait par erreur", 532224L))
                 .hasMessageContaining("a été modifié depuis");
 
         DossierCreditClotureSafDto planChange = avecRecus(dossier("D", 16_500_000), 1);
         planChange.setEcheancesOuvertes(List.of(planChange.getEcheancesOuvertes().get(1)));
         when(saf.getDossierCreditCloture("913", 532224L)).thenReturn(planChange);
-        assertThatThrownBy(() -> service.annuler("admin", 40L, "Rétablissement fait par erreur", 532224L))
+        assertThatThrownBy(() -> service.annuler("ope", 40L, "Rétablissement fait par erreur", 532224L))
                 .hasMessageContaining("l'échéancier ouvert a changé");
         verify(repository, never()).annuler(anyLong(), anyLong(), anyString(), anyString());
     }
@@ -208,10 +218,10 @@ class CreditClotureRetablissementServiceTest {
                 org.mockito.ArgumentMatchers.anyInt(), any(), any(), org.mockito.ArgumentMatchers.anyInt(), anyString()))
                 .thenReturn(Map.of("lignes", 0));
 
-        assertThatThrownBy(() -> service.annuler("admin", 40L, "Rétablissement fait par erreur", 532224L))
+        assertThatThrownBy(() -> service.annuler("ope", 40L, "Rétablissement fait par erreur", 532224L))
                 .hasMessageContaining("Rien n'a été modifié");
         assertThatThrownBy(() -> service.annuler("da", 40L, "Rétablissement fait par erreur", 532224L))
-                .hasMessageContaining("réservé à l'administrateur");
+                .hasMessageContaining("réservé à l'équipe opérationnelle");
         verify(repository, never()).annuler(anyLong(), anyLong(), anyString(), anyString());
     }
 
@@ -219,7 +229,7 @@ class CreditClotureRetablissementServiceTest {
     void creditDejaRouvert_refuseSansEcrire() {
         when(saf.getDossierCreditCloture("913", 532224L)).thenReturn(dossier("D", 16_500_000));
 
-        assertThatThrownBy(() -> service.retablir("admin", 7L, "Clôture à tort constatée", 532224L, false))
+        assertThatThrownBy(() -> service.retablir("ope", 7L, "Clôture à tort constatée", 532224L, false))
                 .hasMessageContaining("n'est plus clôturé");
         verify(repository, never()).ouvrir(any());
         assertThat(service.actif()).isTrue();

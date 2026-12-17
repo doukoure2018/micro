@@ -30,7 +30,8 @@ import java.util.Map;
  * photo dans digi, ecrire, relire SAF. C'est la relecture qui fait foi : une ecriture dont on
  * ne retrouve pas la trace dans SAF n'est jamais annoncee comme faite.</p>
  *
- * <p>Eteint tant que la cle interne n'est pas configuree ; reserve au SUPER_ADMIN.</p>
+ * <p>Eteint tant que la cle interne n'est pas configuree ; reserve a l'equipe operationnelle
+ * de la DSIG (comptes rattaches au departement OPERATIONNEL) ; l'administrateur n'y a pas droit.</p>
  */
 @Service
 @RequiredArgsConstructor
@@ -61,14 +62,13 @@ public class CreditClotureRetablissementService {
     public Map<String, Object> droits(String uuid, String codAgencia, Long numCredito) {
         Map<String, Object> d = new HashMap<>();
         d.put("actif", actif());
-        boolean admin = false;
+        boolean operationnel = false;
         try {
-            User u = userClient.getUserByUuid(uuid);
-            admin = u != null && "SUPER_ADMIN".equals(u.getRole());
+            operationnel = habilitations.estOperationnelDsig(uuid);
         } catch (Exception e) {
-            log.warn("[RETABLISSEMENT] Role illisible pour {} : {}", uuid, e.getMessage());
+            log.warn("[RETABLISSEMENT] Rattachement illisible pour {} : {}", uuid, e.getMessage());
         }
-        d.put("peutRetablir", actif() && admin);
+        d.put("peutRetablir", actif() && operationnel);
         d.put("plafondJour", plafondJour);
         repository.dernier(codAgencia, numCredito).ifPresent(l -> d.put("dernier", l));
         return d;
@@ -84,8 +84,8 @@ public class CreditClotureRetablissementService {
             throw new ApiException("Le rétablissement n'est pas activé sur ce serveur");
         }
         User user = userClient.getUserByUuid(uuid);
-        if (user == null || !"SUPER_ADMIN".equals(user.getRole())) {
-            throw new ApiException("Le rétablissement d'un crédit est réservé à l'administrateur");
+        if (user == null || !habilitations.estOperationnelDsig(uuid)) {
+            throw new ApiException("Le rétablissement d'un crédit est réservé à l'équipe opérationnelle de la DSIG");
         }
         String motifNet = motif == null ? "" : motif.trim();
         if (motifNet.length() < MOTIF_MIN) {
@@ -200,8 +200,8 @@ public class CreditClotureRetablissementService {
             throw new ApiException("Le rétablissement n'est pas activé sur ce serveur");
         }
         User user = userClient.getUserByUuid(uuid);
-        if (user == null || !"SUPER_ADMIN".equals(user.getRole())) {
-            throw new ApiException("Le retour à l'état initial est réservé à l'administrateur");
+        if (user == null || !habilitations.estOperationnelDsig(uuid)) {
+            throw new ApiException("Le retour à l'état initial est réservé à l'équipe opérationnelle de la DSIG");
         }
         String motifNet = motif == null ? "" : motif.trim();
         if (motifNet.length() < MOTIF_MIN) {
