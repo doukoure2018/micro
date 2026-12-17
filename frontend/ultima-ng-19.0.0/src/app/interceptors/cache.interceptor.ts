@@ -44,7 +44,9 @@ function shouldBypassCache(request: HttpRequest<unknown>, httpCache: HttpCacheSe
         '/salaire/avance-salaire',
         '/salaire/demande-salary',
         '/demande-salary',
-        '/fiche-signaletique-with-solde/'
+        '/fiche-signaletique-with-solde/',
+        // Synthèse IA : son état est relu toutes les 5 s pendant la préparation, il ne doit jamais venir du cache
+        '/ecredit/ia/synthese/'
     ];
 
     const isBypassUrl = bypassUrls.some((url) => request.url.includes(url));
