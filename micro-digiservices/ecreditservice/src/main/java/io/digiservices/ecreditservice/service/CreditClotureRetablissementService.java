@@ -51,9 +51,6 @@ public class CreditClotureRetablissementService {
     @Value("${ecredit.retablissement.cle:}")
     private String cle;
 
-    @Value("${ecredit.retablissement.plafond-jour:50}")
-    private int plafondJour;
-
     public boolean actif() {
         return cle != null && !cle.isBlank();
     }
@@ -69,7 +66,6 @@ public class CreditClotureRetablissementService {
             log.warn("[RETABLISSEMENT] Rattachement illisible pour {} : {}", uuid, e.getMessage());
         }
         d.put("peutRetablir", actif() && operationnel);
-        d.put("plafondJour", plafondJour);
         repository.dernier(codAgencia, numCredito).ifPresent(l -> d.put("dernier", l));
         return d;
     }
@@ -100,9 +96,6 @@ public class CreditClotureRetablissementService {
         }
         if (repository.vivant(codAgencia, numCredito)) {
             throw new ApiException("Ce crédit a déjà un rétablissement en cours ou effectué");
-        }
-        if (repository.ecritsAujourdhui(user.getUserId()) >= plafondJour) {
-            throw new ApiException("Plafond journalier atteint (" + plafondJour + " rétablissements par jour)");
         }
 
         // 1. Relire SAF et rejouer les controles : la photo de l'alerte ne suffit pas.

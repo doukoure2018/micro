@@ -220,7 +220,6 @@ ecredit:
   # la cle interne, partagee avec ebanking, n'est pas posee dans .env.prod.
   retablissement:
     cle: ${SAF_RETABLISSEMENT_CLE:}
-    plafond-jour: ${ECREDIT_RETABLISSEMENT_PLAFOND_JOUR:50}
   agri:
     api-key: ${ECREDIT_AGRI_API_KEY:}
   # Cle presentee par l'OUTIL DE BUREAU pour pousser ses photos d'ecarts (V217), sur
