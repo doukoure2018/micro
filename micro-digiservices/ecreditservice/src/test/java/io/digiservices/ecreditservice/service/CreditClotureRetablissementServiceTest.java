@@ -58,7 +58,6 @@ class CreditClotureRetablissementServiceTest {
         service = new CreditClotureRetablissementService(anomalies, repository, saf, users, slack,
                 new ObjectMapper().registerModule(new JavaTimeModule()), habilitations);
         ReflectionTestUtils.setField(service, "cle", "cle-de-test");
-        ReflectionTestUtils.setField(service, "plafondJour", 20);
         // Un MANAGER du departement operationnel de la DSIG : le seul profil qui ecrit dans SAF.
         User ope = new User();
         ope.setUserId(1L);
@@ -132,10 +131,6 @@ class CreditClotureRetablissementServiceTest {
                 .hasMessageContaining("motif est obligatoire");
         assertThatThrownBy(() -> service.retablir("ope", 7L, "Clôture à tort constatée", 532225L, false))
                 .hasMessageContaining("ne correspond pas");
-        when(repository.ecritsAujourdhui(1L)).thenReturn(20);
-        assertThatThrownBy(() -> service.retablir("ope", 7L, "Clôture à tort constatée", 532224L, false))
-                .hasMessageContaining("Plafond journalier");
-        when(repository.ecritsAujourdhui(1L)).thenReturn(0);
         when(repository.vivant("913", 532224L)).thenReturn(true);
         assertThatThrownBy(() -> service.retablir("ope", 7L, "Clôture à tort constatée", 532224L, false))
                 .hasMessageContaining("déjà un rétablissement");

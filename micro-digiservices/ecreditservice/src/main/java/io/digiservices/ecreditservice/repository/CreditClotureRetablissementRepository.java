@@ -92,15 +92,6 @@ public class CreditClotureRetablissementRepository {
                 """).param("a", codAgencia).param("n", numCredito).query(Boolean.class).single();
     }
 
-    /** Les ecritures de cette personne aujourd'hui (jour du serveur) : le plafond journalier. */
-    public int ecritsAujourdhui(Long userId) {
-        return jdbcClient.sql("""
-                SELECT count(*) FROM credit_cloture_retablissement
-                 WHERE par_user_id = :u AND statut IN ('EN_COURS', 'RETABLI', 'A_VERIFIER')
-                   AND created_at >= date_trunc('day', CURRENT_TIMESTAMP)
-                """).param("u", userId).query(Integer.class).single();
-    }
-
     /** Referme l'alerte du credit retabli, avec son motif propre. */
     public void cloreAnomalie(Long anomalieId, BigDecimal resteTotal) {
         jdbcClient.sql("""

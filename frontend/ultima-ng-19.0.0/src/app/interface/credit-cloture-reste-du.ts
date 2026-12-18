@@ -234,6 +234,5 @@ export interface RetablissementCredit {
 export interface DroitsRetablissement {
     actif: boolean;
     peutRetablir: boolean;
-    plafondJour: number;
     dernier?: RetablissementCredit;
 }
