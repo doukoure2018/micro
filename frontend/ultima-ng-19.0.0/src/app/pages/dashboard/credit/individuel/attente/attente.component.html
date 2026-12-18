@@ -227,6 +227,11 @@
                             </p-tag>
                         </small>
                         }
+                        @if(demande.agentAffecteNom) {
+                        <small class="text-600 white-space-nowrap" pTooltip="Agent de crédit en charge du dossier" tooltipPosition="top">
+                            <i class="pi pi-user text-xs mr-1"></i>{{ demande.agentAffecteNom }}
+                        </small>
+                        }
                     </div>
                 </td>
                 <td>
