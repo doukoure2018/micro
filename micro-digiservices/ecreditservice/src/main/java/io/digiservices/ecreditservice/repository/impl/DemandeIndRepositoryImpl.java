@@ -1133,7 +1133,7 @@ public class DemandeIndRepositoryImpl implements DemandeIndRepository {
     @Override
     public List<DemandeIndividuel> getAllDemandesWithGaranties(Long agenceId, Long pointVenteId, Long userId, String scope) {
         try {
-            return jdbcTemplate.query(
+            List<DemandeIndividuel> demandes = jdbcTemplate.query(
                     DemandeIndQuery.CALL_GET_ALL_DEMANDES_WITH_GARANTIES_SCOPE_FUNC,
                     new Object[]{agenceId, pointVenteId, userId, scope == null ? "TOUS" : scope},
                     (rs, rowNum) -> {
@@ -1143,6 +1143,8 @@ public class DemandeIndRepositoryImpl implements DemandeIndRepository {
                         return parseDemandeFromJson(demandeJson, garantiesJson);
                     }
             );
+            nommerLesAgentsAffectes(demandes);
+            return demandes;
         } catch (EmptyResultDataAccessException e) {
             log.info("Aucune demande trouvée pour agence: {}, point de vente: {}", agenceId, pointVenteId);
             return new ArrayList<>();
@@ -1151,6 +1153,33 @@ public class DemandeIndRepositoryImpl implements DemandeIndRepository {
             throw new ApiException("Erreur lors de la récupération des demandes");
         }
     }
+    /**
+     * Pose le nom de l'agent de credit sur les seuls dossiers reellement affectes
+     * (agent_credit_affecte renseigne) : une lecture pour toute la liste, pas une par dossier.
+     * Un dossier non affecte garde un nom nul et la liste n'affiche rien.
+     */
+    private void nommerLesAgentsAffectes(List<DemandeIndividuel> demandes) {
+        List<Long> ids = demandes.stream().map(DemandeIndividuel::getAgentCreditAffecte)
+                .filter(java.util.Objects::nonNull).distinct().toList();
+        if (ids.isEmpty()) {
+            return;
+        }
+        Map<Long, String> noms = new java.util.HashMap<>();
+        jdbcClient.sql("SELECT user_id, NULLIF(TRIM(CONCAT(first_name, ' ', last_name)), '') AS nom "
+                        + "FROM users WHERE user_id IN (:ids)")
+                .param("ids", ids)
+                .query((rs, n) -> {
+                    noms.put(((Number) rs.getObject("user_id")).longValue(), rs.getString("nom"));
+                    return 0;
+                })
+                .list();
+        demandes.forEach(d -> {
+            if (d.getAgentCreditAffecte() != null) {
+                d.setAgentAffecteNom(noms.get(d.getAgentCreditAffecte()));
+            }
+        });
+    }
+
     /**
      * Charge l'extension fonctionnaire (V120) sur une demande de nature Fonctionnaire.
      */
@@ -1364,6 +1393,7 @@ public class DemandeIndRepositoryImpl implements DemandeIndRepository {
             demande.setCodUsuarios((String) demandeMap.get("cod_usuarios"));
             demande.setStatutDemande((String) demandeMap.get("statut_demande"));
             demande.setValidationState((String) demandeMap.get("validation_state"));
+            demande.setAgentCreditAffecte(getLongValue(demandeMap, "agent_credit_affecte"));
             demande.setCurrentActivite((String) demandeMap.get("current_activite"));
             demande.setStatutSelection((String) demandeMap.get("statut_selection"));
 
