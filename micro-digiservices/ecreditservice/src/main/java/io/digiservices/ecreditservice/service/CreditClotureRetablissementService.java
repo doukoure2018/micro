@@ -51,7 +51,7 @@ public class CreditClotureRetablissementService {
     @Value("${ecredit.retablissement.cle:}")
     private String cle;
 
-    @Value("${ecredit.retablissement.plafond-jour:20}")
+    @Value("${ecredit.retablissement.plafond-jour:50}")
     private int plafondJour;
 
     public boolean actif() {
