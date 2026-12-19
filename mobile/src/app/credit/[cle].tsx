@@ -84,12 +84,19 @@ export default function FicheCredit() {
       </View>
 
       <View style={s.carte}>
-        <View style={s.ligneHaut}>
-          <Text style={s.produit}>{credit.produit ?? 'Produit inconnu'}</Text>
+        {/*
+          Le nom du produit passe a la ligne et laisse sa place au badge : un nom long
+          (« CREDIT AUX SALARIES DES ENTREPRISES CONVENTIONNEES ») ecrasait « Impaye 12 j ».
+        */}
+        <View style={s.ligneProduit}>
+          <Text style={[s.produit, s.produitNom]}>{credit.produit ?? 'Produit inconnu'}</Text>
           {credit.joursRetard && credit.joursRetard > 0 ? (
-            <Text style={[s.retard, { color: couleurRetard(credit.joursRetard) }]}>
-              Impaye {credit.joursRetard} j
-            </Text>
+            <View style={[s.badgeRetard, { borderColor: couleurRetard(credit.joursRetard) }]}>
+              <Text style={[s.retard, { color: couleurRetard(credit.joursRetard) }]}
+                    numberOfLines={1}>
+                Impaye {credit.joursRetard} j
+              </Text>
+            </View>
           ) : null}
         </View>
         <Donnee libelle="Encours" valeur={montant(credit.encours)} />
@@ -199,15 +206,26 @@ export default function FicheCredit() {
         </View>
       ) : null}
 
-      {fiche && fiche.cautions.length > 0 ? (
+      {/*
+        La caution, telle que digi la connait : nom, prenom, contact, adresse. La carte est
+        toujours la des que la fiche est lue, meme vide : une carte absente laissait croire
+        a un oubli de l'application plutot qu'a un dossier sans caution nommee.
+      */}
+      {fiche ? (
         <View style={s.carte}>
-          <Text style={s.produit}>Cautions connues de digi</Text>
-          <Text style={s.note}>
-            Les cautions sont attachees a un DOSSIER, pas a un credit SAF :
-            {fiche.cautions.length > 1
-              ? ` ce membre en porte ${fiche.cautions.length}, reconnaissez le votre.`
-              : ' voici celui de ce membre.'}
-          </Text>
+          <Text style={s.produit}>Caution et garanties</Text>
+          {fiche.cautions.length === 0 ? (
+            <Text style={s.note}>
+              Aucun dossier digi de ce membre ne porte de caution ni de garantie.
+            </Text>
+          ) : (
+            <Text style={s.note}>
+              Les cautions sont attachees a un DOSSIER digi, pas a un credit SAF :
+              {fiche.cautions.length > 1
+                ? ` ce membre en a ${fiche.cautions.length}, reconnaissez le votre (date, montant).`
+                : ' voici celui de ce membre.'}
+            </Text>
+          )}
           {fiche.cautions.map((d) => (
             <View key={d.demandeindividuelId} style={s.dossier}>
               <Text style={s.dossierTitre}>
@@ -215,25 +233,55 @@ export default function FicheCredit() {
                 {d.deposeLe ? ` · depose le ${dateCourte(d.deposeLe)}` : ''}
                 {d.montantDemande ? ` · ${montant(d.montantDemande)}` : ''}
               </Text>
-              <Text style={s.note}>{d.etat}</Text>
+              {d.etat ? <Text style={s.note}>{d.etat}</Text> : null}
+
+              {d.personnes.length === 0 ? (
+                <Text style={s.avertissement}>
+                  Aucune personne caution nommee dans ce dossier.
+                </Text>
+              ) : null}
               {d.personnes.map((c, i) => (
                 <View key={`${d.demandeindividuelId}-${i}`} style={s.caution}>
-                  <Text style={s.cautionNom}>
-                    {[c.nom, c.prenom].filter((x) => x).join(' ') || 'Caution'}
-                    {c.profession ? ` · ${c.profession}` : ''}
+                  <Text style={s.cautionTitre}>
+                    Caution{d.personnes.length > 1 ? ` ${i + 1}` : ''}
                   </Text>
+                  <Donnee libelle="Nom" valeur={c.nom || '—'} />
+                  <Donnee libelle="Prenom" valeur={c.prenom || '—'} />
+                  {c.profession ? <Donnee libelle="Profession" valeur={c.profession} /> : null}
                   {c.telephone ? (
                     <Pressable accessibilityRole="button"
-                               accessibilityLabel={`Appeler ${c.nom} au ${c.telephone}`}
-                               onPress={() => void appeler(c.telephone)}>
-                      <Text style={s.telephone}>Appeler {c.telephone}</Text>
+                               accessibilityLabel={`Appeler ${c.nom ?? 'la caution'} au ${c.telephone}`}
+                               onPress={() => void appeler(premierNumero(c.telephone) ?? c.telephone)}
+                               style={s.donnee}>
+                      <Text style={s.donneeLibelle}>Contact</Text>
+                      <Text style={[s.donneeValeur, { color: couleurs.vert }]}>
+                        {c.telephone} · appeler
+                      </Text>
                     </Pressable>
-                  ) : null}
-                  {c.adresse ? <Text style={s.note}>{c.adresse}</Text> : null}
+                  ) : (
+                    <Donnee libelle="Contact" valeur="non renseigne" />
+                  )}
+                  <View style={s.adresse}>
+                    <Text style={s.donneeLibelle}>Adresse</Text>
+                    <Text style={s.adresseTexte}>{c.adresse || 'non renseignee'}</Text>
+                  </View>
                 </View>
               ))}
+
+              {(d.garanties ?? []).length > 0 ? (
+                <View style={s.caution}>
+                  <Text style={s.cautionTitre}>Garanties proposees</Text>
+                  {(d.garanties ?? []).map((g, j) => (
+                    <Text key={`${d.demandeindividuelId}-g${j}`} style={s.garantie}>
+                      {[g.type, g.description].filter((x) => x).join(' · ') || 'Garantie'}
+                      {g.valeur ? ` · ${montant(g.valeur)}` : ''}
+                    </Text>
+                  ))}
+                </View>
+              ) : null}
             </View>
           ))}
+          <Text style={s.source}>Saisi dans le dossier de credit digi : a verifier sur place.</Text>
         </View>
       ) : null}
 
@@ -319,8 +367,15 @@ const s = StyleSheet.create({
   note: { fontSize: texte.minuscule, color: couleurs.texteSecondaire },
   dossier: { marginTop: espaces.s, paddingTop: espaces.s, borderTopWidth: 1, borderTopColor: couleurs.bord },
   dossierTitre: { fontSize: texte.petit, fontWeight: '600', color: couleurs.texte },
-  caution: { marginTop: espaces.xs },
-  cautionNom: { fontSize: texte.petit, color: couleurs.texte },
+  caution: { marginTop: espaces.s, gap: 4 },
+  cautionTitre: { fontSize: texte.petit, fontWeight: '700', color: couleurs.texte },
+  garantie: { fontSize: texte.petit, color: couleurs.texte },
+  ligneProduit: { flexDirection: 'row', alignItems: 'flex-start', gap: espaces.s },
+  produitNom: { flex: 1, flexShrink: 1 },
+  badgeRetard: {
+    flexShrink: 0, borderWidth: 1, borderRadius: 8,
+    paddingHorizontal: espaces.s, paddingVertical: 2,
+  },
   source: {
     fontSize: texte.minuscule, color: couleurs.texteSecondaire,
     marginTop: espaces.xs, fontStyle: 'italic',

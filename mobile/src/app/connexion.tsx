@@ -13,6 +13,7 @@ import { synchroniser } from '@/sync/moteur';
 import { declarerLAppareil } from '@/sync/notifications';
 import { memoriserLeJetonDeLAppareil } from '@/sync/appareil';
 import { CIBLE_MIN, couleurs, espaces, texte } from '@/ui/theme';
+import { journal, journalErreur } from '@/journal';
 
 /**
  * L'entree dans l'application : code d'autorisation avec PKCE, sur la page du serveur
@@ -42,12 +43,22 @@ export default function Connexion() {
   async function seConnecter() {
     setErreur(null);
     setEnCours(true);
+    journal('connexion', 'bouton Se connecter : ouverture du navigateur', {
+      serveur: config.auth, redirection, demandePrete: !!demande,
+    });
     try {
       const reponse = await declencher();
+      // Le point cle : ce que la session d'autorisation a recu au retour du navigateur.
+      // « dismiss » / « cancel » = le navigateur s'est ferme sans rendre le code.
+      journal('connexion', `retour du navigateur : ${reponse?.type ?? 'aucune reponse'}`, {
+        codeRecu: reponse?.type === 'success' ? !!reponse.params.code : false,
+        erreur: reponse?.type === 'error' ? (reponse.error?.message ?? reponse.params?.error) : undefined,
+      });
       if (reponse?.type !== 'success' || !reponse.params.code) {
         setErreur(reponse?.type === 'error' ? 'Connexion refusee' : null);
         return;
       }
+      journal('connexion', 'echange du code contre le jeton…');
       const jetons = await AuthSession.exchangeCodeAsync(
         {
           clientId: OAUTH.clientId,
@@ -57,6 +68,9 @@ export default function Connexion() {
         },
         documentDecouverte(),
       );
+      journal('connexion', 'jeton recu', {
+        renouvelable: !!jetons.refreshToken, expireDansSecondes: jetons.expiresIn,
+      });
       await ecrireJetons({
         acces: jetons.accessToken,
         rafraichissement: jetons.refreshToken ?? null,
@@ -64,9 +78,11 @@ export default function Connexion() {
       });
       const data = await api.get<{ profil: Profil }>('/ecredit/mobile/moi', jetons.accessToken);
       if (!data?.profil) {
+        journalErreur('connexion', 'profil absent : compte sans acces a l application mobile');
         setErreur("Ce compte n'a pas acces a l'application mobile");
         return;
       }
+      journal('connexion', 'profil recu', { userId: data.profil.userId });
       await garderProfil(data.profil);
       await ouvrir(data.profil.userId, await cleDeLaBase());
       void enregistrerTacheDeFond();
@@ -74,7 +90,9 @@ export default function Connexion() {
       // aux prochaines ouvertures. S'il en a deja un sur ce telephone (session expiree apres
       // 30 jours), il vient de prouver qui il est par son mot de passe : on ne le lui redemande
       // pas. L'ossature le place sur le bon ecran d'apres cet etat.
-      changerEtatSession({ connecte: true, deverrouille: await pinDefini(data.profil.userId) });
+      const pinDejaChoisi = await pinDefini(data.profil.userId);
+      journal('connexion', 'connexion terminee', { pinDejaChoisi });
+      changerEtatSession({ connecte: true, deverrouille: pinDejaChoisi });
       // Le telephone se declare DES la connexion. L'ossature ne le fait qu'au demarrage de
       // l'application : sur une premiere installation, l'agent se connectait et son appareil
       // restait inconnu du serveur jusqu'a ce qu'il ferme et rouvre — aucune notification ne
@@ -84,6 +102,7 @@ export default function Connexion() {
       memoriserLeJetonDeLAppareil(await declarerLAppareil());
       void synchroniser();
     } catch (e) {
+      journalErreur('connexion', 'echec', e);
       setErreur(e instanceof Error ? e.message : 'Connexion impossible');
     } finally {
       setEnCours(false);

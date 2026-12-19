@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
-import { Stack, useRouter, useSegments } from 'expo-router';
-import { ActivityIndicator, View } from 'react-native';
+import { Stack, usePathname, useRouter, useSegments } from 'expo-router';
+import { ActivityIndicator, Linking, View } from 'react-native';
+import { config } from '@/config';
+import { journal, journalErreur } from '@/journal';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import NetInfo from '@react-native-community/netinfo';
 import { AppState } from 'react-native';
@@ -27,9 +29,34 @@ export default function Ossature() {
   const { connecte, deverrouille } = useEtatSession();
   const segments = useSegments();
   const router = useRouter();
+  const chemin = usePathname();
+
+  // Journal de developpement : chaque ecran ouvert, chaque changement de session, chaque
+  // passage en arriere-plan, chaque lien qui rouvre l'application. Muet en production.
+  useEffect(() => {
+    journal('ecran', `ouvert : ${chemin}`);
+  }, [chemin]);
+
+  useEffect(() => {
+    journal('session', 'etat', { pret, connecte, deverrouille });
+  }, [pret, connecte, deverrouille]);
+
+  useEffect(() => {
+    journal('demarrage', `application lancee, environnement ${config.nom}`, { serveur: config.base });
+    void Linking.getInitialURL().then((url) => {
+      if (url) journal('lien', 'ouverte par un lien (demarrage a froid)', url);
+    });
+    const surLien = Linking.addEventListener('url', ({ url }) => journal('lien', 'lien recu', url));
+    const surEtat = AppState.addEventListener('change', (etat) => journal('app', `etat : ${etat}`));
+    return () => {
+      surLien.remove();
+      surEtat.remove();
+    };
+  }, []);
 
   useEffect(() => {
     (async () => {
+      try {
       // Le jeton d'abord : si le serveur refuse de le renouveler, la session est effacee, et
       // le profil lu ensuite est deja absent — l'agent va a la connexion, pas dans une
       // application qui ne peut plus rien transmettre.
@@ -49,7 +76,13 @@ export default function Ossature() {
           void synchroniser();
         }
       }
+      journal('demarrage', 'session relue', { profil: profil ? profil.userId : null, jetonValide: !!jeton });
       setPret(true);
+      } catch (e) {
+        // Comportement inchange (l'ecran d'attente reste) : on ne fait que le dire.
+        journalErreur('demarrage', 'echec a l ouverture', e);
+        throw e;
+      }
     })();
   }, []);
 
@@ -60,10 +93,17 @@ export default function Ossature() {
     // fois, a saisir ensuite) ; les deux → l'application.
     const ecran = segments[0] as string | undefined;
     if (!connecte) {
-      if (ecran !== 'connexion') router.replace('/connexion');
+      if (ecran !== 'connexion') {
+        journal('aiguillage', `pas de session : ${ecran ?? '/'} -> /connexion`);
+        router.replace('/connexion');
+      }
     } else if (!deverrouille) {
-      if (ecran !== 'pin') router.replace('/pin' as never);
+      if (ecran !== 'pin') {
+        journal('aiguillage', `session sans code PIN saisi : ${ecran ?? '/'} -> /pin`);
+        router.replace('/pin' as never);
+      }
     } else if (ecran === 'connexion' || ecran === 'pin') {
+      journal('aiguillage', `session ouverte : ${ecran} -> /`);
       router.replace('/');
     }
   }, [pret, connecte, deverrouille, segments, router]);
