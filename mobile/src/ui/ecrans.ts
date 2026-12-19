@@ -19,7 +19,16 @@ const ECRANS: Record<string, string> = {
   notifications: '/notifications',
 };
 
-export function cheminDeLEcran(ecran: string | null | undefined): string | null {
+export function cheminDeLEcran(
+  ecran: string | null | undefined,
+  parametres?: Record<string, unknown> | null,
+): string | null {
   if (!ecran) return null;
+  // La fiche d'un credit (rappel d'une promesse) : le credit voyage dans les parametres,
+  // sous la forme « 952-546090 ». Une cle mal formee ne mene nulle part.
+  if (ecran === 'credit') {
+    const cle = parametres?.cle;
+    return typeof cle === 'string' && /^\d+-\d+$/.test(cle) ? `/credit/${cle}` : null;
+  }
   return ECRANS[ecran] ?? null;
 }

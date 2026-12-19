@@ -109,6 +109,25 @@ export function risqueParProduit(tous: CreditPortefeuille[]): RisqueProduit[] {
       || b.risque.credits - a.risque.credits);
 }
 
+/** Un credit en retard de 30 j et plus, et ce qu'il pese dans l'encours de l'agent. */
+export type PoidsLourd = { credit: CreditPortefeuille; part: number | null };
+
+/**
+ * Les credits en retard (30 j et plus) qui pesent le plus dans l'encours, le plus lourd
+ * d'abord. Un seul gros credit peut faire a lui seul le PAR d'un agent (19/12/2026 : un credit
+ * de 3 Md GNF = 88,6 % de l'encours du compte 92) : l'agent doit le voir nommement, sinon son
+ * taux ne lui dit pas ou agir.
+ */
+export function poidsLourds(tous: CreditPortefeuille[], nombre = 5): PoidsLourd[] {
+  const credits = vivants(tous);
+  const total = credits.reduce((t, c) => t + (c.encours ?? 0), 0);
+  return credits
+    .filter((c) => retard(c) >= 30 && (c.encours ?? 0) > 0)
+    .sort((a, b) => (b.encours ?? 0) - (a.encours ?? 0))
+    .slice(0, nombre)
+    .map((credit) => ({ credit, part: total > 0 ? ((credit.encours ?? 0) / total) * 100 : null }));
+}
+
 export function par30(r: Risque): number | null {
   return r.par.find((p) => p.seuil === 30)?.mesure.taux ?? null;
 }
@@ -212,6 +231,8 @@ export async function rangerIndicateurs(i: Indicateurs): Promise<void> {
 /** « 95,7 % » ; un taux inconnu s'ecrit « — », pas « 0 % ». */
 export function pourcent(v: number | null | undefined, decimales = 1): string {
   if (v === null || v === undefined || Number.isNaN(v)) return '—';
+  // Un credit de 1,3 M dans 3,4 Md : « 0,0 % » laisserait croire a une tranche vide.
+  if (v > 0 && v < 0.05) return '< 0,1 %';
   return `${v.toFixed(decimales).replace('.', ',')} %`;
 }
 

@@ -5,12 +5,12 @@ import {
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import * as Location from 'expo-location';
 import * as ImagePicker from 'expo-image-picker';
-import type { EntreeReferentiel } from '@/api/types';
-import { ajouterPhoto, enregistrerVisite, liste } from '@/db/visites';
+import type { CreditPortefeuille, EntreeReferentiel } from '@/api/types';
+import { ajouterPhoto, enregistrerVisite, liste, portefeuilleLocal } from '@/db/visites';
 import { oublierLaPhoto, rangerLaPhoto } from '@/sync/fichier';
 import { synchroniser } from '@/sync/moteur';
 import { estOuverte } from '@/db/base';
-import { couleurs, espaces, texte } from '@/ui/theme';
+import { couleurRetard, couleurs, espaces, montant, texte } from '@/ui/theme';
 
 /**
  * La saisie d'une visite, sur le terrain.
@@ -41,16 +41,21 @@ export default function SaisieVisite() {
   const [position, setPosition] = useState<Location.LocationObject | null>(null);
   const [photos, setPhotos] = useState<string[]>([]);
   const [enregistre, setEnregistre] = useState(false);
+  const [credit, setCredit] = useState<CreditPortefeuille | null>(null);
 
   useFocusEffect(useCallback(() => {
     if (!estOuverte()) return;
+    void (async () => {
+      const tous = await portefeuilleLocal();
+      setCredit(tous.find((c) => c.codAgencia === codAgencia && c.numCredito === Number(numero)) ?? null);
+    })();
     void (async () => {
       setTypesContact(await liste('TYPE_CONTACT'));
       setResultats(await liste('RESULTAT'));
       setMotifs(await liste('MOTIF_RETARD'));
       setAppreciations(await liste('APPRECIATION'));
     })();
-  }, []));
+  }, [codAgencia, numero]));
 
   async function prendrePosition() {
     const { status } = await Location.requestForegroundPermissionsAsync();
@@ -107,6 +112,7 @@ export default function SaisieVisite() {
   const photoManquante = photoExigee && photos.length === 0;
   const remarqueTropCourte = remarqueExigee && remarque.trim().length < 10;
   const promesseIncomplete = (promesseMontant.trim() !== '') !== (promesseDate.trim() !== '');
+  const dateInvalide = promesseDate.trim() !== '' && !dateValide(promesseDate.trim());
 
   async function enregistrer() {
     if (remarqueTropCourte) {
@@ -116,6 +122,10 @@ export default function SaisieVisite() {
     }
     if (promesseIncomplete) {
       Alert.alert('Promesse', 'Une promesse demande un montant ET une date.');
+      return;
+    }
+    if (dateInvalide) {
+      Alert.alert('Promesse', 'La date promise doit etre une date a venir (AAAA-MM-JJ).');
       return;
     }
     if (photoManquante) {
@@ -166,7 +176,37 @@ export default function SaisieVisite() {
 
   return (
     <ScrollView style={{ backgroundColor: couleurs.fond }} contentContainerStyle={s.page}>
-      <Text style={s.credit}>Credit {codAgencia}/{numero}</Text>
+      {/* Qui l'on visite : le nom, le produit, ce qui est du. L'agent ne saisit pas a l'aveugle. */}
+      <View style={s.entete}>
+        <Text style={s.nom} numberOfLines={2}>
+          {credit?.nomClient ?? (credit?.codCliente ? `Membre ${credit.codCliente}` : `Credit ${codAgencia}/${numero}`)}
+        </Text>
+        <Text style={s.credit}>
+          Credit {codAgencia}/{numero}{credit?.produit ? ` · ${credit.produit}` : ''}
+        </Text>
+        {credit ? (
+          <View style={s.chiffres}>
+            <View style={s.chiffre}>
+              <Text style={s.chiffreLibelle}>Impaye</Text>
+              <Text style={[s.chiffreValeur,
+                            credit.montantImpaye ? { color: couleurs.rouge } : null]}>
+                {montant(credit.montantImpaye)}
+              </Text>
+            </View>
+            <View style={s.chiffre}>
+              <Text style={s.chiffreLibelle}>Retard</Text>
+              <Text style={[s.chiffreValeur, credit.joursRetard
+                ? { color: couleurRetard(credit.joursRetard) } : null]}>
+                {credit.joursRetard ? `${credit.joursRetard} j` : 'a jour'}
+              </Text>
+            </View>
+            <View style={s.chiffre}>
+              <Text style={s.chiffreLibelle}>Encours</Text>
+              <Text style={s.chiffreValeur}>{montant(credit.encours)}</Text>
+            </View>
+          </View>
+        ) : null}
+      </View>
 
       <Groupe titre="Type de contact">
         <Choix entrees={typesContact} valeur={typeContact} surChoix={setTypeContact} />
@@ -180,17 +220,45 @@ export default function SaisieVisite() {
         <Choix entrees={motifs} valeur={motif} surChoix={(c) => setMotif(c === motif ? null : c)} />
       </Groupe>
 
-      <Groupe titre="Promesse">
-        <View style={s.ligneDeux}>
-          <TextInput style={[s.champ, { flex: 1.4 }]} placeholder="Montant (GNF)"
-                     placeholderTextColor={couleurs.texteSecondaire} keyboardType="numeric"
-                     value={promesseMontant} onChangeText={setPromesseMontant}
-                     accessibilityLabel="Montant promis" />
-          <TextInput style={[s.champ, { flex: 1 }]} placeholder="AAAA-MM-JJ"
-                     placeholderTextColor={couleurs.texteSecondaire}
-                     value={promesseDate} onChangeText={setPromesseDate}
-                     accessibilityLabel="Date promise" />
+      <Groupe titre="Promesse de paiement">
+        <TextInput style={s.champ} placeholder="Montant promis (GNF)"
+                   placeholderTextColor={couleurs.texteSecondaire} keyboardType="numeric"
+                   value={promesseMontant} onChangeText={setPromesseMontant}
+                   accessibilityLabel="Montant promis" />
+        {credit?.montantImpaye ? (
+          <Pressable accessibilityRole="button" style={s.lien}
+                     onPress={() => setPromesseMontant(String(Math.round(credit.montantImpaye ?? 0)))}>
+            <Text style={s.lienTexte}>Tout l'impaye · {montant(credit.montantImpaye)}</Text>
+          </Pressable>
+        ) : null}
+
+        <Text style={s.sousTitre}>Date promise</Text>
+        <View style={s.choix}>
+          {RACCOURCIS_DATE.map((r) => {
+            const iso = r.date();
+            const actif = iso === promesseDate.trim();
+            return (
+              <Pressable key={r.libelle} accessibilityRole="button"
+                         accessibilityState={{ selected: actif }}
+                         onPress={() => setPromesseDate(actif ? '' : iso)}
+                         style={[s.puce, actif && s.puceActive]}>
+                <Text style={[s.puceTexte, actif && s.puceTexteActif]}>{r.libelle}</Text>
+              </Pressable>
+            );
+          })}
         </View>
+        <TextInput style={s.champ} placeholder="Autre date : AAAA-MM-JJ"
+                   placeholderTextColor={couleurs.texteSecondaire}
+                   value={promesseDate} onChangeText={setPromesseDate}
+                   accessibilityLabel="Date promise" />
+        {promesseDate.trim() && !dateInvalide ? (
+          <Text style={s.confirmationDate}>
+            Le {dateLongue(promesseDate.trim())} · vous recevrez un rappel deux jours avant.
+          </Text>
+        ) : null}
+        {dateInvalide ? (
+          <Text style={s.alerte}>La date promise doit etre une date a venir (AAAA-MM-JJ).</Text>
+        ) : null}
         {promesseIncomplete ? (
           <Text style={s.alerte}>Une promesse demande un montant ET une date.</Text>
         ) : null}
@@ -269,6 +337,49 @@ export default function SaisieVisite() {
   );
 }
 
+/** Une date locale au format du serveur, AAAA-MM-JJ. */
+function iso(d: Date): string {
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
+function dansJours(n: number): string {
+  const d = new Date();
+  d.setDate(d.getDate() + n);
+  return iso(d);
+}
+
+/** Le lundi de la semaine prochaine : « il paiera la semaine prochaine ». */
+function lundiProchain(): string {
+  const d = new Date();
+  const jusquAuLundi = ((8 - d.getDay()) % 7) || 7;
+  d.setDate(d.getDate() + jusquAuLundi);
+  return iso(d);
+}
+
+const RACCOURCIS_DATE: { libelle: string; date: () => string }[] = [
+  { libelle: 'Demain', date: () => dansJours(1) },
+  { libelle: 'Dans 3 jours', date: () => dansJours(3) },
+  { libelle: 'Lundi prochain', date: lundiProchain },
+  { libelle: 'Dans 7 jours', date: () => dansJours(7) },
+  { libelle: 'Dans 15 jours', date: () => dansJours(15) },
+];
+
+/** Une date AAAA-MM-JJ reelle, et a venir (aujourd'hui compris). */
+function dateValide(texteDate: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(texteDate)) return false;
+  const [a = 0, m = 0, j = 0] = texteDate.split('-').map(Number);
+  const d = new Date(a, m - 1, j);
+  if (d.getFullYear() !== a || d.getMonth() !== m - 1 || d.getDate() !== j) return false;
+  return texteDate >= iso(new Date());
+}
+
+function dateLongue(texteDate: string): string {
+  const [a = 0, m = 1, j = 1] = texteDate.split('-').map(Number);
+  return new Date(a, m - 1, j).toLocaleDateString('fr-FR',
+    { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+}
+
 function Groupe({ titre, children }: { titre: string; children: React.ReactNode }) {
   return (
     <View style={s.groupe}>
@@ -298,9 +409,28 @@ function Choix({ entrees, valeur, surChoix }:
 }
 
 const s = StyleSheet.create({
-  page: { padding: espaces.l, gap: espaces.l, paddingBottom: espaces.xxl },
+  page: { padding: espaces.l, gap: espaces.m, paddingBottom: espaces.xxl },
   credit: { fontSize: texte.petit, color: couleurs.texteSecondaire },
-  groupe: { gap: espaces.s },
+  entete: {
+    backgroundColor: couleurs.surface, borderRadius: 14, padding: espaces.l,
+    borderWidth: 1, borderColor: couleurs.bord, gap: 4,
+  },
+  nom: { fontSize: texte.titre - 4, fontWeight: '700', color: couleurs.texte },
+  chiffres: { flexDirection: 'row', gap: espaces.s, marginTop: espaces.s },
+  chiffre: {
+    flex: 1, backgroundColor: couleurs.fond, borderRadius: 10,
+    paddingVertical: espaces.s, paddingHorizontal: espaces.s,
+  },
+  chiffreLibelle: { fontSize: texte.minuscule, color: couleurs.texteSecondaire },
+  chiffreValeur: { fontSize: texte.petit, fontWeight: '700', color: couleurs.texte },
+  groupe: {
+    gap: espaces.s, backgroundColor: couleurs.surface, borderRadius: 14, padding: espaces.l,
+    borderWidth: 1, borderColor: couleurs.bord,
+  },
+  sousTitre: { fontSize: texte.minuscule, fontWeight: '600', color: couleurs.texteSecondaire, marginTop: espaces.xs },
+  lien: { alignSelf: 'flex-start', paddingVertical: 4 },
+  lienTexte: { fontSize: texte.petit, color: couleurs.vert, fontWeight: '600' },
+  confirmationDate: { fontSize: texte.petit, color: couleurs.vert, fontWeight: '600' },
   groupeTitre: { fontSize: texte.petit, fontWeight: '600', color: '#3D4B44' },
   choix: { flexDirection: 'row', flexWrap: 'wrap', gap: espaces.s },
   puce: {

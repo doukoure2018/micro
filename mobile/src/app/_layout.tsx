@@ -16,6 +16,8 @@ import { synchroniser } from '@/sync/moteur';
 import { cheminDeLEcran } from '@/ui/ecrans';
 import { couleurs } from '@/ui/theme';
 import { BoutonDeconnexion } from '@/ui/BoutonDeconnexion';
+import { BoutonNotifications } from '@/ui/BoutonNotifications';
+import { MenuPrincipal } from '@/ui/MenuPrincipal';
 
 /**
  * L'ossature de l'application : ouvre la base locale, place l'agent sur le bon ecran, et
@@ -118,8 +120,9 @@ export default function Ossature() {
     // un aller-retour par l'ecran de connexion sous les yeux de l'agent. Et apres le code PIN :
     // une notification touchee ne doit pas ouvrir l'application a la place du code.
     if (!connecte || !deverrouille) return;
-    return surToucheDUneNotification((ecran) => {
-      const chemin = cheminDeLEcran(ecran);
+    return surToucheDUneNotification((ecran, parametres) => {
+      const chemin = cheminDeLEcran(ecran, parametres);
+      journal('notification', `touchee : ${ecran ?? '—'} -> ${chemin ?? 'aucun ecran'}`);
       if (chemin) router.push(chemin as never);
     });
   }, [connecte, deverrouille, router]);
@@ -161,8 +164,10 @@ export default function Ossature() {
       }}>
         {/* La sortie est en haut a droite de l'ecran d'ouverture de chacun : l'accueil pour
             l'agent, l'equipe pour le directeur d'agence. Aucun des deux n'a de retour. */}
+        {/* Accueil : le menu a gauche (deconnexion tout en bas), la cloche a droite. */}
         <Stack.Screen name="index" options={{ title: "Aujourd'hui",
-          headerRight: () => <BoutonDeconnexion /> }} />
+          headerLeft: () => <MenuPrincipal />,
+          headerRight: () => <BoutonNotifications /> }} />
         <Stack.Screen name="connexion" options={{ headerShown: false }} />
         <Stack.Screen name="pin" options={{ headerShown: false, gestureEnabled: false }} />
         <Stack.Screen name="portefeuille" options={{ title: 'Mon portefeuille' }} />
