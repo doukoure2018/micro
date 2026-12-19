@@ -9,6 +9,7 @@ import { jetonValide } from '@/auth/session';
 import { appeler, ouvrirSurLaCarte, premierNumero } from '@/ui/carte';
 import { portefeuilleLocal } from '@/db/visites';
 import { estOuverte } from '@/db/base';
+import { estAgricole } from '@/portefeuille/produits';
 import { couleurRetard, couleurs, dateCourte, espaces, heureCourte, montant, texte } from '@/ui/theme';
 
 /** La fiche d'un credit, lue dans la copie locale, avec l'acces a la saisie d'une visite. */
@@ -251,7 +252,7 @@ export default function FicheCredit() {
                   {c.telephone ? (
                     <Pressable accessibilityRole="button"
                                accessibilityLabel={`Appeler ${c.nom ?? 'la caution'} au ${c.telephone}`}
-                               onPress={() => void appeler(premierNumero(c.telephone) ?? c.telephone)}
+                               onPress={() => void appeler(c.telephone)}
                                style={s.donnee}>
                       <Text style={s.donneeLibelle}>Contact</Text>
                       <Text style={[s.donneeValeur, { color: couleurs.vert }]}>
@@ -301,17 +302,20 @@ export default function FicheCredit() {
             </Text>
           </Pressable>
         ) : null}
-        <Link href={{
-          pathname: '/agri',
-          params: {
-            credit: `${credit.codAgencia}-${credit.numCredito}`,
-            membre: credit.codCliente ?? '',
-          },
-        }} asChild>
-          <Pressable accessibilityRole="button" style={s.actionSecondaire}>
-            <Text style={s.actionSecondaireTexte}>Collecte agricole de ce membre</Text>
-          </Pressable>
-        </Link>
+        {/* La collecte agricole n'a de sens que pour un credit agricole. */}
+        {estAgricole(credit.produit) ? (
+          <Link href={{
+            pathname: '/agri',
+            params: {
+              credit: `${credit.codAgencia}-${credit.numCredito}`,
+              membre: credit.codCliente ?? '',
+            },
+          }} asChild>
+            <Pressable accessibilityRole="button" style={s.actionSecondaire}>
+              <Text style={s.actionSecondaireTexte}>Collecte agricole de ce membre</Text>
+            </Pressable>
+          </Link>
+        ) : null}
         <Link href={{
           pathname: '/reclamations',
           params: {

@@ -4,16 +4,14 @@ import { Link, Redirect, useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { profilGarde } from '@/auth/session';
 import type { Profil } from '@/api/types';
-import { compterReclamationsEnAttente, dossiersLocaux, portefeuilleLocal } from '@/db/visites';
-import { compterAgriEnAttente } from '@/db/agri';
-import { compterNonLues } from '@/db/notifications';
+import { portefeuilleLocal } from '@/db/visites';
 import { estOuverte } from '@/db/base';
 import type { CreditPortefeuille, Indicateurs } from '@/api/types';
 import { etatDeLaFile, synchroniser } from '@/sync/moteur';
 import { couleurRetard, couleurs, dateCourte, espaces, heureCourte, montant, texte } from '@/ui/theme';
 import {
-  aFaire, calculerRisque, ecartPoints, indicateursLocaux, par30, points, pourcent, retard,
-  risqueParProduit, tauxSemainePrecedente, libelleProduit,
+  aFaire, calculerRisque, ecartPoints, indicateursLocaux, par30, poidsLourds, points, pourcent,
+  retard, risqueParProduit, tauxSemainePrecedente, libelleProduit,
 } from '@/portefeuille/risque';
 import { BarreBalance } from '@/ui/BarreBalance';
 
@@ -31,10 +29,6 @@ export default function Aujourdhui() {
   const [enAttente, setEnAttente] = useState(0);
   const [derniere, setDerniere] = useState<string | null>(null);
   const [rafraichit, setRafraichit] = useState(false);
-  const [dossiersAFaire, setDossiersAFaire] = useState(0);
-  const [agriEnAttente, setAgriEnAttente] = useState(0);
-  const [reclamationsEnAttente, setReclamationsEnAttente] = useState(0);
-  const [notificationsNonLues, setNotificationsNonLues] = useState(0);
   const [indicateurs, setIndicateurs] = useState<Indicateurs | null>(null);
   const [onglet, setOnglet] = useState<OngletAFaire>('PAJ');
 
@@ -42,12 +36,6 @@ export default function Aujourdhui() {
     setProfil(await profilGarde());
     if (!estOuverte()) return;
     setCredits(await portefeuilleLocal());
-    // Les tuiles portent un chiffre quand il y a quelque chose a faire : c'est ce chiffre,
-    // pas l'intitule, qui fait ouvrir l'ecran.
-    setDossiersAFaire((await dossiersLocaux(false)).filter((d) => d.attendLAgent).length);
-    setAgriEnAttente(await compterAgriEnAttente());
-    setReclamationsEnAttente(await compterReclamationsEnAttente());
-    setNotificationsNonLues(await compterNonLues());
     setIndicateurs(await indicateursLocaux());
     const { compte, derniere: d } = await etatDeLaFile();
     setEnAttente(compte.EN_ATTENTE + compte.ENVOI);
@@ -90,7 +78,22 @@ export default function Aujourdhui() {
   const ecartPar30 = ecartPoints(par30(risque), avant?.par30 ?? null);
   const corrections = indicateurs?.societariat?.corrections ?? null;
   const aReprendre = corrections ? corrections.aCorriger + corrections.rejetees : null;
-  const promesses = portefeuille.filter((c) => c.promesseDate && retard(c) === 0);
+  // Les promesses de paiement : celles qui arrivent (a relancer avant la date) et celles dont
+  // la date est passee alors que le credit est toujours en retard (a aller verifier).
+  const aujourdhui = jourIso(new Date());
+  const dans7 = jourIso(new Date(Date.now() + 7 * 86_400_000));
+  const promessesAVenir = portefeuille
+    .filter((c) => c.promesseDate && c.promesseDate.substring(0, 10) >= aujourdhui
+      && c.promesseDate.substring(0, 10) <= dans7)
+    .sort((a, b) => (a.promesseDate ?? '').localeCompare(b.promesseDate ?? ''));
+  const promessesNonTenues = portefeuille
+    .filter((c) => c.promesseDate && c.promesseDate.substring(0, 10) < aujourdhui && retard(c) > 0)
+    .sort((a, b) => (b.promesseDate ?? '').localeCompare(a.promesseDate ?? ''));
+  const plusLourd = poidsLourds(credits, 1)[0];
+  const heure = new Date().getHours();
+  const salut = heure < 12 ? 'Bonjour' : heure < 18 ? 'Bon apres-midi' : 'Bonsoir';
+  const dateDuJour = new Date().toLocaleDateString('fr-FR',
+    { weekday: 'long', day: 'numeric', month: 'long' });
 
   // Un directeur d'agence ne porte pas de portefeuille : les credits sont affectes a SES
   // agents, pas a lui. Son ecran d'ouverture est son equipe.
@@ -105,8 +108,11 @@ export default function Aujourdhui() {
       refreshControl={<RefreshControl refreshing={rafraichit} onRefresh={surRafraichir} />}
     >
       <View style={s.enteteLigne}>
+        <View style={s.avatar}>
+          <Text style={s.avatarTexte}>{initiales(profil?.nom)}</Text>
+        </View>
         <View style={s.entete}>
-          <Text style={s.bonjour}>Bonjour</Text>
+          <Text style={s.bonjour}>{salut} · {dateDuJour}</Text>
           <Text style={s.nom} numberOfLines={2}>{profil?.nom ?? '—'}</Text>
           <Text style={s.lieu}>
             {profil?.pointVente ?? '—'}
@@ -116,8 +122,11 @@ export default function Aujourdhui() {
       </View>
 
       <Link href="/synchronisation" asChild>
-        <Pressable style={s.bandeau}>
-          <Text style={s.bandeauTexte}>
+        {/* Un enfant de <Link asChild> ne recoit pas de tableau de styles : expo-router le refuse. */}
+        <Pressable style={StyleSheet.flatten([s.bandeau, (copieVide || copieVieille) && s.bandeauAlerte])}>
+          <Ionicons name={copieVide || copieVieille ? 'cloud-offline-outline' : 'cloud-done-outline'}
+                    size={20} color={copieVide || copieVieille ? couleurs.ambre : couleurs.vert} />
+          <Text style={[s.bandeauTexte, (copieVide || copieVieille) && { color: couleurs.ambre }]}>
             {copieVide
               ? 'Portefeuille a recevoir : lancez une synchronisation'
               : derniere
@@ -172,6 +181,11 @@ export default function Aujourdhui() {
               ) : null}
             </View>
           ) : null}
+          {plusLourd && plusLourd.part !== null && plusLourd.part >= 50 ? (
+            <Text style={s.aFermer}>
+              Un seul credit fait {pourcent(plusLourd.part)} de votre encours : voir le detail.
+            </Text>
+          ) : null}
           {clos.length > 0 ? (
             <Text style={s.aFermer}>
               {clos.length === 1
@@ -214,25 +228,30 @@ export default function Aujourdhui() {
         </Link>
       </View>
 
-      {/*
-        Les actions tiennent sur une grille : trois tuiles par rangee, une icone, un mot, et un
-        chiffre quand quelque chose attend. Trois cartes empilees prenaient la moitie de
-        l'ecran et se lisaient comme du texte ; une grille se reconnait d'un coup d'oeil.
-      */}
-      <View style={s.grille}>
-        <Tuile href="/portefeuille" icone="wallet-outline" libelle="Portefeuille"
-               compte={risque.enRetard.nombre} teinte={couleurs.vert} />
-        <Tuile href="/dossiers" icone="folder-open-outline" libelle="Mes dossiers"
-               compte={dossiersAFaire} teinte={couleurs.bleu} />
-        <Tuile href="/agri" icone="leaf-outline" libelle="Collecte agricole"
-               compte={agriEnAttente} teinte="#4F7F2A" />
-        <Tuile href="/reclamations" icone="megaphone-outline" libelle="Signaler"
-               compte={reclamationsEnAttente} teinte={couleurs.ambre} />
-        <Tuile href="/synchronisation" icone="cloud-upload-outline" libelle="Synchroniser"
-               compte={enAttente} teinte="#2A4F9E" />
-        <Tuile href="/notifications" icone="notifications-outline" libelle="Notifications"
-               compte={notificationsNonLues} teinte={couleurs.vertFonce} />
-      </View>
+      {promessesAVenir.length > 0 || promessesNonTenues.length > 0 ? (
+        <View style={s.carte}>
+          <View style={s.carteTete}>
+            <Text style={s.carteLibelle}>PROMESSES DE PAIEMENT</Text>
+            <Text style={s.lienDetail}>
+              {promessesAVenir.length} a venir · {promessesNonTenues.length} non tenue{promessesNonTenues.length > 1 ? 's' : ''}
+            </Text>
+          </View>
+          {promessesAVenir.slice(0, 4).map((c) => {
+            const jours = ecartJours(aujourdhui, c.promesseDate!.substring(0, 10));
+            return (
+              <LigneCredit key={`pa-${cle(c)}`} c={c}
+                           detail={`Promis le ${dateCourte(c.promesseDate)} · ${montant(c.promesseMontant)}`}
+                           pastille={jours === 0 ? "aujourd'hui" : jours === 1 ? 'demain' : `dans ${jours} j`}
+                           couleur={couleurs.bleu} fond={couleurs.bleuClair} />
+            );
+          })}
+          {promessesNonTenues.slice(0, 3).map((c) => (
+            <LigneCredit key={`pn-${cle(c)}`} c={c}
+                         detail={`Promis pour le ${dateCourte(c.promesseDate)} · toujours ${retard(c)} j de retard`}
+                         pastille="non tenue" couleur={couleurs.rouge} fond={couleurs.rougeClair} />
+          ))}
+        </View>
+      ) : null}
 
       <Text style={s.titreSection}>A faire aujourd'hui</Text>
       <View style={s.onglets} accessibilityRole="tablist">
@@ -260,16 +279,6 @@ export default function Aujourdhui() {
                          pastille={dansJours === 0 ? "aujourd'hui" : dansJours === 1 ? 'demain' : `dans ${dansJours} j`}
                          couleur={couleurs.vert} fond={couleurs.vertClair} />
           ))}
-          {promesses.length > 0 ? (
-            <>
-              <Text style={s.sousTitre}>Promesses a verifier</Text>
-              {promesses.slice(0, 5).map((c) => (
-                <LigneCredit key={`p-${cle(c)}`} c={c}
-                             detail={`Promesse du ${dateCourte(c.promesseDate)} · ${montant(c.promesseMontant)}`}
-                             pastille="promesse" couleur={couleurs.bleu} fond={couleurs.bleuClair} />
-              ))}
-            </>
-          ) : null}
         </>
       ) : null}
 
@@ -328,6 +337,21 @@ export default function Aujourdhui() {
   );
 }
 
+/** La date locale AAAA-MM-JJ, pour comparer aux dates de promesse. */
+function jourIso(d: Date): string {
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
+function ecartJours(de: string, a: string): number {
+  return Math.round((new Date(`${a}T00:00:00`).getTime() - new Date(`${de}T00:00:00`).getTime()) / 86_400_000);
+}
+
+function initiales(nom: string | null | undefined): string {
+  const mots = (nom ?? '').trim().split(/\s+/).filter(Boolean);
+  return ((mots[0]?.[0] ?? '') + (mots[1]?.[0] ?? '')).toUpperCase() || '·';
+}
+
 function cle(c: CreditPortefeuille): string {
   return `${c.codAgencia}/${c.numCredito}`;
 }
@@ -375,48 +399,24 @@ function OngletBouton({ actif, libelle, surAppui }: { actif: boolean; libelle: s
   );
 }
 
-/**
- * Une tuile d'action. Le chiffre n'apparait que s'il est strictement positif : zero n'est pas
- * une information, c'est du bruit a cote de l'icone.
- */
-function Tuile({ href, icone, libelle, compte, teinte }: {
-  href: '/portefeuille' | '/dossiers' | '/agri' | '/reclamations' | '/synchronisation'
-    | '/notifications';
-  icone: React.ComponentProps<typeof Ionicons>['name'];
-  libelle: string;
-  compte: number;
-  teinte: string;
-}) {
-  return (
-    <Link href={href} asChild>
-      <Pressable style={s.tuile} accessibilityRole="button"
-                 accessibilityLabel={compte > 0 ? `${libelle}, ${compte} en attente` : libelle}>
-        <View style={[s.tuileIcone, { backgroundColor: `${teinte}1A` }]}>
-          <Ionicons name={icone} size={24} color={teinte} />
-          {compte > 0 ? (
-            <View style={[s.tuileBadge, { backgroundColor: teinte }]}>
-              <Text style={s.tuileBadgeTexte}>{compte > 99 ? '99+' : compte}</Text>
-            </View>
-          ) : null}
-        </View>
-        <Text style={s.tuileLibelle} numberOfLines={2}>{libelle}</Text>
-      </Pressable>
-    </Link>
-  );
-}
-
 const s = StyleSheet.create({
   page: { padding: espaces.l, gap: espaces.m, paddingBottom: espaces.xxl },
   enteteLigne: { flexDirection: 'row', alignItems: 'center', gap: espaces.m },
   entete: { gap: 2, flex: 1 },
   bonjour: { fontSize: texte.petit, color: couleurs.texteSecondaire },
-  nom: { fontSize: texte.titre, fontWeight: '600', color: couleurs.texte },
+  nom: { fontSize: texte.titre - 2, fontWeight: '700', color: couleurs.texte },
   lieu: { fontSize: texte.petit, color: couleurs.texteSecondaire },
   bandeau: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: espaces.s,
     backgroundColor: couleurs.vertClair, borderRadius: 12, padding: espaces.m, minHeight: 48,
   },
   bandeauTexte: { fontSize: texte.petit, color: couleurs.vert, flex: 1 },
+  bandeauAlerte: { backgroundColor: couleurs.ambreClair },
+  avatar: {
+    width: 52, height: 52, borderRadius: 26, backgroundColor: couleurs.vert,
+    alignItems: 'center', justifyContent: 'center',
+  },
+  avatarTexte: { color: '#FFFFFF', fontSize: 18, fontWeight: '700' },
   badge: {
     fontSize: texte.minuscule, fontWeight: '700', color: couleurs.ambre,
     backgroundColor: couleurs.ambreClair, paddingHorizontal: espaces.s,
@@ -432,29 +432,12 @@ const s = StyleSheet.create({
   compteurLibelle: { fontSize: texte.petit, color: '#3D4B44' },
   carte: {
     backgroundColor: couleurs.surface, borderRadius: 14, padding: espaces.l,
-    borderWidth: 1, borderColor: couleurs.bord, gap: 2, minHeight: 48,
+    borderWidth: 1, borderColor: couleurs.bord, gap: espaces.xs, minHeight: 48,
   },
   carteLibelle: { fontSize: texte.petit, color: couleurs.texteSecondaire },
   carteValeur: { fontSize: texte.sousTitre + 1, fontWeight: '600', color: couleurs.texte },
   score: { fontSize: texte.petit, color: couleurs.vert, fontWeight: '600', marginTop: espaces.xs },
   aFermer: { fontSize: texte.minuscule, color: couleurs.ambre, fontWeight: '600', marginTop: espaces.xs },
-  grille: { flexDirection: 'row', flexWrap: 'wrap', gap: espaces.s },
-  tuile: {
-    // Trois par rangee a 390 points, avec les deux interstices de 8 : (358 - 16) / 3.
-    width: '31.5%', flexGrow: 1, minHeight: 104,
-    backgroundColor: couleurs.surface, borderRadius: 14, padding: espaces.m,
-    borderWidth: 1, borderColor: couleurs.bord, alignItems: 'center', gap: espaces.s,
-  },
-  tuileIcone: {
-    width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center',
-  },
-  tuileBadge: {
-    position: 'absolute', top: -4, right: -6, minWidth: 20, height: 20, borderRadius: 10,
-    paddingHorizontal: 5, alignItems: 'center', justifyContent: 'center',
-    borderWidth: 2, borderColor: couleurs.surface,
-  },
-  tuileBadgeTexte: { color: '#FFFFFF', fontSize: 11, fontWeight: '700' },
-  tuileLibelle: { fontSize: texte.petit, fontWeight: '600', color: couleurs.texte, textAlign: 'center' },
   titreSection: { fontSize: texte.sousTitre, fontWeight: '600', color: couleurs.texte, marginTop: espaces.s },
   vide: { fontSize: texte.corps, color: couleurs.texteSecondaire },
   ligne: {

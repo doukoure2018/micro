@@ -13,7 +13,11 @@ import { CIBLE_MIN } from '@/ui/theme';
  * est dans la confirmation, et pour les lecteurs d'ecran.</p>
  *
  */
-export function BoutonDeconnexion() {
+/**
+ * La demande de deconnexion, partagee par le bouton de barre (ecran equipe) et le menu de
+ * l'accueil : meme confirmation, meme avertissement sur les saisies non transmises.
+ */
+export function useDeconnexion(): { enCours: boolean; demander: () => Promise<void> } {
   const [enCours, setEnCours] = useState(false);
 
   async function demander() {
@@ -37,6 +41,12 @@ export function BoutonDeconnexion() {
       },
     ]);
   }
+
+  return { enCours, demander };
+}
+
+export function BoutonDeconnexion() {
+  const { enCours, demander } = useDeconnexion();
 
   return (
     <Pressable

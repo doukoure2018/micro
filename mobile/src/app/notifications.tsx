@@ -115,7 +115,7 @@ export default function Notifications() {
 
   async function ouvrir(n: NotificationVue) {
     if (!n.lue) void marquerLues([n.id]);
-    const chemin = cheminDeLEcran(n.ecran);
+    const chemin = cheminDeLEcran(n.ecran, n.parametres);
     if (chemin) router.push(chemin as never);
   }
 

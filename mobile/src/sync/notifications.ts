@@ -114,25 +114,31 @@ export async function retirerLAppareil(jetonPush: string | null): Promise<void> 
  * <p>Deux cas, un seul traitement : l'application etait ouverte (l'ecouteur recoit), ou elle
  * etait fermee et c'est la notification qui l'a lancee (il faut la demander).</p>
  */
-export function surToucheDUneNotification(aller: (ecran: string | null) => void): () => void {
-  function ecranDe(reponse: Notifications.NotificationResponse | null): string | null {
-    const donnees = reponse?.notification?.request?.content?.data as
-      { ecran?: string } | undefined;
-    return donnees?.ecran ?? null;
+export function surToucheDUneNotification(
+  aller: (ecran: string | null, parametres: Record<string, unknown> | null) => void,
+): () => void {
+  // Les donnees portent l'ecran ET ses parametres (la cle du credit d'une promesse).
+  function donneesDe(reponse: Notifications.NotificationResponse | null): Record<string, unknown> | null {
+    return (reponse?.notification?.request?.content?.data as Record<string, unknown> | undefined) ?? null;
+  }
+  function ecranDe(donnees: Record<string, unknown> | null): string | null {
+    return typeof donnees?.ecran === 'string' ? donnees.ecran : null;
   }
 
   // L'application a ete lancee PAR la notification : l'ecouteur ne la verra jamais passer.
   Notifications.getLastNotificationResponseAsync()
     .then((reponse) => {
-      const ecran = ecranDe(reponse);
-      if (ecran) aller(ecran);
+      const donnees = donneesDe(reponse);
+      const ecran = ecranDe(donnees);
+      if (ecran) aller(ecran, donnees);
     })
     .catch(() => {
       // Expo Go, ou pas de notification au lancement : il n'y a rien a ouvrir.
     });
 
   const abonnement = Notifications.addNotificationResponseReceivedListener((reponse) => {
-    aller(ecranDe(reponse));
+    const donnees = donneesDe(reponse);
+    aller(ecranDe(donnees), donnees);
   });
   return () => abonnement.remove();
 }
