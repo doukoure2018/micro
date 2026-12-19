@@ -61,6 +61,7 @@ class FicheCreditTest {
         when(userClient.getUserByUuid(anyString())).thenReturn(agent);
         when(repository.clientDuCredit(anyString(), anyLong())).thenReturn(Optional.of("95240043004"));
         when(repository.cautionsDuMembre(anyString(), anyInt())).thenReturn(List.of());
+        when(repository.garantiesDesDossiers(any())).thenReturn(List.of());
         when(repository.dernierePosition(anyString(), anyLong())).thenReturn(Optional.empty());
     }
 
@@ -120,6 +121,33 @@ class FicheCreditTest {
         assertEquals("MILLIMONO", fiche.cautions().get(0).personnes().get(0).nom());
         assertEquals(LocalDate.of(2026, 2, 10), fiche.cautions().get(0).deposeLe());
         assertEquals("Approuvée (niveau final)", fiche.cautions().get(0).etat());
+    }
+
+    @Test
+    @DisplayName("un dossier garanti par une caution solidaire sans personne nommee est rendu, avec sa garantie")
+    void dossierSansPersonneMaisAvecGarantie() {
+        when(saf.getEcheancier(anyString(), anyLong())).thenReturn(List.of());
+        // Dossier 7746 (credit 952/546090) : « Caution Solidaire · BULLETIN DE SOLDE », aucune personne.
+        java.util.HashMap<String, Object> ligne = new java.util.HashMap<>();
+        ligne.put("demandeindividuel_id", 7746L);
+        ligne.put("createdat", java.sql.Timestamp.valueOf("2026-10-10 13:38:00"));
+        ligne.put("montant_demande", new BigDecimal("2000000"));
+        ligne.put("validation_state", "VALIDATED_FINAL");
+        ligne.put("statut_demande", "EN_ATTENTE");
+        ligne.put("nom", null);
+        ligne.put("prenom", null);
+        ligne.put("telephone", null);
+        when(repository.cautionsDuMembre(anyString(), anyInt())).thenReturn(List.of(ligne));
+        when(repository.garantiesDesDossiers(any())).thenReturn(List.of(Map.of(
+                "demandeindividuel_id", 7746L, "type_garantie", "Caution Solidaire",
+                "description_garantie", "BULLETIN DE SOLDE", "valeur_garantie", new BigDecimal("2186670.00"))));
+
+        FicheCredit fiche = service().ficheCredit(UUID_AGENT, PS, CREDIT);
+
+        assertEquals(1, fiche.cautions().size(), "le dossier garanti doit apparaitre");
+        assertTrue(fiche.cautions().get(0).personnes().isEmpty(), "aucune caution inventee");
+        assertEquals("Caution Solidaire", fiche.cautions().get(0).garanties().get(0).type());
+        assertEquals("BULLETIN DE SOLDE", fiche.cautions().get(0).garanties().get(0).description());
     }
 
     @Test

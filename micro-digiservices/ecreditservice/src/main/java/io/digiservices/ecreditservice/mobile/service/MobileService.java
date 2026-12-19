@@ -11,6 +11,7 @@ import io.digiservices.ecreditservice.mobile.dto.MobileDtos.CreditPortefeuille;
 import io.digiservices.ecreditservice.mobile.dto.MobileDtos.DossierCautions;
 import io.digiservices.ecreditservice.mobile.dto.MobileDtos.EcheanceVue;
 import io.digiservices.ecreditservice.mobile.dto.MobileDtos.FicheCredit;
+import io.digiservices.ecreditservice.mobile.dto.MobileDtos.GarantieVue;
 import io.digiservices.ecreditservice.mobile.dto.MobileDtos.PositionVue;
 import io.digiservices.ecreditservice.mobile.dto.MobileDtos.AgentVu;
 import io.digiservices.ecreditservice.mobile.dto.MobileDtos.EntreeReferentiel;
@@ -409,16 +410,28 @@ public class MobileService {
                     l.get("createdat"), l.get("montant_demande"),
                     EtatDossier.libelle((String) l.get("statut_demande"),
                             (String) l.get("validation_state"), null, null)});
-            parDossier.computeIfAbsent(dossier, d -> new ArrayList<>())
-                    .add(new Caution((String) l.get("nom"), (String) l.get("prenom"),
-                            (String) l.get("telephone"), (String) l.get("profession"),
-                            (String) l.get("adresse_complete")));
+            List<Caution> personnes = parDossier.computeIfAbsent(dossier, d -> new ArrayList<>());
+            // Un dossier garanti sans personne nommée revient avec une ligne vide : on garde
+            // le dossier (et ses garanties), sans inventer de caution.
+            if (renseigne(l.get("nom")) || renseigne(l.get("prenom")) || renseigne(l.get("telephone"))) {
+                personnes.add(new Caution((String) l.get("nom"), (String) l.get("prenom"),
+                        (String) l.get("telephone"), (String) l.get("profession"),
+                        (String) l.get("adresse_complete")));
+            }
+        }
+        Map<Long, List<GarantieVue>> garanties = new LinkedHashMap<>();
+        for (Map<String, Object> g : repository.garantiesDesDossiers(new ArrayList<>(parDossier.keySet()))) {
+            garanties.computeIfAbsent(nombre(g.get("demandeindividuel_id")), d -> new ArrayList<>())
+                    .add(new GarantieVue((String) g.get("type_garantie"),
+                            (String) g.get("description_garantie"),
+                            g.get("valeur_garantie") instanceof BigDecimal v ? v : null));
         }
         List<DossierCautions> dossiers = new ArrayList<>();
         parDossier.forEach((id, personnes) -> {
             Object[] entete = enteteDossier.get(id);
             dossiers.add(new DossierCautions(id, dateDe(entete[0]),
-                    entete[1] instanceof BigDecimal m ? m : null, (String) entete[2], personnes));
+                    entete[1] instanceof BigDecimal m ? m : null, (String) entete[2], personnes,
+                    garanties.getOrDefault(id, List.of())));
         });
         return dossiers;
     }
@@ -444,6 +457,10 @@ public class MobileService {
             return d;
         }
         return null;
+    }
+
+    private static boolean renseigne(Object o) {
+        return o instanceof String s && !s.isBlank();
     }
 
     private static Long nombre(Object o) {

@@ -262,30 +262,52 @@ public class MobileRepository {
      * lequel des dossiers d'un membre a donné le crédit qu'on regarde. On rend donc les
      * derniers dossiers cautionnés, avec leur date et leur montant, et l'agent reconnaît le
      * sien — plutôt qu'une devinette présentée comme un fait.</p>
+     *
+     * <p>Un dossier compte dès qu'il porte une personne caution OU une garantie proposée : un
+     * crédit garanti par une « Caution Solidaire » sans personne nommée (bulletin de solde,
+     * dossier 7746) n'apparaissait pas du tout, et l'agent croyait qu'aucune garantie n'existait.
+     * Un tel dossier revient avec une ligne sans personne (nom, prénom, téléphone nuls).</p>
      */
     public List<Map<String, Object>> cautionsDuMembre(String codCliente, int maxDossiers) {
         if (codCliente == null || codCliente.isBlank()) {
             return List.of();
         }
         return jdbcClient.sql("""
-                        SELECT c.demandeindividuel_id, d.createdat, d.montant_demande,
+                        SELECT d.demandeindividuel_id, d.createdat, d.montant_demande,
                                COALESCE(d.validation_state, 'NOUVEAU') AS validation_state,
                                COALESCE(d.statut_demande, 'EN_ATTENTE') AS statut_demande,
                                c.nom, c.prenom, c.telephone, c.profession, c.adresse_complete
-                          FROM personnecaution c
-                          JOIN demandeindividuel d ON d.demandeindividuel_id = c.demandeindividuel_id
+                          FROM demandeindividuel d
+                          LEFT JOIN personnecaution c ON c.demandeindividuel_id = d.demandeindividuel_id
                          WHERE d.numero_membre = :membre
-                           AND c.demandeindividuel_id IN (
+                           AND d.demandeindividuel_id IN (
                                SELECT d2.demandeindividuel_id
                                  FROM demandeindividuel d2
-                                 JOIN personnecaution c2 ON c2.demandeindividuel_id = d2.demandeindividuel_id
                                 WHERE d2.numero_membre = :membre
-                                GROUP BY d2.demandeindividuel_id, d2.createdat
+                                  AND (EXISTS (SELECT 1 FROM personnecaution c2
+                                                WHERE c2.demandeindividuel_id = d2.demandeindividuel_id)
+                                       OR EXISTS (SELECT 1 FROM garantie_propose g2
+                                                   WHERE g2.demandeindividuel_id = d2.demandeindividuel_id))
                                 ORDER BY d2.createdat DESC
                                 LIMIT :max)
                          ORDER BY d.createdat DESC, c.nom, c.prenom
                         """)
                 .param("membre", codCliente.trim()).param("max", maxDossiers)
+                .query().listOfRows();
+    }
+
+    /** Les garanties proposées dans ces dossiers (type, description, valeur), dans l'ordre de saisie. */
+    public List<Map<String, Object>> garantiesDesDossiers(List<Long> dossiers) {
+        if (dossiers == null || dossiers.isEmpty()) {
+            return List.of();
+        }
+        return jdbcClient.sql("""
+                        SELECT demandeindividuel_id, type_garantie, description_garantie, valeur_garantie
+                          FROM garantie_propose
+                         WHERE demandeindividuel_id IN (:ids)
+                         ORDER BY demandeindividuel_id, garantie_propose_id
+                        """)
+                .param("ids", dossiers)
                 .query().listOfRows();
     }
 

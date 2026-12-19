@@ -229,7 +229,12 @@ public final class MobileDtos {
      */
     public record DossierCautions(Long demandeindividuelId, LocalDate deposeLe,
                                   BigDecimal montantDemande, String etat,
-                                  List<Caution> personnes) {
+                                  List<Caution> personnes,
+                                  List<GarantieVue> garanties) {
+    }
+
+    /** Une garantie proposée dans le dossier : « Caution Solidaire · BULLETIN DE SOLDE · 2 186 670 ». */
+    public record GarantieVue(String type, String description, BigDecimal valeur) {
     }
 
     public record Caution(String nom, String prenom, String telephone, String profession,
