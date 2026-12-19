@@ -229,12 +229,15 @@ public class AuthorizationServerApplication {
 		}
 	}
 
-	// TokenSettings du client mobile : acces 1 h, refresh 30 jours GLISSANTS grace a la rotation
-	// (reuseRefreshTokens=false). Un agent en tournee ne doit pas avoir a se reconnecter entre deux
-	// visites ; la rotation fait qu'un refresh token copie cesse de servir des que l'application en
-	// obtient un nouveau. Le blocage d'un compte (V182) coupe le renouvellement dans la foulee.
+	// TokenSettings du client mobile : acces 1 h, refresh 180 jours GLISSANTS grace a la rotation
+	// (reuseRefreshTokens=false). L'agent se connecte UNE fois avec son mot de passe, puis rouvre
+	// l'application avec son code PIN : chaque renouvellement repart pour 180 jours, si bien qu'il
+	// ne retape son mot de passe qu'apres six mois sans ouvrir l'application (30 jours avant le
+	// 19/12/2026). La rotation fait qu'un refresh token copie cesse de servir des que l'application
+	// en obtient un nouveau ; le blocage d'un compte (V182) coupe le renouvellement dans la foulee ;
+	// et depuis V243 les sessions sont en base, un deploiement ne les efface plus.
 	private static final Duration MOBILE_ACCESS_TTL = Duration.ofHours(1);
-	private static final Duration MOBILE_REFRESH_TTL = Duration.ofDays(30);
+	private static final Duration MOBILE_REFRESH_TTL = Duration.ofDays(180);
 
 	/**
 	 * Enregistre OU MET A JOUR (idempotent) le client PUBLIC de l'application mobile :

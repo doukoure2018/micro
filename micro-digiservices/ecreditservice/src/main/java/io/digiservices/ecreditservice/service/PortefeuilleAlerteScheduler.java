@@ -121,6 +121,30 @@ public class PortefeuilleAlerteScheduler {
         }
     }
 
+    /** Combien de jours avant la date promise l'agent est prevenu (demain compris). */
+    @Value("${portefeuille.alertes.promesses.jours-avant-rappel:2}")
+    private int joursAvantRappelPromesse;
+
+    /**
+     * Chaque jour a 08h55 GMT : rappel des promesses de paiement qui tombent dans les deux
+     * jours, une notification par membre, qui ouvre la fiche du credit.
+     *
+     * <p>Apres les promesses a verifier (08h50) : celles-ci ne regardent que la categorie du
+     * jour, et un rappel envoye avant les ferait taire.</p>
+     */
+    @Scheduled(cron = "${portefeuille.alertes.cron-rappel-promesses:0 55 8 * * *}", zone = "GMT")
+    public void rappelDesPromesses() {
+        if (!actives) {
+            return;
+        }
+        try {
+            int pousses = notifications.rappelerLesPromessesAVenir(joursAvantRappelPromesse);
+            log.info("[ALERTES] Rappel des promesses a venir : {} notifications", pousses);
+        } catch (Exception e) {
+            log.warn("[ALERTES] Rappel des promesses a venir en echec : {}", e.getMessage());
+        }
+    }
+
     // ==================== Relance des signalements de numero (V156) ====================
 
     /**

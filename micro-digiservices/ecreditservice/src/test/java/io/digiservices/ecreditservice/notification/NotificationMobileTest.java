@@ -161,4 +161,40 @@ class NotificationMobileTest {
 
         verify(push, never()).envoyer(any(), anyString(), anyString(), any());
     }
+
+    @Test
+    @DisplayName("promesse a venir : un rappel qui ouvre la fiche du credit, sans nom ni montant")
+    @SuppressWarnings("unchecked")
+    void rappelDUnePromesseAVenir() {
+        java.time.LocalDate dans2Jours = java.time.LocalDate.now(java.time.ZoneOffset.UTC).plusDays(2);
+        when(repository.promessesARappeler(2)).thenReturn(List.of(
+                new NotificationMobileRepository.PromesseARappeler(AGENT, "952", 546090L, dans2Jours)));
+
+        assertEquals(1, service.rappelerLesPromessesAVenir(2));
+
+        ArgumentCaptor<String> titre = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<String> corps = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<Map<String, Object>> parametres = ArgumentCaptor.forClass(Map.class);
+        verify(repository).ranger(eq(AGENT), eq("RECOUVREMENT"), titre.capture(), corps.capture(),
+                eq("credit"), parametres.capture());
+        assertEquals("Promesse de paiement dans 2 jours", titre.getValue());
+        assertEquals("952-546090", parametres.getValue().get("cle"));
+        assertEquals(dans2Jours.toString(), parametres.getValue().get("promesseDate"),
+                "la date promise sert a ne rappeler qu'une fois");
+        assertNull(corps.getValue().matches(".*\\d{4,}.*") ? "montant ou numero" : null,
+                "ni montant ni numero sur un ecran verrouille");
+    }
+
+    @Test
+    @DisplayName("promesse pour demain : le rappel dit demain")
+    void rappelPourDemain() {
+        when(repository.promessesARappeler(2)).thenReturn(List.of(
+                new NotificationMobileRepository.PromesseARappeler(AGENT, "952", 1L,
+                        java.time.LocalDate.now(java.time.ZoneOffset.UTC).plusDays(1))));
+
+        service.rappelerLesPromessesAVenir(2);
+
+        verify(repository).ranger(eq(AGENT), eq("RECOUVREMENT"), eq("Promesse de paiement demain"),
+                anyString(), eq("credit"), any());
+    }
 }
