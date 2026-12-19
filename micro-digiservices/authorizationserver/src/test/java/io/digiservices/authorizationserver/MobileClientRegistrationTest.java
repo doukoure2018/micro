@@ -108,7 +108,7 @@ class MobileClientRegistrationTest {
         assertTrue(mobile.getAuthorizationGrantTypes().containsAll(
                 List.of(AuthorizationGrantType.AUTHORIZATION_CODE, AuthorizationGrantType.REFRESH_TOKEN)));
         assertEquals(Duration.ofHours(1), mobile.getTokenSettings().getAccessTokenTimeToLive());
-        assertEquals(Duration.ofDays(30), mobile.getTokenSettings().getRefreshTokenTimeToLive());
+        assertEquals(Duration.ofDays(180), mobile.getTokenSettings().getRefreshTokenTimeToLive());
         assertFalse(mobile.getTokenSettings().isReuseRefreshTokens(), "rotation des refresh tokens");
     }
 
@@ -168,7 +168,7 @@ class MobileClientRegistrationTest {
                 .clientSettings(ClientSettings.builder().requireProofKey(true)
                         .requireAuthorizationConsent(false).build())
                 .tokenSettings(TokenSettings.builder().accessTokenTimeToLive(Duration.ofHours(1))
-                        .refreshTokenTimeToLive(Duration.ofDays(30)).reuseRefreshTokens(false).build())
+                        .refreshTokenTimeToLive(Duration.ofDays(180)).reuseRefreshTokens(false).build())
                 .build());
         int avant = repository.enregistrementsDe(MOBILE_CLIENT_ID).size();
 

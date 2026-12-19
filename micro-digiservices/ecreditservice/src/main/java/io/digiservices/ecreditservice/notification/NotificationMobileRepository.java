@@ -134,6 +134,55 @@ public class NotificationMobileRepository {
                 .list();
     }
 
+    /** Une promesse à rappeler : l'agent qui l'a recueillie, le crédit, la date promise. */
+    public record PromesseARappeler(Long userId, String codAgencia, Long numCredito,
+                                    java.time.LocalDate promesseDate) {
+
+        /** La clé du crédit telle que l'application l'ouvre : « 952-546090 ». */
+        public String cle() {
+            return codAgencia + "-" + numCredito;
+        }
+    }
+
+    /**
+     * Les promesses dont la date tombe dans les {@code joursAvant} prochains jours (demain
+     * compris), pas encore rappelées à l'agent.
+     *
+     * <p>On ne garde que la dernière promesse de chaque crédit : une nouvelle visite qui fixe
+     * une autre date remplace la précédente. Le rappel part une seule fois par crédit et par
+     * date promise — la notification rangée en garde la trace dans ses paramètres — si bien
+     * qu'une promesse saisie pour après-demain est rappelée le lendemain, et une promesse à
+     * huit jours l'est deux jours avant.</p>
+     */
+    public List<PromesseARappeler> promessesARappeler(int joursAvant) {
+        return jdbcClient.sql("""
+                        WITH derniere AS (
+                            SELECT DISTINCT ON (v.cod_agencia, v.num_credito)
+                                   v.cod_agencia, v.num_credito, v.agent_user_id, v.promesse_date
+                              FROM recouvrement_visite v
+                             WHERE v.promesse_date IS NOT NULL
+                               AND v.hors_portefeuille = FALSE
+                             ORDER BY v.cod_agencia, v.num_credito, v.saisie_at DESC, v.id DESC
+                        )
+                        SELECT d.agent_user_id AS user_id, d.cod_agencia, d.num_credito, d.promesse_date
+                          FROM derniere d
+                         WHERE d.promesse_date > CURRENT_DATE
+                           AND d.promesse_date <= CURRENT_DATE + :jours
+                           AND NOT EXISTS (
+                               SELECT 1 FROM notification_mobile n
+                                WHERE n.user_id = d.agent_user_id
+                                  AND n.categorie = 'RECOUVREMENT'
+                                  AND n.parametres ->> 'cle' = d.cod_agencia || '-' || d.num_credito
+                                  AND n.parametres ->> 'promesseDate' = to_char(d.promesse_date, 'YYYY-MM-DD'))
+                         ORDER BY d.agent_user_id, d.promesse_date, d.cod_agencia, d.num_credito
+                        """)
+                .param("jours", joursAvant)
+                .query((rs, n) -> new PromesseARappeler(rs.getLong("user_id"),
+                        rs.getString("cod_agencia"), rs.getLong("num_credito"),
+                        rs.getObject("promesse_date", java.time.LocalDate.class)))
+                .list();
+    }
+
     /**
      * L'agent a-t-il déjà reçu une notification de cette catégorie aujourd'hui ?
      *

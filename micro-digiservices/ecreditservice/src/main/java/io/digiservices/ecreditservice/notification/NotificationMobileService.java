@@ -115,6 +115,31 @@ public class NotificationMobileService {
         return pousses;
     }
 
+    /**
+     * Avant la date : un rappel par membre qui a promis de payer, pour que l'agent le relance
+     * la veille ou l'avant-veille au lieu de découvrir la promesse oubliée après coup.
+     *
+     * <p>Toucher la notification ouvre la fiche du crédit. Ni nom ni montant, comme toutes les
+     * notifications : elle s'affiche sur un écran verrouillé.</p>
+     */
+    public int rappelerLesPromessesAVenir(int joursAvant) {
+        int pousses = 0;
+        java.time.LocalDate aujourdhui = java.time.LocalDate.now(java.time.ZoneOffset.UTC);
+        for (var p : repository.promessesARappeler(joursAvant)) {
+            long dans = java.time.temporal.ChronoUnit.DAYS.between(aujourdhui, p.promesseDate());
+            String quand = dans <= 1 ? "demain" : "dans " + dans + " jours";
+            String date = p.promesseDate().format(java.time.format.DateTimeFormatter.ofPattern("dd/MM"));
+            Long id = publier(new APublier(p.userId(), NotificationMobile.RECOUVREMENT,
+                    "Promesse de paiement " + quand,
+                    "Un membre a promis de payer le " + date
+                            + ". Touchez pour ouvrir sa fiche et le rappeler.",
+                    "credit",
+                    Map.of("cle", p.cle(), "promesseDate", p.promesseDate().toString())));
+            pousses += id == null ? 0 : 1;
+        }
+        return pousses;
+    }
+
     // ---------------------------------------------------------------------- la lecture
 
     public Journal journal(Long userId, int limite) {
