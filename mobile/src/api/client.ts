@@ -1,4 +1,5 @@
 import { config } from '@/config';
+import { journal, journalErreur } from '@/journal';
 
 /**
  * Le client HTTP de l'application. Une seule porte vers le serveur, pour que la gestion du
@@ -51,6 +52,8 @@ async function appeler<T>(
 ): Promise<T | undefined> {
   const controleur = new AbortController();
   const minuteur = setTimeout(() => controleur.abort(), options.delaiMs ?? DELAI_MS);
+  const methode = options.methode ?? 'GET';
+  const debut = Date.now();
   let reponse: Response;
   try {
     reponse = await fetch(`${config.base}${chemin}`, {
@@ -68,10 +71,12 @@ async function appeler<T>(
   } catch (e) {
     // Pas de reseau, DNS muet, delai depasse : tout cela se ressemble pour l'agent, et
     // l'application doit en faire la meme chose — garder la saisie et reessayer plus tard.
+    journalErreur('api', `${methode} ${chemin} -> reseau injoignable (${Date.now() - debut} ms)`, e);
     throw new ErreurReseau(e instanceof Error ? e.message : 'Reseau indisponible');
   } finally {
     clearTimeout(minuteur);
   }
+  const duree = Date.now() - debut;
 
   const texte = await reponse.text();
   let enveloppe: Enveloppe<T> | undefined;
@@ -82,8 +87,10 @@ async function appeler<T>(
   }
 
   if (!reponse.ok) {
+    journalErreur('api', `${methode} ${chemin} -> ${reponse.status} (${duree} ms)`, enveloppe?.message);
     throw new ErreurServeur(reponse.status, enveloppe?.message ?? `Erreur ${reponse.status}`);
   }
+  journal('api', `${methode} ${chemin} -> ${reponse.status} (${duree} ms)`);
   return enveloppe?.data;
 }
 

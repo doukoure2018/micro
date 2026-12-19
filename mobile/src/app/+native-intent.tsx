@@ -1,3 +1,5 @@
+import { journal } from '@/journal';
+
 /**
  * Les liens qui rouvrent l'application, avant que le routeur ne les prenne pour un ecran.
  *
@@ -13,7 +15,13 @@
  */
 export function redirectSystemPath({ path, initial }: { path: string; initial: boolean }): string {
   if (path.includes('oauth2redirect')) {
+    // initial = true : l'application avait ete fermee pendant la saisie du mot de passe ; la
+    // demande de connexion en cours est alors perdue et l'agent revient sur la connexion.
+    journal('lien', initial
+      ? 'retour de connexion sur une application REDEMARREE : la demande en cours est perdue'
+      : 'retour de connexion, application restee ouverte', path);
     return initial ? '/' : '';
   }
+  journal('lien', `lien vers un ecran (initial=${initial})`, path);
   return path;
 }

@@ -219,6 +219,15 @@ export type DossierCautions = {
   montantDemande: number | null;
   etat: string | null;
   personnes: Caution[];
+  /** Absent si le serveur est plus ancien que l'application. */
+  garanties?: GarantieVue[];
+};
+
+/** Une garantie proposee dans le dossier : « Caution Solidaire · BULLETIN DE SOLDE ». */
+export type GarantieVue = {
+  type: string | null;
+  description: string | null;
+  valeur: number | null;
 };
 
 export type PositionVue = {
