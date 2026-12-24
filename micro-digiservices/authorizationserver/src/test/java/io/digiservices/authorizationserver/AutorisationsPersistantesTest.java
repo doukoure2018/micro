@@ -12,7 +12,9 @@ import org.springframework.security.web.authentication.WebAuthenticationDetails;
 
 import java.security.Principal;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -74,5 +76,47 @@ class AutorisationsPersistantesTest {
         assertTrue(relu.isEnabled());
         assertEquals(2, principal.getAuthorities().size());
         assertInstanceOf(OAuth2AuthorizationRequest.class, relus.get(OAuth2AuthorizationRequest.class.getName()));
+    }
+
+    /**
+     * Les claims du jeton d'identite sont ranges avec la session. Un Long (pointvente_id, mobile)
+     * ou une liste figee (rapprochement_points, outil de rapprochement) s'ecrivaient sans peine
+     * mais ne se relisaient pas : /userinfo en 400 et renouvellement en 500 (19-24/12/2026).
+     */
+    @Test
+    void lesClaimsLongEtListesFigeesSeRelisent() throws Exception {
+        Map<String, Object> claims = new HashMap<>();
+        claims.put("pointvente_id", 177L);
+        claims.put("rapprochement_points", Stream.of("001", "002", "003").toList());
+        claims.put("un_seul_point", List.of("001"));
+        claims.put("aucun_point", List.of());
+        claims.put("identifiants", List.of(4L, 5L, 6L));
+        Map<String, Object> metadonnees = new HashMap<>();
+        metadonnees.put("metadata.token.claims", java.util.Collections.unmodifiableMap(claims));
+
+        ObjectMapper mapper = AutorisationsPersistantesConfig.objectMapperDesAutorisations();
+        String json = mapper.writeValueAsString(metadonnees);
+        Map<String, Object> relues = mapper.readValue(json, new TypeReference<>() { });
+
+        Map<?, ?> relus = assertInstanceOf(Map.class, relues.get("metadata.token.claims"));
+        assertEquals(177L, relus.get("pointvente_id"));
+        assertEquals(List.of("001", "002", "003"), relus.get("rapprochement_points"));
+        assertEquals(List.of("001"), relus.get("un_seul_point"));
+        assertEquals(List.of(), relus.get("aucun_point"));
+        assertEquals(List.of(4L, 5L, 6L), relus.get("identifiants"));
+    }
+
+    /** Les lignes deja en base (ecrites avant le correctif) doivent redevenir lisibles telles quelles. */
+    @Test
+    void uneSessionDejaRangeeEnProdSeRelit() throws Exception {
+        String json = """
+                {"@class":"java.util.Collections$UnmodifiableMap","metadata.token.claims":{"@class":"java.util.Collections$UnmodifiableMap",\
+                "role":"AGENT_CREDIT","pointvente_id":["java.lang.Long",177],\
+                "rapprochement_points":["java.util.ImmutableCollections$ListN",["001","002","003"]]},"metadata.token.invalidated":false}""";
+        ObjectMapper mapper = AutorisationsPersistantesConfig.objectMapperDesAutorisations();
+        Map<String, Object> relues = mapper.readValue(json, new TypeReference<>() { });
+        Map<?, ?> relus = assertInstanceOf(Map.class, relues.get("metadata.token.claims"));
+        assertEquals(177L, relus.get("pointvente_id"));
+        assertEquals(List.of("001", "002", "003"), relus.get("rapprochement_points"));
     }
 }

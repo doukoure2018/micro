@@ -3,7 +3,12 @@ package io.digiservices.authorizationserver.security;
 import com.fasterxml.jackson.annotation.JsonAutoDetect;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
+import com.fasterxml.jackson.core.JsonParser;
+import com.fasterxml.jackson.databind.DeserializationContext;
+import com.fasterxml.jackson.databind.JsonDeserializer;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import io.digiservices.authorizationserver.model.User;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.annotation.Bean;
@@ -16,6 +21,10 @@ import org.springframework.security.oauth2.server.authorization.JdbcOAuth2Author
 import org.springframework.security.oauth2.server.authorization.OAuth2AuthorizationService;
 import org.springframework.security.oauth2.server.authorization.client.RegisteredClientRepository;
 import org.springframework.security.oauth2.server.authorization.jackson2.OAuth2AuthorizationServerJackson2Module;
+
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Les sessions OAuth2 rangees en base (V243), et non plus en memoire.
@@ -64,7 +73,42 @@ public class AutorisationsPersistantesConfig {
         mapper.registerModules(SecurityJackson2Modules.getModules(classLoader));
         mapper.registerModule(new OAuth2AuthorizationServerJackson2Module());
         mapper.addMixIn(User.class, UserMixin.class);
+        // Les claims des jetons d'identite sont ranges avec la session. Deux types y passent que
+        // Spring Security refuse de relire : un identifiant Long (pointvente_id, application
+        // mobile) et une liste figee (rapprochement_points, outil de rapprochement). Refus a la
+        // RELECTURE seulement : la connexion reussit, puis /userinfo repond 400 et le
+        // renouvellement 500 (panne du 19 au 24/12/2026).
+        mapper.addMixIn(Long.class, LongMixin.class);
+        mapper.addMixIn(List.of().getClass(), ListeFigeeMixin.class);      // ListN : List.of(), Stream.toList()
+        mapper.addMixIn(List.of(0).getClass(), ListeFigeeMixin.class);     // List12 : un ou deux elements
         return mapper;
+    }
+
+    /** Declare {@link Long} relisible : la valeur est un simple nombre. */
+    abstract static class LongMixin {
+    }
+
+    /** Une liste figee ({@code List.of}, {@code Stream.toList}) est relue comme une liste ordinaire. */
+    @JsonTypeInfo(use = JsonTypeInfo.Id.CLASS)
+    @JsonDeserialize(using = ListeFigeeDeserializer.class)
+    abstract static class ListeFigeeMixin {
+    }
+
+    static class ListeFigeeDeserializer extends JsonDeserializer<List<Object>> {
+        @Override
+        public List<Object> deserialize(JsonParser parser, DeserializationContext contexte) throws IOException {
+            ObjectMapper mapper = (ObjectMapper) parser.getCodec();
+            JsonNode noeud = mapper.readTree(parser);
+            List<Object> liste = new ArrayList<>();
+            if (noeud != null && noeud.isArray()) {
+                for (JsonNode element : noeud) {
+                    liste.add(mapper.readValue(element.traverse(mapper), Object.class));
+                }
+            } else if (noeud != null && !noeud.isNull()) {
+                liste.add(mapper.readValue(noeud.traverse(mapper), Object.class));
+            }
+            return liste;
+        }
     }
 
     /**
