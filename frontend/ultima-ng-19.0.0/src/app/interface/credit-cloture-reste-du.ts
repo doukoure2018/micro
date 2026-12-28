@@ -17,14 +17,19 @@ export type FamilleCloture =
     | 'PLAN_AMPUTE'
     | 'ECHEANCES_FERMEES'
     | 'ECHEANCES_A_ZERO'
-    | 'PLAN_EPUISE';
+    | 'PLAN_EPUISE'
+    // Troisième volet (V245) : crédits clos, capital non encaissé
+    | 'ECHEANCE_NON_ENCAISSEE'
+    | 'CLOS_SANS_PAIEMENT'
+    | 'PLAN_SOLDE_CAPITAL_DU';
 
 /**
- * Les deux volets du même journal. CLOTURE : crédit clos par SAF dont le plan garde un reste dû.
+ * Les trois volets du même journal. CLOTURE : crédit clos par SAF dont le plan garde un reste dû.
  * SANS_ECHEANCIER (V244) : crédit vivant (état D) qui porte un solde alors que son plan n'a plus
- * rien à appeler.
+ * rien à appeler. CAPITAL_NON_ENCAISSE (V245) : crédit clos, plan soldé, dont le capital décaissé
+ * dépasse ce que les reçus ET les mouvements montrent encaissé.
  */
-export type VoletCloture = 'CLOTURE' | 'SANS_ECHEANCIER';
+export type VoletCloture = 'CLOTURE' | 'SANS_ECHEANCIER' | 'CAPITAL_NON_ENCAISSE';
 
 export interface LigneCreditCloture {
     id: number;
@@ -97,6 +102,15 @@ export interface LigneCreditCloture {
     capitalOuvert: number | null;
     derniereEcheance: string | null;
     derniereFermeture: string | null;
+
+    /** Troisième volet (V245) : ce qui a été décaissé et ce que chaque témoin montre encaissé. */
+    monDecaisse: number | null;
+    /** Le capital des mouvements de paiement ; capitalPaye porte celui des reçus. */
+    capitalMouvements: number | null;
+    dernierRecu: string | null;
+    typeDernierRecu: number | null;
+    libelleDernierRecu: string | null;
+    capitalPlanFerme: number | null;
 }
 
 export interface CompteurCloture {
@@ -129,6 +143,8 @@ export interface SituationCreditsClotures {
     tronquee: boolean;
     dernierPassage: string | null;
     dateDebut: string | null;
+    /** Troisième volet : seuls les crédits ouverts depuis cette date sont lus. */
+    ouvertureDebut: string | null;
     seuilReste: number | null;
     seuilAlerteInterets: number | null;
     message: string;
@@ -207,6 +223,13 @@ export interface DossierCreditCloture {
     derniereEcheance: string | null;
     derniereFermeture: string | null;
     capitalPayeAgence: number | null;
+
+    /** Troisième volet (V245) : les deux témoins, lus dans l'agence du crédit. */
+    monDecaisse: number | null;
+    capitalMouvementsAgence: number | null;
+    dernierRecuAgence: string | null;
+    typeDernierRecuAgence: number | null;
+    capitalPlanFerme: number | null;
 }
 
 export interface FiltresCreditsClotures {

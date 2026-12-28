@@ -262,6 +262,7 @@ export class AppMenu {
                     { label: 'Comptes mal adossés', icon: 'pi pi-fw pi-link', routerLink: ['/dashboards/comptes-mal-adosses'] },
                     { label: 'Crédits clôturés avec reste dû', icon: 'pi pi-fw pi-lock', routerLink: ['/dashboards/credits-clotures-reste-du'] },
                     { label: 'Crédits vivants sans échéancier', icon: 'pi pi-fw pi-calendar-times', routerLink: ['/dashboards/credits-sans-echeancier'] },
+                    { label: 'Crédits clos, capital non encaissé', icon: 'pi pi-fw pi-wallet', routerLink: ['/dashboards/credits-clos-capital-non-encaisse'] },
                     { label: 'Comptes hors agence', icon: 'pi pi-fw pi-building', routerLink: ['/dashboards/comptes-hors-agence'] },
                     { label: 'Évolution des écarts', icon: 'pi pi-fw pi-chart-line', routerLink: ['/dashboards/evolution-ecarts'] }
                 ]
@@ -475,6 +476,7 @@ export class AppMenu {
                 { label: 'Comptes mal adossés', icon: 'pi pi-fw pi-link', routerLink: ['/dashboards/comptes-mal-adosses'] },
                 { label: 'Crédits clôturés avec reste dû', icon: 'pi pi-fw pi-lock', routerLink: ['/dashboards/credits-clotures-reste-du'] },
                 { label: 'Crédits vivants sans échéancier', icon: 'pi pi-fw pi-calendar-times', routerLink: ['/dashboards/credits-sans-echeancier'] },
+                { label: 'Crédits clos, capital non encaissé', icon: 'pi pi-fw pi-wallet', routerLink: ['/dashboards/credits-clos-capital-non-encaisse'] },
                 { label: 'Comptes hors agence', icon: 'pi pi-fw pi-building', routerLink: ['/dashboards/comptes-hors-agence'] }
             );
         }
