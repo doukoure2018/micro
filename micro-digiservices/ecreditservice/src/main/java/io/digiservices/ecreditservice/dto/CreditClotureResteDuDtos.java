@@ -99,7 +99,7 @@ public final class CreditClotureResteDuDtos {
         private boolean estATraiter;
 
         // ------------------------------------------------------------ volet SANS_ECHEANCIER (V244)
-        /** CLOTURE ou SANS_ECHEANCIER. */
+        /** CLOTURE, SANS_ECHEANCIER ou CAPITAL_NON_ENCAISSE. */
         private String volet;
         private String indEstado;
         /** Le solde que SAF affiche pour le credit. */
@@ -111,6 +111,18 @@ public final class CreditClotureResteDuDtos {
         private BigDecimal capitalOuvert;
         private LocalDate derniereEcheance;
         private LocalDate derniereFermeture;
+
+        // ------------------------------------------------------------ volet CAPITAL_NON_ENCAISSE (V245)
+        /** Le montant decaisse. */
+        private BigDecimal monDecaisse;
+        /** Le capital des mouvements de paiement ; {@code capitalPaye} porte celui des recus. */
+        private BigDecimal capitalMouvements;
+        private LocalDate dernierRecu;
+        private Integer typeDernierRecu;
+        /** Le code du dernier recu ecrit en clair. */
+        private String libelleDernierRecu;
+        /** Le capital reste inscrit sur des echeances fermees. */
+        private BigDecimal capitalPlanFerme;
     }
 
     /** Un regroupement et ce qu'il pese. Sert aux trois synthèses de l'ecran. */
@@ -136,7 +148,7 @@ public final class CreditClotureResteDuDtos {
     @AllArgsConstructor
     @Builder
     public static class SituationDto {
-        /** Le volet que cette situation decrit : CLOTURE ou SANS_ECHEANCIER. */
+        /** Le volet que cette situation decrit : CLOTURE, SANS_ECHEANCIER ou CAPITAL_NON_ENCAISSE. */
         private String volet;
         /** Volet SANS_ECHEANCIER : le solde SAF cumule des credits ouverts au journal. */
         private BigDecimal soldeSafOuvert;
@@ -168,6 +180,8 @@ public final class CreditClotureResteDuDtos {
         private OffsetDateTime dernierPassage;
         /** La date de depart de la surveillance et les seuils, pour que l'ecran les dise. */
         private LocalDate dateDebut;
+        /** Volet CAPITAL_NON_ENCAISSE : seuls les credits ouverts depuis cette date sont lus. */
+        private LocalDate ouvertureDebut;
         private BigDecimal seuilReste;
         private BigDecimal seuilAlerteInterets;
         private String message;

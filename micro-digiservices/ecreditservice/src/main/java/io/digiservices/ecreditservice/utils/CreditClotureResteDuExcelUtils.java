@@ -194,6 +194,94 @@ public final class CreditClotureResteDuExcelUtils {
         }
     }
 
+    /**
+     * Le classeur du troisieme volet (V245) : les credits clos dont le capital decaisse n'a pas
+     * ete encaisse en totalite. Memes quatre feuilles ; les colonnes mettent en regard ce qui a
+     * ete decaisse et ce que chacun des deux temoins de SAF montre encaisse.
+     */
+    public static byte[] classeurCapitalNonEncaisse(List<LigneDto> lignes, List<CompteurDto> parFamille,
+                                                    List<CompteurDto> parAgence, List<CompteurDto> parUsager,
+                                                    long totalStock) throws IOException {
+        try (Workbook wb = new XSSFWorkbook(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            Styles st = new Styles(wb);
+
+            Sheet f = wb.createSheet("Crédits");
+            int r = titre(f, st, lignes.size() + " crédit(s) clos, capital non encaissé",
+                    "Stock complet : " + totalStock + " crédit(s) ouverts dans le journal. Ces crédits sont clos "
+                            + "dans SAF et leur plan n'a plus d'échéance ouverte, mais le capital décaissé n'apparaît "
+                            + "encaissé en totalité ni dans les reçus ni dans les mouvements. Capital non encaissé = "
+                            + "montant décaissé moins le plus grand des deux totaux. À vérifier sur pièces.");
+            String[] entetes = {"Point de service", "Code PS", "Crédit", "Client", "N° membre",
+                    "Nature", "Montant décaissé (GNF)", "Capital des reçus (GNF)",
+                    "Capital des mouvements (GNF)", "Capital non encaissé (GNF)",
+                    "Capital resté au plan fermé (GNF)", "Reçus", "Dernier reçu", "Type du dernier reçu",
+                    "Clôturé le", "Ouvert le", "Terme", "Échéances prévues", "Lignes du plan",
+                    "Dernière échéance", "Dernière fermeture", "Crédit suivant",
+                    "Dernière opération", "Date dernière op.", "Montant dernière op. (GNF)",
+                    "Compte de remboursement", "Solde du compte (GNF)", "Couvert par le compte",
+                    "Saisi par (code)", "Saisi par (nom)", "Agent (code)", "Agent (nom)", "Détecté le",
+                    "À traiter", "Prise en charge par", "Depuis (jours)", "Commentaire"};
+            r = entetes(f, st, r, entetes);
+            for (LigneDto l : lignes) {
+                Row row = f.createRow(r++);
+                int c = 0;
+                cel(row, c++, l.getDesAgencia(), null);
+                cel(row, c++, l.getCodAgencia(), null);
+                nombre(row, c++, l.getNumCredito());
+                cel(row, c++, l.getNomCliente(), null);
+                cel(row, c++, l.getCodCliente(), null);
+                cel(row, c++, l.getFamilleLibelle(), l.isEstATraiter() ? st.alerte : null);
+                montant(row, c++, l.getMonDecaisse(), st.montant);
+                montant(row, c++, l.getCapitalPaye(), st.montant);
+                montant(row, c++, l.getCapitalMouvements(), st.montant);
+                montant(row, c++, l.getResteCapital(), st.montant);
+                montant(row, c++, l.getCapitalPlanFerme(), st.montant);
+                nombre(row, c++, l.getNbPaiements());
+                cel(row, c++, jour(l.getDernierRecu()), null);
+                cel(row, c++, l.getLibelleDernierRecu(), null);
+                cel(row, c++, jour(l.getFecCancelacion()), null);
+                cel(row, c++, jour(l.getFecApertura()), null);
+                cel(row, c++, jour(l.getFecVencimiento()), null);
+                nombre(row, c++, l.getNbEcheancesPrevues());
+                nombre(row, c++, l.getNbLignesPlan());
+                cel(row, c++, jour(l.getDerniereEcheance()), null);
+                cel(row, c++, jour(l.getDerniereFermeture()), null);
+                nombre(row, c++, l.getCreditSuivant());
+                cel(row, c++, l.getLibelleDerniereOp(), null);
+                cel(row, c++, jour(l.getDateDerniereOp()), null);
+                montant(row, c++, l.getMontantDerniereOp(), st.montant);
+                cel(row, c++, l.getIdCuenta(), null);
+                montant(row, c++, l.getSoldeCompteRemb(), st.montant);
+                cel(row, c++, l.isRecuperableSurCompte() ? "Oui" : "Non", l.isRecuperableSurCompte() ? st.vert : null);
+                cel(row, c++, l.getSaisiPar(), null);
+                cel(row, c++, l.getNomSaisiPar(), null);
+                cel(row, c++, l.getAgentCredit(), null);
+                cel(row, c++, l.getNomAgentCredit(), null);
+                cel(row, c++, heure(l.getDetecteAt()), null);
+                cel(row, c++, l.isEstATraiter() ? "Oui" : "Non", null);
+                cel(row, c++, l.getTraitePar(), null);
+                nombre(row, c++, l.getJoursDepuisPriseEnCharge());
+                cel(row, c, l.getCommentaire(), null);
+            }
+            ExcelLargeurs.ajuster(f, entetes.length);
+
+            // Meme forme que le premier volet : la 4e colonne est le capital non encaisse, la 5e
+            // le repete (ce volet ne porte que du capital), d'ou les intitules.
+            String[] colonnes = {"Crédits", "À traiter", "Couverts par le compte",
+                    "Capital non encaissé (GNF)", "dont capital (GNF)"};
+            feuilleSynthese(wb, st, "Par nature", "Nature", parFamille,
+                    "Les quatre natures. « Refinancement probable » ne déclenche pas de courriel : le capital a "
+                            + "probablement été repris dans un nouveau crédit.", colonnes, false);
+            feuilleSynthese(wb, st, "Par point de service", "Point de service", parAgence,
+                    "Les points de service au plus gros capital non encaissé en premier.", colonnes, false);
+            feuilleSynthese(wb, st, "Par usager de saisie", "Usager SAF", parUsager,
+                    "L'usager qui a saisi le crédit dans SAF.", colonnes, false);
+
+            wb.write(out);
+            return out.toByteArray();
+        }
+    }
+
     private static void feuilleSynthese(Workbook wb, Styles st, String nom, String colonne,
                                         List<CompteurDto> lignes, String sous) {
         feuilleSynthese(wb, st, nom, colonne, lignes, sous, new String[]{"Crédits", "À traiter",

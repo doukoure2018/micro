@@ -1467,6 +1467,192 @@ public class PortefeuilleRepository {
     }
 
     /**
+     * Credits clos dont le capital decaisse n'a pas ete encaisse en totalite (DSIG, 28/12/2026).
+     *
+     * <p>Aucun temoin n'est fiable seul : {@code PR_RECIBOS} est incomplet (il manque encore des
+     * recus en 2026), {@code PR_MOVIMIENTOS} garde des operations en double. Le capital encaisse
+     * est le PLUS GRAND des deux totaux ; le credit n'est retenu que si ni l'un ni l'autre ne
+     * montre le capital encaisse :</p>
+     * <pre>manque = MON_DESEMBOLSADO - MAX(recus hors type 3, mouvements 4, 7, 11 et 40)</pre>
+     *
+     * <p>Precautions :</p>
+     * <ul>
+     *   <li>recus, mouvements et plan sont joints avec {@code COD_AGENCIA} : un autre credit peut
+     *       porter le meme numero dans une autre agence (704/487341 et 714/487341) ;</li>
+     *   <li>un credit qui garde une echeance ouverte est laisse au premier volet ;</li>
+     *   <li>le filtre sur les credits clos passe AVANT la lecture des temoins, et les lectures
+     *       annexes ne sont faites que pour les credits retenus.</li>
+     * </ul>
+     */
+    static final String SQL_CREDITS_CAPITAL_NON_ENCAISSE = """
+            WITH clos AS (
+              SELECT C.COD_EMPRESA, C.COD_AGENCIA, C.NUM_CREDITO, C.COD_CLIENTE, C.TIP_CREDITO,
+                     C.IND_ESTADO, C.MON_CREDITO, C.MON_SALDO, C.CANT_CUOTAS,
+                     ISNULL(C.MON_DESEMBOLSADO, 0) AS MON_DESEMBOLSADO,
+                     C.FEC_APERTURA, C.FEC_VENCIMIENTO, C.FEC_CANCELACION,
+                     C.ID_CUENTA, C.COD_USUARIO, C.FEC_ADICION, C.COD_OFICIAL
+              FROM PR.PR_CREDITOS C
+              WHERE C.IND_ESTADO = 'C' AND C.FEC_CANCELACION >= :dateDebut
+                AND C.FEC_APERTURA >= :ouvertureDebut
+                AND ISNULL(C.MON_DESEMBOLSADO, 0) > :seuil
+            ), t AS (
+              SELECT clos.*,
+                     ISNULL(ra.CAPITAL, 0) AS CAPITAL_RECUS, ISNULL(ra.NB, 0) AS NB_RECUS,
+                     ra.DERNIER AS DERNIER_RECU,
+                     ISNULL(mv.CAPITAL, 0) AS CAPITAL_MOUVEMENTS
+              FROM clos
+              OUTER APPLY (SELECT SUM(ISNULL(r.MON_PRINCIPAL, 0)) AS CAPITAL, COUNT(*) AS NB,
+                                  MAX(r.FEC_RECIBO) AS DERNIER
+                           FROM PR.PR_RECIBOS r
+                           WHERE r.COD_EMPRESA = clos.COD_EMPRESA AND r.COD_AGENCIA = clos.COD_AGENCIA
+                             AND r.NUM_CREDITO = clos.NUM_CREDITO
+                             AND r.TIP_TRANSACCION <> 3) ra
+              OUTER APPLY (SELECT SUM(ISNULL(v.MON_PRINCIPAL, 0)) AS CAPITAL
+                           FROM PR.PR_MOVIMIENTOS v
+                           WHERE v.COD_EMPRESA = clos.COD_EMPRESA AND v.COD_AGENCIA = clos.COD_AGENCIA
+                             AND v.NUM_CREDITO = clos.NUM_CREDITO
+                             AND v.TIP_TRANSACCION IN (4, 7, 11, 40)) mv
+            ), c AS (
+              SELECT t.*, ISNULL(P.NB_LIGNES, 0) AS NB_LIGNES,
+                     ISNULL(P.CAPITAL_PLAN_FERME, 0) AS CAPITAL_PLAN_FERME,
+                     P.DERNIERE_ECHEANCE, P.DERNIERE_FERMETURE
+              FROM t
+              OUTER APPLY (
+                SELECT COUNT(*) AS NB_LIGNES,
+                       SUM(CASE WHEN PP.IND_ESTADO = 'A' THEN 1 ELSE 0 END) AS NB_OUVERTES,
+                       SUM(CASE WHEN PP.IND_ESTADO = 'C' AND PP.SAL_PRINCIPAL > 0
+                                THEN PP.SAL_PRINCIPAL ELSE 0 END) AS CAPITAL_PLAN_FERME,
+                       MAX(PP.FEC_CUOTA) AS DERNIERE_ECHEANCE,
+                       MAX(PP.FEC_CANCELACION) AS DERNIERE_FERMETURE
+                FROM PR.PR_PLAN_PAGOS PP
+                WHERE PP.COD_EMPRESA = t.COD_EMPRESA AND PP.COD_AGENCIA = t.COD_AGENCIA
+                  AND PP.NUM_CREDITO = t.NUM_CREDITO AND PP.NUM_CUOTA <> 0
+              ) P
+              WHERE t.MON_DESEMBOLSADO
+                    - CASE WHEN t.CAPITAL_RECUS >= t.CAPITAL_MOUVEMENTS
+                           THEN t.CAPITAL_RECUS ELSE t.CAPITAL_MOUVEMENTS END > :seuil
+                AND ISNULL(P.NB_OUVERTES, 0) = 0
+            )
+            SELECT c.COD_AGENCIA, ag.DES_AGENCIA, c.NUM_CREDITO, c.COD_CLIENTE, CL.NOM_CLIENTE,
+                   c.TIP_CREDITO, c.IND_ESTADO, c.MON_CREDITO, c.MON_SALDO, c.CANT_CUOTAS,
+                   c.MON_DESEMBOLSADO, c.FEC_APERTURA, c.FEC_VENCIMIENTO, c.FEC_CANCELACION,
+                   c.ID_CUENTA, c.COD_USUARIO, c.FEC_ADICION, c.COD_OFICIAL,
+                   c.CAPITAL_RECUS, c.NB_RECUS, c.DERNIER_RECU, c.CAPITAL_MOUVEMENTS,
+                   c.NB_LIGNES, c.CAPITAL_PLAN_FERME, c.DERNIERE_ECHEANCE, c.DERNIERE_FERMETURE,
+                   dr.TIP_TRANSACCION AS TYPE_DERNIER_RECU,
+                   m.TIP_TRANSACCION AS TYPE_DERNIERE_OP, m.FEC_MOVIMIENTO AS DATE_DERNIERE_OP,
+                   m.MON_MOVIMIENTO AS MONTANT_DERNIERE_OP, m.COD_AGENCIA_MOV AS AGENCE_DERNIERE_OP,
+                   b.MON_ADEUDADO AS PRELEVEMENT_DU, b.MON_PAGO AS PRELEVEMENT_PAYE,
+                   nx.NUM_CREDITO AS CREDIT_SUIVANT,
+                   cc.SAL_DISPONIBLE AS SOLDE_COMPTE_REMB,
+                   (SELECT MAX(u.NOM_USUARIO) FROM SG.SG_USUARIOS u
+                     WHERE u.COD_EMPRESA = c.COD_EMPRESA
+                       AND u.COD_USUARIO = c.COD_USUARIO) AS NOM_SAISI_PAR,
+                   (SELECT MAX(u.NOM_USUARIO) FROM SG.SG_USUARIOS u
+                     WHERE u.COD_EMPRESA = c.COD_EMPRESA
+                       AND u.COD_USUARIO = c.COD_OFICIAL) AS NOM_AGENT_CREDIT
+            FROM c
+            LEFT JOIN CL.CL_CLIENTES CL
+                   ON CL.COD_EMPRESA = c.COD_EMPRESA AND CL.COD_CLIENTE = c.COD_CLIENTE
+            LEFT JOIN CF.CF_AGENCIAS ag
+                   ON ag.COD_EMPRESA = c.COD_EMPRESA AND ag.COD_AGENCIA = c.COD_AGENCIA
+            OUTER APPLY (SELECT TOP 1 r.TIP_TRANSACCION
+                         FROM PR.PR_RECIBOS r
+                         WHERE r.COD_EMPRESA = c.COD_EMPRESA AND r.COD_AGENCIA = c.COD_AGENCIA
+                           AND r.NUM_CREDITO = c.NUM_CREDITO
+                           AND r.TIP_TRANSACCION <> 3
+                         ORDER BY r.FEC_RECIBO DESC, r.NUM_SECUENCIA DESC) dr
+            OUTER APPLY (SELECT TOP 1 mv.TIP_TRANSACCION, mv.FEC_MOVIMIENTO, mv.MON_MOVIMIENTO,
+                                mv.COD_AGENCIA_MOV
+                         FROM PR.PR_MOVIMIENTOS mv
+                         WHERE mv.COD_EMPRESA = c.COD_EMPRESA AND mv.NUM_CREDITO = c.NUM_CREDITO
+                           AND mv.TIP_TRANSACCION NOT IN (1, 31)
+                         ORDER BY mv.FEC_MOVIMIENTO DESC, mv.NUM_MOVIMIENTO DESC) m
+            OUTER APPLY (SELECT TOP 1 bp.MON_ADEUDADO, bp.MON_PAGO
+                         FROM PR.PR_BIT_PAGO_MASIVO bp
+                         WHERE bp.NUM_CREDITO = c.NUM_CREDITO
+                         ORDER BY bp.FEC_REGISTRO DESC) b
+            OUTER APPLY (SELECT TOP 1 n.NUM_CREDITO
+                         FROM PR.PR_CREDITOS n
+                         WHERE n.COD_EMPRESA = c.COD_EMPRESA AND n.COD_CLIENTE = c.COD_CLIENTE
+                           AND n.NUM_CREDITO <> c.NUM_CREDITO
+                           AND n.FEC_APERTURA BETWEEN DATEADD(DAY, -15, c.FEC_CANCELACION)
+                                                  AND DATEADD(DAY, 15, c.FEC_CANCELACION)
+                         ORDER BY ABS(DATEDIFF(DAY, c.FEC_CANCELACION, n.FEC_APERTURA))) nx
+            LEFT JOIN CC.CC_CUENTA_EFECTIVO cc
+                   ON cc.COD_EMPRESA = c.COD_EMPRESA AND cc.NUM_CUENTA = c.ID_CUENTA
+            ORDER BY c.COD_AGENCIA, c.NUM_CREDITO
+            """;
+
+    /**
+     * Credits clos dont le capital n'a pas ete encaisse, lus dans la base de PRODUCTION comme les
+     * deux autres volets. Delai long ({@code lent}) : la requete lit les recus et les mouvements
+     * de tous les credits clos depuis {@code dateDebut}.
+     *
+     * @param dateDebut      les clotures a partir de cette date
+     * @param ouvertureDebut les credits ouverts a partir de cette date
+     */
+    public List<io.digiservices.clients.portefeuille.CreditClotureResteDuDto> findCreditsCapitalNonEncaisse(
+            LocalDate dateDebut, LocalDate ouvertureDebut, BigDecimal seuil) {
+        io.digiservices.ebanking.config.SafRoutage.Cible avant =
+                io.digiservices.ebanking.config.SafRoutage.courante();
+        io.digiservices.ebanking.config.SafRoutage.forcer(
+                io.digiservices.ebanking.config.SafRoutage.Cible.PRODUCTION);
+        try {
+            MapSqlParameterSource p = new MapSqlParameterSource()
+                    .addValue("dateDebut", java.sql.Date.valueOf(dateDebut))
+                    .addValue("ouvertureDebut", java.sql.Date.valueOf(ouvertureDebut))
+                    .addValue("seuil", seuil);
+            return execute("portefeuille.creditsCapitalNonEncaisse", () -> lent.query(
+                    SQL_CREDITS_CAPITAL_NON_ENCAISSE, p, (rs, n) ->
+                            io.digiservices.clients.portefeuille.CreditCapitalNonEncaisseRegle.completer(
+                                    io.digiservices.clients.portefeuille.CreditClotureResteDuDto.builder()
+                                            .codAgencia(str(rs, "COD_AGENCIA")).desAgencia(str(rs, "DES_AGENCIA"))
+                                            .numCredito(rs.getLong("NUM_CREDITO"))
+                                            .codCliente(str(rs, "COD_CLIENTE")).nomCliente(str(rs, "NOM_CLIENTE"))
+                                            .tipCredito(entier(rs, "TIP_CREDITO"))
+                                            .indEstado(str(rs, "IND_ESTADO"))
+                                            .monCredito(rs.getBigDecimal("MON_CREDITO"))
+                                            .monSaldo(rs.getBigDecimal("MON_SALDO"))
+                                            .monDecaisse(rs.getBigDecimal("MON_DESEMBOLSADO"))
+                                            .nbEcheancesPrevues(entier(rs, "CANT_CUOTAS"))
+                                            .fecApertura(dt(rs, "FEC_APERTURA"))
+                                            .fecVencimiento(dt(rs, "FEC_VENCIMIENTO"))
+                                            .fecCancelacion(dt(rs, "FEC_CANCELACION"))
+                                            .idCuenta(str(rs, "ID_CUENTA"))
+                                            .nbLignesPlan(entier(rs, "NB_LIGNES"))
+                                            .nbEcheances(0)
+                                            .capitalPlanFerme(rs.getBigDecimal("CAPITAL_PLAN_FERME"))
+                                            .derniereEcheance(dt(rs, "DERNIERE_ECHEANCE"))
+                                            .derniereFermeture(dt(rs, "DERNIERE_FERMETURE"))
+                                            .capitalPaye(rs.getBigDecimal("CAPITAL_RECUS"))
+                                            .nbPaiements(entier(rs, "NB_RECUS"))
+                                            .dernierRecu(dt(rs, "DERNIER_RECU"))
+                                            .typeDernierRecu(entier(rs, "TYPE_DERNIER_RECU"))
+                                            .capitalMouvements(rs.getBigDecimal("CAPITAL_MOUVEMENTS"))
+                                            .typeDerniereOp(entier(rs, "TYPE_DERNIERE_OP"))
+                                            .dateDerniereOp(dt(rs, "DATE_DERNIERE_OP"))
+                                            .montantDerniereOp(rs.getBigDecimal("MONTANT_DERNIERE_OP"))
+                                            .agenceDerniereOp(str(rs, "AGENCE_DERNIERE_OP"))
+                                            .prelevementDu(rs.getBigDecimal("PRELEVEMENT_DU"))
+                                            .prelevementPaye(rs.getBigDecimal("PRELEVEMENT_PAYE"))
+                                            .creditSuivant(entierLong(rs, "CREDIT_SUIVANT"))
+                                            .soldeCompteRemb(rs.getBigDecimal("SOLDE_COMPTE_REMB"))
+                                            .saisiPar(str(rs, "COD_USUARIO")).dateSaisie(ts(rs, "FEC_ADICION"))
+                                            .agentCredit(str(rs, "COD_OFICIAL"))
+                                            .nomSaisiPar(str(rs, "NOM_SAISI_PAR"))
+                                            .nomAgentCredit(str(rs, "NOM_AGENT_CREDIT"))
+                                            .build())));
+        } finally {
+            if (avant == null) {
+                io.digiservices.ebanking.config.SafRoutage.effacer();
+            } else {
+                io.digiservices.ebanking.config.SafRoutage.forcer(avant);
+            }
+        }
+    }
+
+    /**
      * Le credit d'un dossier de cloture, QUEL QUE SOIT son etat : un credit rouvert depuis la
      * detection doit se voir comme tel. Les agregats sont calcules exactement comme dans la liste,
      * mais en {@code OUTER APPLY} pour que le credit remonte meme sans echeance ouverte — c'est
@@ -1502,7 +1688,12 @@ public class PortefeuilleRepository {
                    ISNULL(T.CAPITAL_OUVERT, 0) AS CAPITAL_OUVERT_AGENCE,
                    ISNULL(T.RESTE_OUVERT, 0) AS RESTE_OUVERT_AGENCE,
                    T.DERNIERE_ECHEANCE, T.DERNIERE_FERMETURE,
-                   ISNULL(payag.CAPITAL_PAYE, 0) AS CAPITAL_PAYE_AGENCE
+                   ISNULL(payag.CAPITAL_PAYE, 0) AS CAPITAL_PAYE_AGENCE,
+                   ISNULL(cr.MON_DESEMBOLSADO, 0) AS MON_DESEMBOLSADO,
+                   payag.DERNIER_RECU AS DERNIER_RECU_AGENCE,
+                   drag.TIP_TRANSACCION AS TYPE_DERNIER_RECU_AGENCE,
+                   ISNULL(mvag.CAPITAL, 0) AS CAPITAL_MOUVEMENTS_AGENCE,
+                   ISNULL(T.CAPITAL_PLAN_FERME, 0) AS CAPITAL_PLAN_FERME
             FROM PR.PR_CREDITOS cr
             LEFT JOIN CL.CL_CLIENTES cl
                    ON cl.COD_EMPRESA = cr.COD_EMPRESA AND cl.COD_CLIENTE = cr.COD_CLIENTE
@@ -1530,15 +1721,28 @@ public class PortefeuilleRepository {
                                             + ISNULL(PT.SAL_COMISION, 0) + ISNULL(PT.SAL_POLIZA, 0)
                                          ELSE 0 END) AS RESTE_OUVERT,
                                 MAX(PT.FEC_CUOTA) AS DERNIERE_ECHEANCE,
-                                MAX(PT.FEC_CANCELACION) AS DERNIERE_FERMETURE
+                                MAX(PT.FEC_CANCELACION) AS DERNIERE_FERMETURE,
+                                SUM(CASE WHEN PT.IND_ESTADO = 'C' AND PT.SAL_PRINCIPAL > 0
+                                         THEN PT.SAL_PRINCIPAL ELSE 0 END) AS CAPITAL_PLAN_FERME
                          FROM PR.PR_PLAN_PAGOS PT
                          WHERE PT.COD_EMPRESA = cr.COD_EMPRESA AND PT.COD_AGENCIA = cr.COD_AGENCIA
                            AND PT.NUM_CREDITO = cr.NUM_CREDITO AND PT.NUM_CUOTA <> 0) T
-            OUTER APPLY (SELECT SUM(ra.MON_PRINCIPAL) AS CAPITAL_PAYE
+            OUTER APPLY (SELECT SUM(ra.MON_PRINCIPAL) AS CAPITAL_PAYE, MAX(ra.FEC_RECIBO) AS DERNIER_RECU
                          FROM PR.PR_RECIBOS ra
                          WHERE ra.COD_EMPRESA = cr.COD_EMPRESA AND ra.COD_AGENCIA = cr.COD_AGENCIA
                            AND ra.NUM_CREDITO = cr.NUM_CREDITO
                            AND ra.TIP_TRANSACCION <> 3) payag
+            OUTER APPLY (SELECT TOP 1 rd.TIP_TRANSACCION
+                         FROM PR.PR_RECIBOS rd
+                         WHERE rd.COD_EMPRESA = cr.COD_EMPRESA AND rd.COD_AGENCIA = cr.COD_AGENCIA
+                           AND rd.NUM_CREDITO = cr.NUM_CREDITO
+                           AND rd.TIP_TRANSACCION <> 3
+                         ORDER BY rd.FEC_RECIBO DESC, rd.NUM_SECUENCIA DESC) drag
+            OUTER APPLY (SELECT SUM(ISNULL(va.MON_PRINCIPAL, 0)) AS CAPITAL
+                         FROM PR.PR_MOVIMIENTOS va
+                         WHERE va.COD_EMPRESA = cr.COD_EMPRESA AND va.COD_AGENCIA = cr.COD_AGENCIA
+                           AND va.NUM_CREDITO = cr.NUM_CREDITO
+                           AND va.TIP_TRANSACCION IN (4, 7, 11, 40)) mvag
             OUTER APPLY (SELECT TOP 1 mv.TIP_TRANSACCION, mv.FEC_MOVIMIENTO, mv.MON_MOVIMIENTO,
                                 mv.COD_AGENCIA_MOV
                          FROM PR.PR_MOVIMIENTOS mv
@@ -1806,6 +2010,11 @@ public class PortefeuilleRepository {
                                     .derniereEcheance(dt(rs, "DERNIERE_ECHEANCE"))
                                     .derniereFermeture(dt(rs, "DERNIERE_FERMETURE"))
                                     .capitalPayeAgence(rs.getBigDecimal("CAPITAL_PAYE_AGENCE"))
+                                    .monDecaisse(rs.getBigDecimal("MON_DESEMBOLSADO"))
+                                    .capitalMouvementsAgence(rs.getBigDecimal("CAPITAL_MOUVEMENTS_AGENCE"))
+                                    .dernierRecuAgence(dt(rs, "DERNIER_RECU_AGENCE"))
+                                    .typeDernierRecuAgence(entier(rs, "TYPE_DERNIER_RECU_AGENCE"))
+                                    .capitalPlanFerme(rs.getBigDecimal("CAPITAL_PLAN_FERME"))
                                     .build();
                         });
                 if (credits.isEmpty()) {

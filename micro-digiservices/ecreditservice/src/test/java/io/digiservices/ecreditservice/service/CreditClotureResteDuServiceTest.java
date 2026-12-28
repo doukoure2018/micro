@@ -330,11 +330,120 @@ class CreditClotureResteDuServiceTest {
         verify(client).getCreditsSansEcheancier(new BigDecimal("1000"));
     }
 
+    // ==================== Troisieme volet : credits clos, capital non encaisse (V245) ====================
+
+    private static final String CAPITAL = CreditClotureResteDuDto.VOLET_CAPITAL_NON_ENCAISSE;
+
+    /** Un credit clos tel qu'ebanking le rend pour le troisieme volet : les montants de 102/522014 le 28/12/2026. */
+    private static CreditClotureResteDuDto clos(String agence, long numero, String famille, String manque) {
+        return CreditClotureResteDuDto.builder()
+                .volet(CAPITAL).codAgencia(agence).desAgencia("PS " + agence).numCredito(numero)
+                .codCliente(agence + "00001234").nomCliente("CLIENT " + numero).indEstado("C")
+                .monCredito(new BigDecimal("25000000")).monDecaisse(new BigDecimal("25000000"))
+                .capitalPaye(new BigDecimal("22916666.67")).capitalMouvements(new BigDecimal("22916666.67"))
+                .fecCancelacion(LocalDate.of(2026, 11, 23)).dernierRecu(LocalDate.of(2026, 11, 23))
+                .typeDernierRecu(40).famille(famille)
+                .resteCapital(new BigDecimal(manque)).resteTotal(new BigDecimal(manque))
+                .saisiPar("SKANDE558").nomSaisiPar("SAYON KANDE-558")
+                .build();
+    }
+
+    private void activerTroisiemeVolet() {
+        ReflectionTestUtils.setField(service, "capitalActif", true);
+        ReflectionTestUtils.setField(service, "capitalDateDebut", "2026-01-01");
+        ReflectionTestUtils.setField(service, "capitalOuvertureDebut", "2021-01-01");
+        ReflectionTestUtils.setField(service, "seuilCapital", new BigDecimal("1000"));
+        ReflectionTestUtils.setField(service, "famillesAlerteCapital",
+                "ECHEANCE_NON_ENCAISSEE,CLOS_SANS_PAIEMENT,PLAN_SOLDE_CAPITAL_DU");
+    }
+
+    @Test
+    @DisplayName("troisieme volet : les trois natures partent par courriel, le refinancement probable reste sur la page")
+    void filtreAAlerterTroisiemeVolet() {
+        activerTroisiemeVolet();
+        for (String famille : List.of("ECHEANCE_NON_ENCAISSEE", "CLOS_SANS_PAIEMENT", "PLAN_SOLDE_CAPITAL_DU")) {
+            assertTrue(service.aAlerter(clos("102", 522014, famille, "2083333.33")), famille);
+        }
+        // Le refinancement probable est alerte par le premier volet s'il y etait regle, jamais par celui-ci.
+        assertFalse(service.aAlerter(clos("102", 522014, CreditClotureResteDuDto.REFINANCEMENT_PROBABLE, "2083333.33")));
+        // Une nature du troisieme volet n'est jamais alertee par les reglages d'un autre.
+        var horsVolet = clos("102", 522014, CreditClotureResteDuDto.ECHEANCE_NON_ENCAISSEE, "2083333.33");
+        horsVolet.setVolet(CreditClotureResteDuDto.VOLET_CLOTURE);
+        assertFalse(service.aAlerter(horsVolet));
+    }
+
+    @Test
+    @DisplayName("troisieme volet : son premier passage est un etat des lieux qui ne touche pas les deux autres")
+    void premierPassageDuTroisiemeVolet() {
+        activerTroisiemeVolet();
+        when(repository.journalVide(CAPITAL)).thenReturn(true);
+        when(repository.ouvertes(CAPITAL)).thenReturn(List.of());
+        when(repository.ouvrir(any(), anyBoolean())).thenReturn(1L, 2L);
+
+        var bilan = service.rapprocher(CAPITAL, List.of(
+                clos("102", 522014, CreditClotureResteDuDto.ECHEANCE_NON_ENCAISSEE, "2083333.33"),
+                clos("513", 450475, CreditClotureResteDuDto.REFINANCEMENT_PROBABLE, "2083333.34")));
+
+        assertTrue(bilan.premierPassage());
+        verify(repository, times(2)).ouvrir(any(), anyBoolean());
+        verify(repository, never()).marquerSignalees(any());
+        verify(publisher, times(2)).publishEvent(any(Object.class));
+        verify(journal, times(2)).envoi(eq("CREDIT_CAPITAL_NON_ENCAISSE"), any(), any(), any(), any(), any(), any(),
+                any(Integer.class));
+        verify(repository).cloreLesAbsents(eq(CAPITAL), any());
+        verify(repository, never()).cloreLesAbsents(eq("CLOTURE"), any());
+        verify(repository, never()).cloreLesAbsents(eq(SANS), any());
+    }
+
+    @Test
+    @DisplayName("troisieme volet : un nouveau credit est signale, le courriel met les deux temoins en regard")
+    void nouveauCreditClos() {
+        activerTroisiemeVolet();
+        when(repository.journalVide(CAPITAL)).thenReturn(false);
+        when(repository.ouvertes(CAPITAL)).thenReturn(List.of());
+        when(repository.ouvrir(any(), eq(true))).thenReturn(51L);
+        when(repository.ouvrir(any(), eq(false))).thenReturn(52L);
+
+        var bilan = service.rapprocher(CAPITAL, List.of(
+                clos("102", 522014, CreditClotureResteDuDto.ECHEANCE_NON_ENCAISSEE, "2083333.33"),
+                clos("513", 450475, CreditClotureResteDuDto.REFINANCEMENT_PROBABLE, "2083333.34")));
+
+        assertEquals(1, bilan.aSignaler());
+        verify(repository).marquerSignalees(List.of(51L));
+
+        String html = CreditClotureResteDuService.tableauCapital(List.of(
+                        clos("102", 522014, CreditClotureResteDuDto.ECHEANCE_NON_ENCAISSEE, "2083333.33")))
+                .replace('\u00a0', ' ').replace('\u202f', ' ');
+        for (String attendu : List.of("PS 102 (102)", "522014", "Échéance non encaissée, clôture anticipée",
+                "Montant décaissé", "25 000 000", "Capital des reçus", "Capital des mouvements", "22 916 666",
+                "Capital non encaissé", "2 083 333", "23/11/2026", "SAYON KANDE-558 (SKANDE558)")) {
+            assertTrue(html.contains(attendu), "le courriel doit contenir « " + attendu + " »");
+        }
+    }
+
+    @Test
+    @DisplayName("troisieme volet : SAF est lu avec les deux dates et le seuil, sous son propre job")
+    void lectureDuTroisiemeVolet() {
+        ReflectionTestUtils.setField(service, "actif", false);
+        activerTroisiemeVolet();
+        when(repository.journalVide(CAPITAL)).thenReturn(false);
+        when(client.getCreditsCapitalNonEncaisse(anyString(), anyString(), any())).thenReturn(List.of());
+
+        service.surveiller();
+
+        verify(client).getCreditsCapitalNonEncaisse("2026-01-01", "2021-01-01", new BigDecimal("1000"));
+        verify(journal).execution(eq("CREDIT_CAPITAL_NON_ENCAISSE"), eq("SUCCES"), eq(1), any(), eq(0), any(),
+                any(), any(), any(), any(), any());
+        verify(repository).cloreLesAbsents(eq(CAPITAL), any());
+        verify(client, never()).getCreditsCloturesResteDu(anyString(), any());
+    }
+
     @Test
     @DisplayName("un volet inconnu demande par l'ecran est refuse, l'absence de volet vaut CLOTURE")
     void voletConnu() {
         assertEquals("CLOTURE", CreditClotureResteDuService.voletConnu(null));
         assertEquals(SANS, CreditClotureResteDuService.voletConnu("sans_echeancier"));
+        assertEquals(CAPITAL, CreditClotureResteDuService.voletConnu("capital_non_encaisse"));
         org.junit.jupiter.api.Assertions.assertThrows(RuntimeException.class,
                 () -> CreditClotureResteDuService.voletConnu("AUTRE"));
     }

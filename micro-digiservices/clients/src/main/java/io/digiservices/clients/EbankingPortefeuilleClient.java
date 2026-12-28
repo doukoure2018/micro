@@ -107,6 +107,20 @@ public interface EbankingPortefeuilleClient {
     List<io.digiservices.clients.portefeuille.CreditClotureResteDuDto> getCreditsSansEcheancier(
             @RequestParam("seuil") java.math.BigDecimal seuil);
 
+    /**
+     * Credits clos dont le capital decaisse n'a pas ete encaisse en totalite, ni d'apres les
+     * recus ni d'apres les mouvements (PRODUCTION forcee dans le depot). Les deux dates et le
+     * seuil sont des reglages d'ecreditservice, transmis a chaque appel.
+     *
+     * @param dateDebut      les clotures a partir de cette date (aaaa-mm-jj)
+     * @param ouvertureDebut les credits ouverts a partir de cette date (aaaa-mm-jj)
+     */
+    @GetMapping("/ebanking/portefeuille/credits-clos-capital-non-encaisse")
+    List<io.digiservices.clients.portefeuille.CreditClotureResteDuDto> getCreditsCapitalNonEncaisse(
+            @RequestParam("dateDebut") String dateDebut,
+            @RequestParam("ouvertureDebut") String ouvertureDebut,
+            @RequestParam("seuil") java.math.BigDecimal seuil);
+
     /** Le dossier SAF d'un credit cloture avec reste du ; 404 si le credit n'existe pas. */
     @GetMapping("/ebanking/portefeuille/credits/{codAgencia}/{numCredito}/dossier-cloture")
     io.digiservices.clients.portefeuille.DossierCreditClotureSafDto getDossierCreditCloture(

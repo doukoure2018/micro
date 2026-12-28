@@ -48,6 +48,20 @@ public class CreditClotureResteDuDto {
     public static final String VOLET_CLOTURE = "CLOTURE";
     /** Credit vivant qui porte un solde alors que son plan n'a plus rien a appeler (V244). */
     public static final String VOLET_SANS_ECHEANCIER = "SANS_ECHEANCIER";
+    /**
+     * Credit clos, plan entierement ferme, dont le capital decaisse depasse ce que les recus ET
+     * les mouvements montrent encaisse (V245).
+     */
+    public static final String VOLET_CAPITAL_NON_ENCAISSE = "CAPITAL_NON_ENCAISSE";
+
+    // Les familles du volet CAPITAL_NON_ENCAISSE, dans l'ordre de priorite, apres
+    // REFINANCEMENT_PROBABLE qu'il partage avec le premier volet (voir CreditCapitalNonEncaisseRegle).
+    /** Le dernier recu est une operation de cloture anticipee (type 40) : une echeance au moins n'a pas ete encaissee. */
+    public static final String ECHEANCE_NON_ENCAISSEE = "ECHEANCE_NON_ENCAISSEE";
+    /** Le credit a ete clos plus de trente jours apres son dernier recu, ou sans aucun recu. */
+    public static final String CLOS_SANS_PAIEMENT = "CLOS_SANS_PAIEMENT";
+    /** Clos par un paiement ordinaire, plan solde, alors que le capital n'est pas encaisse en totalite. */
+    public static final String PLAN_SOLDE_CAPITAL_DU = "PLAN_SOLDE_CAPITAL_DU";
 
     // Les cinq familles du volet SANS_ECHEANCIER, dans l'ordre de priorite
     // (voir CreditSansEcheancierRegle).
@@ -138,4 +152,20 @@ public class CreditClotureResteDuDto {
     private LocalDate derniereEcheance;
     /** La date ou la derniere echeance a ete fermee : c'est le moment ou l'anomalie est nee. */
     private LocalDate derniereFermeture;
+
+    // ---------------------------------------------------------------- volet CAPITAL_NON_ENCAISSE (V245)
+    /** Le montant decaisse ({@code PR_CREDITOS.MON_DESEMBOLSADO}). */
+    private BigDecimal monDecaisse;
+    /**
+     * Le capital des mouvements de paiement du credit dans son agence ({@code PR_MOVIMIENTOS},
+     * types 4, 7, 11 et 40). {@link #capitalPaye} porte celui des recus ({@code PR_RECIBOS}) :
+     * aucun des deux temoins n'est complet, le capital encaisse est le plus grand des deux.
+     */
+    private BigDecimal capitalMouvements;
+    /** La date du dernier recu de paiement du credit dans son agence. */
+    private LocalDate dernierRecu;
+    /** Le type du dernier recu : 40 = operation de cloture anticipee. */
+    private Integer typeDernierRecu;
+    /** Le capital reste inscrit ({@code SAL_PRINCIPAL}) sur des echeances fermees. Indicatif. */
+    private BigDecimal capitalPlanFerme;
 }

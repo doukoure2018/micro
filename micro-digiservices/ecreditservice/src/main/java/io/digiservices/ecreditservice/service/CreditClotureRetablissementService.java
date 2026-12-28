@@ -93,6 +93,11 @@ public class CreditClotureRetablissementService {
                 .VOLET_SANS_ECHEANCIER.equals(cleCredit[2])) {
             throw new ApiException("Ce crédit est vivant dans SAF : le rétablissement ne concerne que les crédits clôturés");
         }
+        if (cleCredit.length > 2 && io.digiservices.clients.portefeuille.CreditClotureResteDuDto
+                .VOLET_CAPITAL_NON_ENCAISSE.equals(cleCredit[2])) {
+            throw new ApiException("Le plan de ce crédit n'a plus d'échéance ouverte : le rétablissement "
+                    + "ne concerne que les crédits clôturés avec des échéances restées ouvertes");
+        }
         String codAgencia = cleCredit[0];
         Long numCredito = Long.parseLong(cleCredit[1]);
         if (numeroConfirme == null || !numeroConfirme.equals(numCredito)) {

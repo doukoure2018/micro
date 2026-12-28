@@ -101,8 +101,9 @@ public class CreditClotureResteDuResource {
                                             HttpServletRequest request) {
         var dossier = service.dossier(authentication.getName(), id);
         String volet = service.volet(id);
-        if (io.digiservices.clients.portefeuille.CreditClotureResteDuDto.VOLET_SANS_ECHEANCIER.equals(volet)) {
-            // Un credit vivant n'a rien a retablir : le retablissement rouvre un credit clos.
+        if (!io.digiservices.clients.portefeuille.CreditClotureResteDuDto.VOLET_CLOTURE.equals(volet)) {
+            // Le retablissement rouvre un credit clos qui garde des echeances ouvertes : un credit
+            // vivant n'a rien a retablir, et un credit clos au plan solde n'a pas d'echeance a rouvrir.
             return ResponseEntity.ok(getResponse(request, Map.of("dossier", dossier, "volet", volet),
                     "Dossier SAF du credit", OK));
         }
@@ -204,9 +205,12 @@ public class CreditClotureResteDuResource {
                                            @RequestParam(name = "tout", defaultValue = "false") boolean tout) {
         Filtres f = new Filtres(volet, famille, agence, saisiPar, recherche, recuperables, inclureCorriges, tout);
         byte[] contenu = service.exporter(authentication.getName(), f);
+        String voletDemande = volet == null ? "" : volet.trim();
         String nom = (io.digiservices.clients.portefeuille.CreditClotureResteDuDto.VOLET_SANS_ECHEANCIER
-                .equalsIgnoreCase(volet == null ? "" : volet.trim())
-                ? "Credits_vivants_sans_echeancier_" : "Credits_clotures_reste_du_") + LocalDate.now() + ".xlsx";
+                .equalsIgnoreCase(voletDemande) ? "Credits_vivants_sans_echeancier_"
+                : io.digiservices.clients.portefeuille.CreditClotureResteDuDto.VOLET_CAPITAL_NON_ENCAISSE
+                .equalsIgnoreCase(voletDemande) ? "Credits_clos_capital_non_encaisse_"
+                : "Credits_clotures_reste_du_") + LocalDate.now() + ".xlsx";
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.parseMediaType(
                 "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"));

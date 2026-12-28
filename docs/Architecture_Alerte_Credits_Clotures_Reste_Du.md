@@ -251,3 +251,100 @@ Le cron, la rubrique des destinataires et les délais de relance sont ceux du pr
 - **Agent de crédit** : `COD_OFICIAL` est vide dans SAF pour ces crédits. Le courriel et l'écran nomment l'usager de saisie.
 - **Crédits sans aucun mouvement** : parmi les « Échéances manquantes », certains n'ont ni ligne au plan, ni reçu, ni mouvement, et un solde égal au montant octroyé (802/505679, 817/502611, 703/503663). Ils sont peut-être approuvés et jamais décaissés : à faire confirmer par l'exploitation SAF.
 
+
+## 8. Troisième volet : crédits clos, capital non encaissé (V245, 28/12/2026)
+
+Écran : `/dashboards/credits-clos-capital-non-encaisse` (même composant, donnée de route `volet: 'CAPITAL_NON_ENCAISSE'`).
+
+### Le principe
+
+Les deux premiers volets se lisent sur le plan de paiement. Celui-ci porte sur des crédits **clos, dont le plan n'a plus aucune échéance ouverte**, alors que le capital décaissé n'a jamais été encaissé en totalité. Rien d'autre ne les signale : ils sont sortis du portefeuille et du PAR.
+
+**Aucun témoin de SAF n'est fiable seul** (trois mesures du 28/12/2026 sur la production) :
+
+- `PR_RECIBOS` est incomplet : 78 000 reçus en 2022 pour environ 575 000 mouvements de paiement, et il manque encore des reçus en 2026 (612/486009 : le paiement du 11/02/2026 est dans les mouvements, pas dans les reçus) ;
+- `PR_MOVIMIENTOS` garde des opérations en double (558/276326, 29/02/2024) et ne commence vraiment qu'en 2019 ;
+- le plan garde ses montants d'origine après une opération de clôture anticipée.
+
+La règle retient donc un crédit seulement quand **les deux témoins concordent** :
+
+```
+capital non encaissé = MON_DESEMBOLSADO − MAX( capital des reçus hors type 3,
+                                              capital des mouvements de types 4, 7, 11 et 40 )
+```
+
+au-delà du seuil (1 000 GNF), pour un crédit à l'état `C`, clos depuis la date de départ, ouvert depuis 2021, sans échéance ouverte. Un témoin gonflé (opération en double) peut cacher un manque ; il n'en invente jamais.
+
+Deux mécanismes ont été lus dans SAF :
+
+- **une échéance perdue** (362/494933, 102/522014, 558/276326) : le solde du crédit perd exactement une échéance sans reçu ni mouvement ; au paiement suivant, une opération 40 clôt le crédit pour quelques centimes, et la dernière échéance reste au plan, fermée, avec son capital. Encore actif le 11/11/2026, déclencheur inconnu ;
+- **le plan d'un homonyme** (704/487341, 357/486813) : les 21-22/03/2025 un crédit est créé dans une autre agence sous le même numéro, et le plan du crédit d'origine devient celui de l'homonyme ; le surplus n'a plus d'échéance et le crédit est clos à la main, sans paiement.
+
+### Les quatre natures
+
+Une seule par crédit, dans cet ordre :
+
+| Nature | Constat | Courriel |
+|---|---|---|
+| `REFINANCEMENT_PROBABLE` « Refinancement probable » | le membre a un autre crédit ouvert à quinze jours de la clôture | non |
+| `ECHEANCE_NON_ENCAISSEE` « Échéance non encaissée, clôture anticipée » | le dernier reçu est une opération 40 | oui |
+| `CLOS_SANS_PAIEMENT` « Clos sans paiement » | aucun reçu, ou clôture plus de trente jours après le dernier | oui |
+| `PLAN_SOLDE_CAPITAL_DU` « Capital non encaissé, plan soldé » | clos par un paiement ordinaire | oui |
+
+**Volumes vérifiés le 28/12/2026** par la requête même de digi, lancée dans SSMS sur la production (`Verification_requete_lot2.sql`, 19 s) : **319 crédits, 264,5 M GNF** de capital non encaissé sur les clôtures de 2026.
+
+| Nature | Crédits | Capital non encaissé | Compte couvrant le manque |
+|---|---|---|---|
+| Échéance non encaissée, clôture anticipée | 175 | 145,8 M | 19 |
+| Clos sans paiement | 2 | 18,6 M | 1 |
+| Capital non encaissé, plan soldé | 104 | 73,3 M | 7 |
+| Refinancement probable (sans courriel) | 38 | 26,7 M | 5 |
+
+Soit **281 crédits / 237,8 M** signalés par courriel. Compter les mouvements de types 7 et 11 a retiré 16 crédits et 19,8 M par rapport à la mesure faite avec les seuls types 4 et 40 (335 crédits / 284,3 M). Le flux est continu : de 10 à 47 crédits par mois de clôture en 2026, 17 en décembre, dont un clos le jour même du relevé (704/330007).
+
+Les dossiers lus le même jour sortent comme attendu : 362/494933 et 102/522014 (2 083 333,33 manquants, la douzième échéance restée au plan avec 2 083 333,37), 704/487341 (16 M) et 357/486813 (2,6 M) en « Clos sans paiement », 345/544167 (8,25 M sur 16,5 M) ; 612/486009 ne sort pas. Les trois contrôles (échéance ouverte, sous le seuil, doublon) sont à zéro.
+
+### Ce qui diffère des deux autres volets
+
+- **Lecture SAF** : `GET /ebanking/portefeuille/credits-clos-capital-non-encaisse?dateDebut=&ouvertureDebut=&seuil=` (`SQL_CREDITS_CAPITAL_NON_ENCAISSE`), production forcée, délai long. Reçus, mouvements et plan sont joints avec `COD_AGENCIA`.
+- **Journal** : volet `CAPITAL_NON_ENCAISSE`, cinq colonnes de plus (`mon_decaisse`, `capital_mouvements`, `dernier_recu`, `type_dernier_recu`, `capital_plan_ferme`). `capital_paye` porte le capital des reçus ; `reste_capital` et `reste_total` le capital non encaissé.
+- **Travaux** : `CREDIT_CAPITAL_NON_ENCAISSE` et `CREDIT_CAPITAL_NON_ENCAISSE_RELANCE`. Troisième lecture de la même tâche horaire, dans son propre bloc ; son premier passage est un état des lieux unique.
+- **Vérification à l'unité** : `CreditCapitalNonEncaisseVerdict`. Le dossier porte pour cela le montant décaissé, le capital des mouvements, la date et le type du dernier reçu, lus dans l'agence. Crédit rouvert ou capital apparu encaissé : régularisé ; échéance rouverte : hors périmètre (le premier volet le reprend).
+- **Écran** : les colonnes mettent en regard le montant décaissé, le capital des reçus, celui des mouvements et le capital non encaissé. Le rétablissement n'y est pas proposé et le serveur le refuse : il n'y a pas d'échéance à rouvrir.
+- **Mon tableau** : une ligne « Crédits clos, capital non encaissé ».
+
+### Où se trouve le code
+
+| Couche | Fichier |
+|---|---|
+| Règle partagée | `clients/.../portefeuille/CreditCapitalNonEncaisseRegle.java` |
+| Requête SAF et point d'entrée | `PortefeuilleRepository.SQL_CREDITS_CAPITAL_NON_ENCAISSE`, `findCreditsCapitalNonEncaisse`, `PortefeuilleController` |
+| Vérification à la demande | `ecreditservice/.../service/CreditCapitalNonEncaisseVerdict.java` |
+| Surveillance, courriels, écran, export | les classes du premier volet, bornées par le volet |
+| Table | migration V245 |
+| Front | le composant du premier volet, sous la route `credits-clos-capital-non-encaisse` |
+| Tests | `CreditCapitalNonEncaisseRegleTest`, `CreditCapitalNonEncaisseVerdictTest`, et les tests des deux premiers volets étendus |
+| Contrôle avant déploiement | `docs/detection cellule disparue/Verification_requete_lot2.sql` |
+
+### Réglages
+
+| Clé | Défaut | Rôle |
+|---|---|---|
+| `credit.capital-non-encaisse.actif` | `true` | éteint la lecture et la relance du troisième volet |
+| `credit.capital-non-encaisse.date-debut` | `2026-01-01` | clôtures lues à partir de cette date. **Fixe** : la déplacer plus tard refermerait les lignes antérieures comme « corrigées » |
+| `credit.capital-non-encaisse.ouverture-debut` | `2021-01-01` | crédits ouverts à partir de cette date ; avant, l'historique des deux témoins est trop incomplet |
+| `credit.capital-non-encaisse.seuil` | `1000` | capital manquant en dessous duquel un crédit n'est pas relevé |
+| `credit.capital-non-encaisse.familles-alerte` | `ECHEANCE_NON_ENCAISSEE,CLOS_SANS_PAIEMENT,PLAN_SOLDE_CAPITAL_DU` | natures signalées par courriel |
+
+### Limites à connaître
+
+- **Un signalement, pas une preuve.** Chaque ligne est à vérifier sur pièces avant toute écriture dans SAF. Les 104 clôtures par paiement ordinaire sont les moins sûres. Plusieurs sont des crédits de 2022 sur 48 échéances dont les reçus sont très incomplets (703/329820 : 117,1 M de reçus pour 144,9 M de mouvements) : le manque n'y repose que sur les mouvements.
+- **Le « capital resté au plan fermé »** dépasse le manque pour les clôtures par opération 40 (232,7 M pour 145,8 M) : le plan garde ses montants d'origine. Il est indicatif et n'entre pas dans la règle.
+- **Le type 11** porte du capital (4,27 milliards sur les crédits clos depuis 2025) mais son sens n'est pas établi. Il est compté comme un encaissement : c'est le choix prudent, il ne peut que retirer des crédits de la liste.
+- **Les mouvements annulés** ne sont pas écartés (`IND_ESTADO` du mouvement n'est pas lu) et les opérations en double sont comptées deux fois : le capital encaissé peut être surestimé, donc des manques réels rester invisibles.
+- **Reçu absent, mouvement présent** (238 crédits / 778,8 M en 2026 d'après les reçus seuls) : hors de l'alerte, ce ne sont pas des pertes.
+- **Crédits ouverts avant 2021 et clôtures d'avant 2026** : non lus. 2025 compte 387 crédits / 222,5 M de même nature ; les y inclure demande de fixer `date-debut` **avant** la première mise en service.
+- **Le libellé de la nature « Échéance non encaissée »** vient du cas le plus fréquent (une échéance entière pour environ la moitié des crédits clos par opération 40 dans la mesure) ; pour les autres, le manque n'est pas un nombre entier d'échéances.
+- **Les natures `CAPITAL_NON_REMBOURSE` et `CLOTURE_SANS_PAIEMENT` du premier volet** comparent toujours les seuls reçus au montant du crédit : elles peuvent être mal attribuées quand des reçus manquent. Non modifié.
+- **La liste des reçus du dossier** n'est pas filtrée par agence et les mouvements n'y sont pas détaillés : seul leur total est affiché.
+- **Durée** : la requête lit les reçus et les mouvements de tous les crédits clos depuis la date de départ ; elle a pris **19 s** dans SSMS le 28/12/2026, pour une coupure à 110 s. Elle s'allonge avec l'année : à surveiller dans `alerte_execution`.

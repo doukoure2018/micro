@@ -79,4 +79,45 @@ class CreditClotureResteDuExcelUtilsTest {
             assertEquals(22400000d, synthese.getCell(5).getNumericCellValue(), "le solde SAF du regroupement");
         }
     }
+
+    @Test
+    @DisplayName("troisieme volet : quatre feuilles, colonnes alignees, les deux temoins et le capital non encaisse")
+    void classeurCapitalNonEncaisse() throws Exception {
+        LigneDto l = LigneDto.builder().id(3L).volet("CAPITAL_NON_ENCAISSE").codAgencia("102").desAgencia("PS 102")
+                .numCredito(522014L).nomCliente("CLIENT").codCliente("10200001234").famille("ECHEANCE_NON_ENCAISSEE")
+                .familleLibelle("Échéance non encaissée, clôture anticipée")
+                .monDecaisse(new BigDecimal("25000000")).capitalPaye(new BigDecimal("22916666.67"))
+                .capitalMouvements(new BigDecimal("22916666.67")).capitalPlanFerme(new BigDecimal("2083333.37"))
+                .resteCapital(new BigDecimal("2083333.33")).resteTotal(new BigDecimal("2083333.33"))
+                .typeDernierRecu(40).libelleDernierRecu("Remboursement total (40)")
+                .dernierRecu(LocalDate.of(2026, 11, 23)).fecCancelacion(LocalDate.of(2026, 11, 23))
+                .estATraiter(true).build();
+        CompteurDto g = CompteurDto.builder().cle("ECHEANCE_NON_ENCAISSEE")
+                .libelle("Échéance non encaissée, clôture anticipée")
+                .nb(1).nbATraiter(1).nbRecuperables(0).resteTotal(new BigDecimal("2083333.33"))
+                .resteCapital(new BigDecimal("2083333.33")).build();
+
+        byte[] octets = CreditClotureResteDuExcelUtils.classeurCapitalNonEncaisse(
+                List.of(l), List.of(g), List.of(g), List.of(g), 1);
+
+        try (XSSFWorkbook wb = new XSSFWorkbook(new ByteArrayInputStream(octets))) {
+            assertEquals(4, wb.getNumberOfSheets());
+            Sheet detail = wb.getSheetAt(0);
+            Row entetes = detail.getRow(3);
+            Row ligne = detail.getRow(4);
+            assertEquals(entetes.getLastCellNum(), ligne.getLastCellNum(),
+                    "une colonne sans en-tete, ou un en-tete sans colonne");
+            assertEquals("Montant décaissé (GNF)", entetes.getCell(6).getStringCellValue());
+            assertEquals(25000000d, ligne.getCell(6).getNumericCellValue());
+            assertEquals("Capital non encaissé (GNF)", entetes.getCell(9).getStringCellValue());
+            assertEquals(2083333.33d, ligne.getCell(9).getNumericCellValue());
+            assertEquals("Capital resté au plan fermé (GNF)", entetes.getCell(10).getStringCellValue());
+            assertEquals(2083333.37d, ligne.getCell(10).getNumericCellValue());
+            assertEquals("Type du dernier reçu", entetes.getCell(13).getStringCellValue());
+            assertEquals("Remboursement total (40)", ligne.getCell(13).getStringCellValue());
+            Row synthese = wb.getSheetAt(1).getRow(4);
+            assertEquals(wb.getSheetAt(1).getRow(3).getLastCellNum(), synthese.getLastCellNum());
+            assertEquals(2083333.33d, synthese.getCell(4).getNumericCellValue(), "le capital non encaisse du regroupement");
+        }
+    }
 }
