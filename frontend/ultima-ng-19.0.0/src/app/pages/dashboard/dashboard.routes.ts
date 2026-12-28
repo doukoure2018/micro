@@ -205,6 +205,13 @@ export default [
         loadComponent: () => import('./credits-clotures-reste-du/credits-clotures-reste-du.component').then((c) => c.CreditsCloturesResteDuComponent)
     },
     {
+        // Second volet du même journal (V244) : le même écran, borné aux crédits vivants.
+        path: 'credits-sans-echeancier',
+        canActivate: [HabilitationGuard],
+        data: { breadcrumb: 'Crédits vivants sans échéancier', rubriques: ['CREDITS_NEGATIFS', 'AUDIT_CAISSE'], volet: 'SANS_ECHEANCIER' },
+        loadComponent: () => import('./credits-clotures-reste-du/credits-clotures-reste-du.component').then((c) => c.CreditsCloturesResteDuComponent)
+    },
+    {
         path: 'comptes-hors-agence',
         canActivate: [HabilitationGuard],
         data: { breadcrumb: 'Comptes hors agence', rubriques: ['CREDITS_NEGATIFS', 'AUDIT_CAISSE'] },

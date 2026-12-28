@@ -2340,6 +2340,8 @@ export class UserService {
         this.http.get(`${this.server}/ecredit/credits-clotures-reste-du/export`, { params: this.paramsClotures(f), responseType: 'blob', observe: 'response' });
     private paramsClotures(f: FiltresCreditsClotures): Record<string, string | boolean> {
         const p: Record<string, string | boolean> = { recuperables: f.recuperables, inclureCorriges: f.inclureCorriges, tout: f.tout };
+        // Le volet n'est envoyé que pour le second : sans lui, le serveur lit CLOTURE.
+        if (f.volet && f.volet !== 'CLOTURE') p['volet'] = f.volet;
         if (f.famille) p['famille'] = f.famille;
         if (f.agence) p['agence'] = f.agence;
         if (f.saisiPar) p['saisiPar'] = f.saisiPar;
