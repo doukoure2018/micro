@@ -106,15 +106,15 @@ class CreditClotureResteDuServiceTest {
     @Test
     @DisplayName("premier passage : tout entre comme connu, UN etat des lieux par destinataire, aucune rafale")
     void premierPassageSansRafale() {
-        when(repository.journalVide()).thenReturn(true);
-        when(repository.ouvertes()).thenReturn(List.of());
+        when(repository.journalVide("CLOTURE")).thenReturn(true);
+        when(repository.ouvertes("CLOTURE")).thenReturn(List.of());
         when(repository.ouvrir(any(), anyBoolean())).thenReturn(1L, 2L, 3L);
         List<CreditClotureResteDuDto> stock = List.of(
                 credit("352", 545449, null, 0, "3000000", "90000"),
                 credit("351", 502515, null, 4, "1200000", "0"),
                 credit("322", 499975, null, 9, "0", "7015166.67"));
 
-        var bilan = service.rapprocher(stock);
+        var bilan = service.rapprocher("CLOTURE", stock);
 
         assertTrue(bilan.premierPassage());
         verify(repository, times(3)).ouvrir(any(), anyBoolean());
@@ -129,17 +129,17 @@ class CreditClotureResteDuServiceTest {
     @Test
     @DisplayName("une ligne toujours en anomalie est rafraichie, jamais refermee ni re-signalee")
     void ligneToujoursEnAnomalie() {
-        when(repository.journalVide()).thenReturn(false);
-        when(repository.ouvertes()).thenReturn(List.of(
+        when(repository.journalVide("CLOTURE")).thenReturn(false);
+        when(repository.ouvertes("CLOTURE")).thenReturn(List.of(
                 new Ouverte(10L, "351-502515", CreditClotureResteDuDto.CAPITAL_NON_REMBOURSE, true)));
 
-        service.rapprocher(List.of(credit("351", 502515, null, 4, "1200000", "0")));
+        service.rapprocher("CLOTURE", List.of(credit("351", 502515, null, 4, "1200000", "0")));
 
         verify(repository).rafraichir(any(), eq(true));
         verify(repository, never()).ouvrir(any(), anyBoolean());
         @SuppressWarnings("unchecked")
         ArgumentCaptor<Collection<String>> presents = ArgumentCaptor.forClass(Collection.class);
-        verify(repository).cloreLesAbsents(presents.capture());
+        verify(repository).cloreLesAbsents(eq("CLOTURE"), presents.capture());
         assertTrue(presents.getValue().contains("351-502515"),
                 "la cle d'une ligne encore en anomalie doit etre transmise, sinon elle serait refermee a tort");
         verify(publisher, never()).publishEvent(any(Object.class));
@@ -148,12 +148,12 @@ class CreditClotureResteDuServiceTest {
     @Test
     @DisplayName("un nouveau credit alertable est signale et marque, un nouveau non alertable seulement enregistre")
     void nouveauCredit() {
-        when(repository.journalVide()).thenReturn(false);
-        when(repository.ouvertes()).thenReturn(List.of());
+        when(repository.journalVide("CLOTURE")).thenReturn(false);
+        when(repository.ouvertes("CLOTURE")).thenReturn(List.of());
         when(repository.ouvrir(any(), eq(true))).thenReturn(21L);
         when(repository.ouvrir(any(), eq(false))).thenReturn(22L);
 
-        var bilan = service.rapprocher(List.of(
+        var bilan = service.rapprocher("CLOTURE", List.of(
                 credit("352", 545449, null, 0, "3000000", "90000"),      // alertable
                 credit("322", 400003, 600001L, 9, "900000", "0")));       // refinancement : ecran seul
 
@@ -165,12 +165,12 @@ class CreditClotureResteDuServiceTest {
     @Test
     @DisplayName("le meme credit deux fois dans la liste n'est ouvert qu'une fois")
     void doublonIgnore() {
-        when(repository.journalVide()).thenReturn(false);
-        when(repository.ouvertes()).thenReturn(List.of());
+        when(repository.journalVide("CLOTURE")).thenReturn(false);
+        when(repository.ouvertes("CLOTURE")).thenReturn(List.of());
         when(repository.ouvrir(any(), anyBoolean())).thenReturn(30L);
         var c = credit("352", 545449, null, 0, "3000000", "90000");
 
-        service.rapprocher(List.of(c, c));
+        service.rapprocher("CLOTURE", List.of(c, c));
 
         verify(repository, times(1)).ouvrir(any(), anyBoolean());
     }
@@ -190,7 +190,7 @@ class CreditClotureResteDuServiceTest {
     @Test
     @DisplayName("la date de depart fixe et le seuil sont transmis a ebanking tels que reglees")
     void dateFixeTransmise() {
-        when(repository.journalVide()).thenReturn(false);
+        when(repository.journalVide("CLOTURE")).thenReturn(false);
         when(client.getCreditsCloturesResteDu("2026-01-01", new BigDecimal("1000"))).thenReturn(List.of());
 
         service.surveiller();
@@ -219,5 +219,123 @@ class CreditClotureResteDuServiceTest {
                 "Prélèvement partiel", "Récupérable sur le compte", "Oui — 8 000 000")) {
             assertTrue(html.contains(attendu), "le courriel doit contenir « " + attendu + " »");
         }
+    }
+
+    // ==================== Second volet : credits vivants sans echeancier (V244) ====================
+
+    private static final String SANS = CreditClotureResteDuDto.VOLET_SANS_ECHEANCIER;
+
+    /** Un credit vivant tel qu'ebanking le rend pour le second volet. */
+    private static CreditClotureResteDuDto vivant(String agence, long numero, String famille, String sansEcheance) {
+        return CreditClotureResteDuDto.builder()
+                .volet(SANS).codAgencia(agence).desAgencia("PS " + agence).numCredito(numero)
+                .codCliente(agence + "00001234").nomCliente("CLIENT " + numero).indEstado("D")
+                .monCredito(new BigDecimal("24000000")).monSaldo(new BigDecimal("22400000"))
+                .nbLignesPlan(1).nbEcheancesPrevues(13).nbEcheances(0).capitalOuvert(BigDecimal.ZERO)
+                .derniereEcheance(LocalDate.of(2027, 1, 8)).famille(famille)
+                .resteCapital(new BigDecimal(sansEcheance)).resteTotal(new BigDecimal(sansEcheance))
+                .agentCredit("AGENT1").nomAgentCredit("Agent Un")
+                .build();
+    }
+
+    private void activerSecondVolet() {
+        ReflectionTestUtils.setField(service, "sansEcheancierActif", true);
+        ReflectionTestUtils.setField(service, "seuilSolde", new BigDecimal("1000"));
+        ReflectionTestUtils.setField(service, "famillesAlerteSans",
+                "PLAN_AMPUTE,ECHEANCES_FERMEES,ECHEANCES_A_ZERO,PLAN_EPUISE");
+    }
+
+    @Test
+    @DisplayName("second volet : le capital sans echeance part par courriel, le credit paye non solde reste sur la page")
+    void filtreAAlerterSecondVolet() {
+        activerSecondVolet();
+        for (String famille : List.of("PLAN_AMPUTE", "ECHEANCES_FERMEES", "ECHEANCES_A_ZERO", "PLAN_EPUISE")) {
+            assertTrue(service.aAlerter(vivant("558", 551319, famille, "22400000")), famille);
+        }
+        assertFalse(service.aAlerter(vivant("336", 541751, CreditClotureResteDuDto.PAYE_NON_SOLDE, "0")));
+        // Une famille du second volet n'est jamais alertee par les reglages du premier, et inversement.
+        var horsVolet = vivant("558", 551319, CreditClotureResteDuDto.PLAN_AMPUTE, "22400000");
+        horsVolet.setVolet(CreditClotureResteDuDto.VOLET_CLOTURE);
+        assertFalse(service.aAlerter(horsVolet));
+    }
+
+    @Test
+    @DisplayName("second volet : son premier passage est un etat des lieux, meme si le premier volet tourne deja")
+    void premierPassageDuSecondVolet() {
+        activerSecondVolet();
+        when(repository.journalVide(SANS)).thenReturn(true);
+        when(repository.ouvertes(SANS)).thenReturn(List.of());
+        when(repository.ouvrir(any(), anyBoolean())).thenReturn(1L, 2L);
+
+        var bilan = service.rapprocher(SANS, List.of(
+                vivant("558", 551319, CreditClotureResteDuDto.PLAN_AMPUTE, "22400000"),
+                vivant("336", 541751, CreditClotureResteDuDto.PAYE_NON_SOLDE, "0")));
+
+        assertTrue(bilan.premierPassage());
+        verify(repository, times(2)).ouvrir(any(), anyBoolean());
+        verify(repository, never()).marquerSignalees(any());
+        // Un etat des lieux par destinataire, journalise sous le job du second volet.
+        verify(publisher, times(2)).publishEvent(any(Object.class));
+        verify(journal, times(2)).envoi(eq("CREDIT_SANS_ECHEANCIER"), any(), any(), any(), any(), any(), any(),
+                any(Integer.class));
+        // Le rapprochement n'a lu et referme que son volet.
+        verify(repository).cloreLesAbsents(eq(SANS), any());
+        verify(repository, never()).journalVide("CLOTURE");
+        verify(repository, never()).ouvertes("CLOTURE");
+        verify(repository, never()).cloreLesAbsents(eq("CLOTURE"), any());
+    }
+
+    @Test
+    @DisplayName("second volet : un nouveau credit a capital sans echeance est signale, le courriel dit solde et plan")
+    void nouveauCreditVivant() {
+        activerSecondVolet();
+        when(repository.journalVide(SANS)).thenReturn(false);
+        when(repository.ouvertes(SANS)).thenReturn(List.of());
+        when(repository.ouvrir(any(), eq(true))).thenReturn(41L);
+        when(repository.ouvrir(any(), eq(false))).thenReturn(42L);
+
+        var bilan = service.rapprocher(SANS, List.of(
+                vivant("558", 551319, CreditClotureResteDuDto.PLAN_AMPUTE, "22400000"),
+                vivant("336", 541751, CreditClotureResteDuDto.PAYE_NON_SOLDE, "0")));
+
+        assertEquals(1, bilan.aSignaler());
+        verify(repository).marquerSignalees(List.of(41L));
+
+        String html = CreditClotureResteDuService.tableauSans(List.of(
+                        vivant("558", 551319, CreditClotureResteDuDto.PLAN_AMPUTE, "22400000")))
+                .replace('\u00a0', ' ').replace('\u202f', ' ');
+        for (String attendu : List.of("PS 558 (558)", "551319", "Échéances manquantes", "Solde SAF",
+                "22 400 000", "Capital sans échéance", "1 / 13", "08/01/2027", "Agent Un (AGENT1)")) {
+            assertTrue(html.contains(attendu), "le courriel doit contenir « " + attendu + " »");
+        }
+    }
+
+    @Test
+    @DisplayName("les deux volets sont independants : SAF en echec pour l'un, l'autre passe et rien n'est referme a tort")
+    void voletsIndependants() {
+        activerSecondVolet();
+        when(repository.journalVide(any())).thenReturn(false);
+        when(client.getCreditsCloturesResteDu(anyString(), any())).thenThrow(new RuntimeException("SAF muet"));
+        when(client.getCreditsSansEcheancier(any())).thenReturn(List.of());
+
+        service.surveiller();
+
+        verify(journal).execution(eq("CREDIT_CLOTURE_RESTE_DU"), eq("ECHEC"), eq(1), any(), any(), any(),
+                any(), any(), any(), any(), any());
+        verify(journal).execution(eq("CREDIT_SANS_ECHEANCIER"), eq("SUCCES"), eq(1), any(), eq(0), any(),
+                any(), any(), any(), any(), any());
+        // La lecture en echec ne referme rien dans son volet ; l'autre referme le sien seulement.
+        verify(repository, never()).cloreLesAbsents(eq("CLOTURE"), any());
+        verify(repository).cloreLesAbsents(eq(SANS), any());
+        verify(client).getCreditsSansEcheancier(new BigDecimal("1000"));
+    }
+
+    @Test
+    @DisplayName("un volet inconnu demande par l'ecran est refuse, l'absence de volet vaut CLOTURE")
+    void voletConnu() {
+        assertEquals("CLOTURE", CreditClotureResteDuService.voletConnu(null));
+        assertEquals(SANS, CreditClotureResteDuService.voletConnu("sans_echeancier"));
+        org.junit.jupiter.api.Assertions.assertThrows(RuntimeException.class,
+                () -> CreditClotureResteDuService.voletConnu("AUTRE"));
     }
 }

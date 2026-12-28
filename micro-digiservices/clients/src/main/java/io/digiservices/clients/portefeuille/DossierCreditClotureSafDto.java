@@ -119,4 +119,28 @@ public class DossierCreditClotureSafDto {
      * recents : c'est ce compteur, pas sa taille, qui dit si un paiement est arrive depuis.
      */
     private Integer nbRecusTotal;
+
+    // ---------------------------------------------------------------- volet SANS_ECHEANCIER (V244)
+    /** Le nombre de lignes du plan, hors echeance 0, quel que soit leur etat. */
+    private Integer nbLignesPlan;
+    /** Le nombre d'echeances prevu a l'octroi ({@code PR_CREDITOS.CANT_CUOTAS}). */
+    private Integer nbEcheancesPrevues;
+    /**
+     * Les echeances ouvertes lues dans l'AGENCE du credit, comme le fait la liste du volet : leur
+     * nombre, leur capital, et tout ce qu'elles portent (capital, interets, frais). Les champs
+     * {@link #nbEcheances} et {@link #resteCapital} ne filtrent pas l'agence (V240, inchanges).
+     */
+    private Integer nbEcheancesAgence;
+    private BigDecimal capitalOuvertAgence;
+    private BigDecimal resteOuvertAgence;
+    /** La date de la derniere ligne du plan, ouverte ou non. */
+    private LocalDate derniereEcheance;
+    /** La date ou la derniere echeance a ete fermee. */
+    private LocalDate derniereFermeture;
+    /**
+     * Le capital paye d'apres les recus du credit DANS SON AGENCE. {@code PR_RECIBOS} porte des
+     * recus d'un autre credit sous le meme numero (constate le 28/12/2026 : 486888, agence 612) ;
+     * {@link #capitalPaye} les compte, celui-ci non. Le volet SANS_ECHEANCIER se regle sur celui-ci.
+     */
+    private BigDecimal capitalPayeAgence;
 }

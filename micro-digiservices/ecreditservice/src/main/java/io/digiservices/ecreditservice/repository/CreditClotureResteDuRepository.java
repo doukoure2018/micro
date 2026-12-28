@@ -34,18 +34,30 @@ public class CreditClotureResteDuRepository {
 
     private final JdbcClient jdbcClient;
 
-    public boolean journalVide() {
-        return jdbcClient.sql("SELECT count(*) FROM credit_cloture_anomalie").query(Integer.class).single() == 0;
+    /**
+     * Le volet d'une ligne lue dans SAF : absent = CLOTURE, le seul volet avant V244. Tout le
+     * rapprochement est borne a UN volet, pour qu'une lecture SAF en echec ou un premier passage
+     * de l'un ne touche jamais les lignes de l'autre.
+     */
+    public static String volet(String volet) {
+        return volet == null || volet.isBlank() ? CreditClotureResteDuDto.VOLET_CLOTURE : volet.trim();
+    }
+
+    /** Ce volet n'a encore jamais rien enregistre : son premier passage est un etat des lieux. */
+    public boolean journalVide(String volet) {
+        return jdbcClient.sql("SELECT count(*) FROM credit_cloture_anomalie WHERE volet = :volet")
+                .param("volet", volet(volet)).query(Integer.class).single() == 0;
     }
 
     /** Les lignes encore ouvertes, avec leur famille et le fait d'avoir deja ete signalees. */
-    public List<Ouverte> ouvertes() {
+    public List<Ouverte> ouvertes(String volet) {
         return jdbcClient.sql("""
                         SELECT id, cod_agencia || '-' || num_credito AS cle, famille,
                                (signale_at IS NOT NULL) AS signalee
                           FROM credit_cloture_anomalie
-                         WHERE corrige_at IS NULL
+                         WHERE corrige_at IS NULL AND volet = :volet
                         """)
+                .param("volet", volet(volet))
                 .query((rs, n) -> new Ouverte(rs.getLong("id"), rs.getString("cle"),
                         rs.getString("famille"), rs.getBoolean("signalee")))
                 .list();
@@ -62,7 +74,9 @@ public class CreditClotureResteDuRepository {
                             type_derniere_op, date_derniere_op, montant_derniere_op, agence_derniere_op,
                             prelevement_du, prelevement_paye, credit_suivant, solde_compte_remb,
                             famille, prelevement_partiel, recuperable_sur_compte, a_traiter,
-                            saisi_par, nom_saisi_par, date_saisie, agent_credit, nom_agent_credit)
+                            saisi_par, nom_saisi_par, date_saisie, agent_credit, nom_agent_credit,
+                            volet, ind_estado, mon_saldo, nb_lignes_plan, nb_echeances_prevues,
+                            capital_ouvert, derniere_echeance, derniere_fermeture)
                         VALUES (
                             :codAgencia, :numCredito, :codCliente, :nomCliente, :desAgencia,
                             :tipCredito, :monCredito, :fecApertura, :fecVencimiento, :fecCancelacion,
@@ -71,7 +85,9 @@ public class CreditClotureResteDuRepository {
                             :typeDerniereOp, :dateDerniereOp, :montantDerniereOp, :agenceDerniereOp,
                             :prelevementDu, :prelevementPaye, :creditSuivant, :soldeCompteRemb,
                             :famille, :prelevementPartiel, :recuperableSurCompte, :aTraiter,
-                            :saisiPar, :nomSaisiPar, :dateSaisie, :agentCredit, :nomAgentCredit)
+                            :saisiPar, :nomSaisiPar, :dateSaisie, :agentCredit, :nomAgentCredit,
+                            :volet, :indEstado, :monSaldo, :nbLignesPlan, :nbEcheancesPrevues,
+                            :capitalOuvert, :derniereEcheance, :derniereFermeture)
                         RETURNING id
                         """), c, aTraiter)
                 .query(Long.class).single();
@@ -117,11 +133,18 @@ public class CreditClotureResteDuRepository {
                                date_saisie = COALESCE(:dateSaisie, date_saisie),
                                agent_credit = COALESCE(:agentCredit, agent_credit),
                                nom_agent_credit = COALESCE(:nomAgentCredit, nom_agent_credit),
+                               ind_estado = COALESCE(:indEstado, ind_estado),
+                               mon_saldo = :monSaldo,
+                               nb_lignes_plan = :nbLignesPlan,
+                               nb_echeances_prevues = COALESCE(:nbEcheancesPrevues, nb_echeances_prevues),
+                               capital_ouvert = :capitalOuvert,
+                               derniere_echeance = :derniereEcheance,
+                               derniere_fermeture = :derniereFermeture,
                                famille_changee_at = CASE WHEN famille <> :famille
                                                          THEN CURRENT_TIMESTAMP ELSE famille_changee_at END,
                                famille = :famille,
                                dernier_vu_at = CURRENT_TIMESTAMP
-                         WHERE cod_agencia = :codAgencia AND num_credito = :numCredito
+                         WHERE volet = :volet AND cod_agencia = :codAgencia AND num_credito = :numCredito
                            AND corrige_at IS NULL
                         """), c, aTraiter)
                 .update();
@@ -133,7 +156,7 @@ public class CreditClotureResteDuRepository {
      * qu'il « vieillit » : son absence signifie bien qu'il n'est plus en anomalie. La preuve est
      * figee ici, et {@code COALESCE} garantit qu'elle ne sera jamais reecrite.
      */
-    public int cloreLesAbsents(Collection<String> clesPresentes) {
+    public int cloreLesAbsents(String volet, Collection<String> clesPresentes) {
         String filtre = clesPresentes.isEmpty() ? ""
                 : " AND (cod_agencia || '-' || num_credito) NOT IN (:cles)";
         var spec = jdbcClient.sql("UPDATE credit_cloture_anomalie"
@@ -141,7 +164,8 @@ public class CreditClotureResteDuRepository {
                 + " fermeture_motif = 'CORRIGE',"
                 + " reste_a_la_correction = COALESCE(reste_a_la_correction, reste_total),"
                 + " famille_a_la_correction = COALESCE(famille_a_la_correction, famille)"
-                + " WHERE corrige_at IS NULL" + filtre);
+                + " WHERE corrige_at IS NULL AND volet = :volet" + filtre)
+                .param("volet", volet(volet));
         if (!clesPresentes.isEmpty()) {
             spec = spec.param("cles", List.copyOf(clesPresentes));
         }
@@ -210,14 +234,15 @@ public class CreditClotureResteDuRepository {
     }
 
     /** Les volumes par famille sur les lignes ouvertes : ce que l'etat des lieux resume. */
-    public List<Compteur> parFamille() {
+    public List<Compteur> parFamille(String volet) {
         return jdbcClient.sql("""
                         SELECT famille AS cle, count(*) AS nombre,
                                COALESCE(sum(reste_total), 0) AS reste,
                                COALESCE(sum(reste_capital), 0) AS capital
-                          FROM credit_cloture_anomalie WHERE corrige_at IS NULL
+                          FROM credit_cloture_anomalie WHERE corrige_at IS NULL AND volet = :volet
                          GROUP BY famille ORDER BY 2 DESC
                         """)
+                .param("volet", volet(volet))
                 .query((rs, n) -> new Compteur(rs.getString("cle"), rs.getLong("nombre"),
                         rs.getBigDecimal("reste"), rs.getBigDecimal("capital")))
                 .list();
@@ -237,7 +262,7 @@ public class CreditClotureResteDuRepository {
 
     /** Un regroupement : famille, agence ou usager de saisie. */
     public record Groupe(String cle, String libelle, long nb, long nbATraiter, long nbRecuperables,
-                         BigDecimal resteTotal, BigDecimal resteCapital) {
+                         BigDecimal resteTotal, BigDecimal resteCapital, BigDecimal soldeSaf) {
     }
 
     /** Une ligne complete, telle que l'ecran et le classeur la lisent. */
@@ -260,71 +285,81 @@ public class CreditClotureResteDuRepository {
                         BigDecimal resteALaCorrection, String familleALaCorrection,
                         OffsetDateTime verifieSafAt, String verificationConclusion,
                         String traitePar, OffsetDateTime traiteAt, String commentaire,
-                        boolean aTraiter) {
+                        boolean aTraiter,
+                        String volet, String indEstado, BigDecimal monSaldo,
+                        Integer nbLignesPlan, Integer nbEcheancesPrevues, BigDecimal capitalOuvert,
+                        LocalDate derniereEcheance, LocalDate derniereFermeture) {
     }
 
     /**
      * Les filtres de l'ecran. {@code tout} leve la restriction aux cas a traiter ;
      * {@code recuperables} ne garde que les credits dont le compte couvre le reste du.
+     * Le {@code volet} borne toujours la lecture : absent, c'est CLOTURE.
      */
-    public record Filtres(String famille, String codAgencia, String saisiPar, String recherche,
+    public record Filtres(String volet, String famille, String codAgencia, String saisiPar, String recherche,
                           boolean recuperables, boolean inclureCorriges, boolean tout) {
     }
 
     public record Compteurs(long nbOuvertes, BigDecimal resteTotal, BigDecimal resteCapital,
                             long nbATraiter, long nbRecuperables, long nbPrises,
-                            long nbPrisesAnciennes, long nbAujourdhui, long nbCorrigeesCeMois) {
+                            long nbPrisesAnciennes, long nbAujourdhui, long nbCorrigeesCeMois,
+                            BigDecimal soldeSaf) {
     }
 
-    /** Les compteurs de tete, calcules sur la TOTALITE du stock ouvert. */
-    public Compteurs compteurs() {
+    /** Les compteurs de tete, calcules sur la TOTALITE du stock ouvert du volet. */
+    public Compteurs compteurs(String volet) {
         return jdbcClient.sql(SQL_COMPTEURS)
+                .param("volet", volet(volet))
                 .query((rs, n) -> new Compteurs(rs.getLong("nb_ouvertes"), rs.getBigDecimal("reste"),
                         rs.getBigDecimal("capital"), rs.getLong("nb_a_traiter"),
                         rs.getLong("nb_recuperables"), rs.getLong("nb_prises"),
                         rs.getLong("nb_prises_anciennes"), rs.getLong("nb_aujourdhui"),
-                        corrigeesCeMois()))
+                        corrigeesCeMois(volet), rs.getBigDecimal("solde_saf")))
                 .single();
     }
 
     static final String SQL_COMPTEURS = "SELECT count(*) AS nb_ouvertes,"
             + " COALESCE(sum(reste_total), 0) AS reste,"
             + " COALESCE(sum(reste_capital), 0) AS capital,"
+            + " COALESCE(sum(mon_saldo), 0) AS solde_saf,"
             + " count(*) FILTER (WHERE " + A_TRAITER + ") AS nb_a_traiter,"
             + " count(*) FILTER (WHERE recuperable_sur_compte) AS nb_recuperables,"
             + " count(*) FILTER (WHERE traite_at IS NOT NULL) AS nb_prises,"
             + " count(*) FILTER (WHERE traite_at < CURRENT_TIMESTAMP - INTERVAL '7 days') AS nb_prises_anciennes,"
             + " count(*) FILTER (WHERE detecte_at::date = CURRENT_DATE) AS nb_aujourdhui"
-            + " FROM credit_cloture_anomalie WHERE corrige_at IS NULL";
+            + " FROM credit_cloture_anomalie WHERE corrige_at IS NULL AND volet = :volet";
 
-    private long corrigeesCeMois() {
+    private long corrigeesCeMois(String volet) {
         // Seules les vraies regularisations comptent : une ligne sortie de la regle a ete fermee,
         // pas regularisee.
         return jdbcClient.sql("SELECT count(*) FROM credit_cloture_anomalie"
-                + " WHERE corrige_at >= date_trunc('month', CURRENT_DATE)"
-                + " AND COALESCE(fermeture_motif, 'CORRIGE') = 'CORRIGE'").query(Long.class).single();
+                + " WHERE corrige_at >= date_trunc('month', CURRENT_DATE) AND volet = :volet"
+                + " AND COALESCE(fermeture_motif, 'CORRIGE') = 'CORRIGE'")
+                .param("volet", volet(volet)).query(Long.class).single();
     }
 
-    public List<Groupe> parFamilleDetail() {
-        return groupes("famille", "famille", null);
+    public List<Groupe> parFamilleDetail(String volet) {
+        return groupes(volet, "famille", "famille", null);
     }
 
     /** Par point de service : le code SAF et son libelle, le plus charge en premier. */
-    public List<Groupe> parAgence() {
-        return groupes("cod_agencia", "cod_agencia", "COALESCE(max(des_agencia), '')");
+    public List<Groupe> parAgence(String volet) {
+        return groupes(volet, "cod_agencia", "cod_agencia", "COALESCE(max(des_agencia), '')");
     }
 
     /** Par usager SAF ayant saisi le credit : la cle reste le code, qui filtre l'ecran. */
-    public List<Groupe> parUsager() {
-        return groupes("COALESCE(saisi_par, '(inconnu)')", "COALESCE(saisi_par, '(inconnu)')",
+    public List<Groupe> parUsager(String volet) {
+        return groupes(volet, "COALESCE(saisi_par, '(inconnu)')", "COALESCE(saisi_par, '(inconnu)')",
                 "COALESCE(max(nom_saisi_par), '')");
     }
 
-    private List<Groupe> groupes(String expression, String groupBy, String libelle) {
+    private List<Groupe> groupes(String volet, String expression, String groupBy, String libelle) {
         return jdbcClient.sql(sqlGroupes(expression, groupBy, libelle))
+                .param("volet", volet(volet))
                 .query((rs, n) -> new Groupe(rs.getString("cle"), rs.getString("libelle"),
                         rs.getLong("nb"), rs.getLong("nb_a_traiter"), rs.getLong("nb_recuperables"),
-                        rs.getBigDecimal("reste"), rs.getBigDecimal("capital")))
+                        rs.getBigDecimal("reste"), rs.getBigDecimal("capital"),
+                        rs.getBigDecimal("solde_saf")))
                 .list();
     }
 
@@ -335,10 +370,11 @@ public class CreditClotureResteDuRepository {
                 + " count(*) FILTER (WHERE " + A_TRAITER + ") AS nb_a_traiter,"
                 + " count(*) FILTER (WHERE recuperable_sur_compte) AS nb_recuperables,"
                 + " COALESCE(sum(reste_total), 0) AS reste,"
-                + " COALESCE(sum(reste_capital), 0) AS capital"
-                + " FROM credit_cloture_anomalie WHERE corrige_at IS NULL"
+                + " COALESCE(sum(reste_capital), 0) AS capital,"
+                + " COALESCE(sum(mon_saldo), 0) AS solde_saf"
+                + " FROM credit_cloture_anomalie WHERE corrige_at IS NULL AND volet = :volet"
                 + " GROUP BY " + groupBy
-                + " ORDER BY 6 DESC, 3 DESC";
+                + " ORDER BY 6 DESC, 8 DESC, 3 DESC";
     }
 
     /** Le nombre de lignes que le filtre retient, avant plafonnement de la liste. */
@@ -387,7 +423,12 @@ public class CreditClotureResteDuRepository {
                         rs.getString("verification_conclusion"),
                         rs.getString("traite_par"),
                         rs.getObject("traite_at", OffsetDateTime.class),
-                        rs.getString("commentaire"), rs.getBoolean("a_traiter")))
+                        rs.getString("commentaire"), rs.getBoolean("a_traiter"),
+                        rs.getString("volet"), rs.getString("ind_estado"), rs.getBigDecimal("mon_saldo"),
+                        entier(rs.getObject("nb_lignes_plan")), entier(rs.getObject("nb_echeances_prevues")),
+                        rs.getBigDecimal("capital_ouvert"),
+                        rs.getObject("derniere_echeance", LocalDate.class),
+                        rs.getObject("derniere_fermeture", LocalDate.class)))
                 .list();
     }
 
@@ -414,7 +455,9 @@ public class CreditClotureResteDuRepository {
             + " verifie_saf_at, verification_conclusion,"
             + " (SELECT TRIM(COALESCE(u.first_name,'') || ' ' || COALESCE(u.last_name,''))"
             + "    FROM users u WHERE u.user_id = traite_par_user_id) AS traite_par,"
-            + " traite_at, commentaire, a_traiter"
+            + " traite_at, commentaire, a_traiter,"
+            + " volet, ind_estado, mon_saldo, nb_lignes_plan, nb_echeances_prevues,"
+            + " capital_ouvert, derniere_echeance, derniere_fermeture"
             + " FROM credit_cloture_anomalie";
 
     static String sqlLignes(Filtres f) {
@@ -424,7 +467,8 @@ public class CreditClotureResteDuRepository {
     }
 
     static String filtre(Filtres f) {
-        StringBuilder w = new StringBuilder(f.inclureCorriges() ? " TRUE " : " corrige_at IS NULL ");
+        StringBuilder w = new StringBuilder(" volet = :volet ")
+                .append(f.inclureCorriges() ? "" : " AND corrige_at IS NULL ");
         if (!f.tout()) {
             w.append(" AND ").append(A_TRAITER);
         }
@@ -452,6 +496,7 @@ public class CreditClotureResteDuRepository {
     }
 
     private JdbcClient.StatementSpec parametres(JdbcClient.StatementSpec spec, Filtres f) {
+        spec = spec.param("volet", volet(f.volet()));
         if (vide(f.famille()) != null) {
             spec = spec.param("famille", vide(f.famille()));
         }
@@ -472,9 +517,10 @@ public class CreditClotureResteDuRepository {
     }
 
     /** Le dernier passage reussi de la surveillance, pour dater ce que l'ecran montre. */
-    public OffsetDateTime dernierPassage() {
+    public OffsetDateTime dernierPassage(String job) {
         return jdbcClient.sql("SELECT max(date_execution) FROM alerte_execution"
-                        + " WHERE job = 'CREDIT_CLOTURE_RESTE_DU' AND statut = 'SUCCES'")
+                        + " WHERE job = :job AND statut = 'SUCCES'")
+                .param("job", job)
                 .query(OffsetDateTime.class).optional().orElse(null);
     }
 
@@ -485,7 +531,8 @@ public class CreditClotureResteDuRepository {
     public record ARelancer(Long id, String codAgencia, String desAgencia, Long numCredito,
                             String nomCliente, String famille, BigDecimal resteCapital,
                             BigDecimal resteTotal, LocalDate fecCancelacion, String saisiPar,
-                            String nomSaisiPar, String traitePar, Long joursDepuis, int nbRelances) {
+                            String nomSaisiPar, String traitePar, Long joursDepuis, int nbRelances,
+                            BigDecimal monSaldo) {
     }
 
     /**
@@ -493,8 +540,9 @@ public class CreditClotureResteDuRepository {
      * ouvertes, ou a traiter depuis plus de {@code jours} et que personne n'a prises. Une ligne
      * relancee il y a moins de {@code intervalle} jours est ecartee.
      */
-    public List<ARelancer> aRelancer(boolean prisesEnCharge, int jours, int intervalle) {
+    public List<ARelancer> aRelancer(String volet, boolean prisesEnCharge, int jours, int intervalle) {
         return jdbcClient.sql(sqlARelancer(prisesEnCharge))
+                .param("volet", volet(volet))
                 .param("jours", jours).param("intervalle", intervalle)
                 .query((rs, n) -> new ARelancer(rs.getLong("id"), rs.getString("cod_agencia"),
                         rs.getString("des_agencia"), rs.getLong("num_credito"),
@@ -503,7 +551,8 @@ public class CreditClotureResteDuRepository {
                         rs.getObject("fec_cancelacion", LocalDate.class),
                         rs.getString("saisi_par"), rs.getString("nom_saisi_par"),
                         rs.getString("traite_par"),
-                        entierLong(rs.getObject("jours_depuis")), rs.getInt("nb_relances")))
+                        entierLong(rs.getObject("jours_depuis")), rs.getInt("nb_relances"),
+                        rs.getBigDecimal("mon_saldo")))
                 .list();
     }
 
@@ -520,9 +569,10 @@ public class CreditClotureResteDuRepository {
                 + "    FROM users u WHERE u.user_id = a.traite_par_user_id) AS traite_par,"
                 + " EXTRACT(DAY FROM (CURRENT_TIMESTAMP"
                 + "          - COALESCE(a.traite_at, a.detecte_at)))::BIGINT AS jours_depuis,"
-                + " a.nb_relances"
+                + " a.nb_relances, a.mon_saldo"
                 + " FROM credit_cloture_anomalie a"
                 + " WHERE a.corrige_at IS NULL"
+                + "   AND a.volet = :volet"
                 + "   AND a.a_traiter "
                 + condition
                 + "   AND (a.derniere_relance_at IS NULL"
@@ -542,12 +592,15 @@ public class CreditClotureResteDuRepository {
                 .param("ids", List.copyOf(ids)).update();
     }
 
-    /** La cle SAF d'une anomalie, pour aller chercher son dossier dans SAF. */
+    /**
+     * La cle SAF d'une anomalie, pour aller chercher son dossier dans SAF : agence, numero, et
+     * en troisieme position le volet, qui dit quelle regle rejouer sur le dossier.
+     */
     public java.util.Optional<String[]> cle(Long id) {
-        return jdbcClient.sql("SELECT cod_agencia, num_credito FROM credit_cloture_anomalie WHERE id = :id")
+        return jdbcClient.sql("SELECT cod_agencia, num_credito, volet FROM credit_cloture_anomalie WHERE id = :id")
                 .param("id", id)
                 .query((rs, n) -> new String[]{rs.getString("cod_agencia"),
-                        String.valueOf(rs.getLong("num_credito"))})
+                        String.valueOf(rs.getLong("num_credito")), volet(rs.getString("volet"))})
                 .optional();
     }
 
@@ -602,6 +655,12 @@ public class CreditClotureResteDuRepository {
                 .param("aTraiter", aTraiter)
                 .param("saisiPar", c.getSaisiPar()).param("nomSaisiPar", c.getNomSaisiPar())
                 .param("dateSaisie", c.getDateSaisie())
-                .param("agentCredit", c.getAgentCredit()).param("nomAgentCredit", c.getNomAgentCredit());
+                .param("agentCredit", c.getAgentCredit()).param("nomAgentCredit", c.getNomAgentCredit())
+                .param("volet", volet(c.getVolet())).param("indEstado", c.getIndEstado())
+                .param("monSaldo", c.getMonSaldo()).param("nbLignesPlan", c.getNbLignesPlan())
+                .param("nbEcheancesPrevues", c.getNbEcheancesPrevues())
+                .param("capitalOuvert", c.getCapitalOuvert())
+                .param("derniereEcheance", c.getDerniereEcheance())
+                .param("derniereFermeture", c.getDerniereFermeture());
     }
 }

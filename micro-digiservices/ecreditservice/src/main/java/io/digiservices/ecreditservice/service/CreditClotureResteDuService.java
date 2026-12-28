@@ -71,6 +71,11 @@ public class CreditClotureResteDuService {
 
     static final String JOB = "CREDIT_CLOTURE_RESTE_DU";
     static final String JOB_RELANCE = "CREDIT_CLOTURE_RESTE_DU_RELANCE";
+    /** Le second volet (V244) : credits vivants qui portent un solde sans echeance a appeler. */
+    static final String JOB_SANS = "CREDIT_SANS_ECHEANCIER";
+    static final String JOB_SANS_RELANCE = "CREDIT_SANS_ECHEANCIER_RELANCE";
+    private static final String CLOTURE = CreditClotureResteDuDto.VOLET_CLOTURE;
+    private static final String SANS = CreditClotureResteDuDto.VOLET_SANS_ECHEANCIER;
 
     private static final DateTimeFormatter FMT = DateTimeFormatter.ofPattern("dd/MM/yyyy");
     private static final DateTimeFormatter FMT_HEURE = DateTimeFormatter.ofPattern("dd/MM/yyyy 'à' HH'h'mm");
@@ -126,6 +131,23 @@ public class CreditClotureResteDuService {
     @Value("${credit.cloture.rubrique:" + HabilitationService.CREDITS_NEGATIFS + "}")
     private String rubriqueAlerte;
 
+    // ---------------------------------------------------------------- volet SANS_ECHEANCIER (V244)
+
+    @Value("${credit.sans-echeancier.actif:true}")
+    private boolean sansEcheancierActif;
+
+    /** En dessous, en GNF, le solde d'un credit vivant est un arrondi et n'est pas releve. */
+    @Value("${credit.sans-echeancier.seuil-solde:1000}")
+    private BigDecimal seuilSolde;
+
+    /**
+     * Les familles du second volet qui declenchent un courriel : celles ou du capital reste du
+     * sans echeance pour l'appeler. {@code PAYE_NON_SOLDE} en est absente : le credit est paye,
+     * c'est le solde affiche par SAF qui est faux. Il reste sur la page.
+     */
+    @Value("${credit.sans-echeancier.familles-alerte:PLAN_AMPUTE,ECHEANCES_FERMEES,ECHEANCES_A_ZERO,PLAN_EPUISE}")
+    private String famillesAlerteSans;
+
     // ==================== Surveillance horaire ====================
 
     /**
@@ -134,9 +156,17 @@ public class CreditClotureResteDuService {
      */
     @Scheduled(cron = "${credit.cloture.cron:0 40 6-20 * * *}", zone = "GMT")
     public void surveiller() {
-        if (!actif) {
-            return;
+        // Deux lectures de SAF, l'une apres l'autre, chacune dans son propre bloc : si l'une
+        // echoue, l'autre a tout de meme lieu, et aucune ne referme les lignes de l'autre.
+        if (actif) {
+            surveillerClotures();
         }
+        if (sansEcheancierActif) {
+            surveillerSansEcheancier();
+        }
+    }
+
+    private void surveillerClotures() {
         long debut = System.currentTimeMillis();
         // Pendant la cloture SAF le compte de lecture est desactive : le passage est en pause.
         if (donneesSaf.productionFermee()) {
@@ -147,7 +177,7 @@ public class CreditClotureResteDuService {
         try {
             List<CreditClotureResteDuDto> anomalies = portefeuilleClient.getCreditsCloturesResteDu(
                     dateDebut().toString(), seuilReste);
-            Bilan bilan = rapprocher(anomalies);
+            Bilan bilan = rapprocher(CLOTURE, anomalies);
             log.info("[CREDIT CLOTURE] {} credit(s) clos avec reste du, {} a signaler, {} regularise(s), {} courriel(s)",
                     anomalies.size(), bilan.aSignaler(), bilan.clos(), bilan.envoyes());
             journal.execution(JOB, "SUCCES", 1, null, anomalies.size(), null, null, null, null,
@@ -160,19 +190,51 @@ public class CreditClotureResteDuService {
         }
     }
 
+    /**
+     * Le second volet : les credits vivants (etat D) qui portent un solde alors que leur plan n'a
+     * plus rien a appeler. Meme journal, meme rapprochement, borne a ce volet.
+     */
+    private void surveillerSansEcheancier() {
+        long debut = System.currentTimeMillis();
+        if (donneesSaf.productionFermee()) {
+            journal.execution(JOB_SANS, "IGNORE", 1, null, null, null, null, null, null,
+                    System.currentTimeMillis() - debut, cloture.pause("surveillance des credits vivants sans echeancier"));
+            return;
+        }
+        try {
+            List<CreditClotureResteDuDto> anomalies = portefeuilleClient.getCreditsSansEcheancier(seuilSolde());
+            Bilan bilan = rapprocher(SANS, anomalies);
+            log.info("[CREDIT SANS ECHEANCIER] {} credit(s) vivant(s) sans echeancier, {} a signaler, {} sorti(s), {} courriel(s)",
+                    anomalies.size(), bilan.aSignaler(), bilan.clos(), bilan.envoyes());
+            journal.execution(JOB_SANS, "SUCCES", 1, null, anomalies.size(), null, null, null, null,
+                    System.currentTimeMillis() - debut,
+                    bilan.aSignaler() + " a signaler, " + bilan.clos() + " sorti(s) de l'anomalie");
+        } catch (Exception e) {
+            log.warn("[CREDIT SANS ECHEANCIER] Surveillance en echec (SAF production indisponible ?) : {}",
+                    e.getMessage());
+            journal.execution(JOB_SANS, "ECHEC", 1, null, null, null, null, null, null,
+                    System.currentTimeMillis() - debut, e.getMessage());
+        }
+    }
+
+    private BigDecimal seuilSolde() {
+        return seuilSolde == null ? new BigDecimal("1000") : seuilSolde;
+    }
+
     /** Ce qu'un passage a fait, pour le journal et les tests. */
     record Bilan(int aSignaler, int clos, int envoyes, boolean premierPassage) {
     }
 
     /**
      * Rapproche la liste SAF du journal : ouvre le nouveau, rafraichit le connu, referme ce qui a
-     * disparu, et signale ce qui doit l'etre.
+     * disparu, et signale ce qui doit l'etre. Tout est borne au {@code volet} : son premier
+     * passage est un etat des lieux meme si l'autre volet tourne depuis longtemps.
      */
-    Bilan rapprocher(List<CreditClotureResteDuDto> anomalies) {
-        boolean premierPassage = repository.journalVide();
+    Bilan rapprocher(String volet, List<CreditClotureResteDuDto> anomalies) {
+        boolean premierPassage = repository.journalVide(volet);
 
         Map<String, Ouverte> ouvertes = new HashMap<>();
-        for (Ouverte o : repository.ouvertes()) {
+        for (Ouverte o : repository.ouvertes(volet)) {
             ouvertes.put(o.cle(), o);
         }
         Set<String> presents = new HashSet<>();
@@ -180,6 +242,9 @@ public class CreditClotureResteDuService {
         List<Long> idsASignaler = new ArrayList<>();
 
         for (CreditClotureResteDuDto c : anomalies) {
+            // Le volet est celui du passage, quoi que la ligne en dise : c'est lui qui borne
+            // l'ecriture au journal.
+            c.setVolet(volet);
             String cle = c.getCodAgencia() + "-" + c.getNumCredito();
             if (!presents.add(cle)) {
                 // Le meme credit deux fois : les OUTER APPLY TOP 1 l'empechent, mais un second
@@ -206,17 +271,17 @@ public class CreditClotureResteDuService {
             }
         }
 
-        int clos = repository.cloreLesAbsents(presents);
+        int clos = repository.cloreLesAbsents(volet, presents);
 
         int envoyes = 0;
         if (premierPassage) {
             // Le stock existant entre comme deja connu, pour que les passages suivants ne signalent
             // que le nouveau. Un seul etat des lieux part, pas un courriel par credit.
-            envoyes = alerterInventaire(anomalies);
-            log.info("[CREDIT CLOTURE] Premier passage : {} credit(s) enregistre(s), etat des lieux a {} compte(s)",
-                    anomalies.size(), envoyes);
+            envoyes = alerterInventaire(volet, anomalies);
+            log.info("[CREDIT CLOTURE] Premier passage du volet {} : {} credit(s) enregistre(s), etat des lieux a {} compte(s)",
+                    volet, anomalies.size(), envoyes);
         } else if (!aSignaler.isEmpty()) {
-            envoyes = alerter(aSignaler);
+            envoyes = alerter(volet, aSignaler);
             repository.marquerSignalees(idsASignaler);
         }
         return new Bilan(aSignaler.size(), clos, envoyes, premierPassage);
@@ -228,6 +293,9 @@ public class CreditClotureResteDuService {
      */
     boolean aAlerter(CreditClotureResteDuDto c) {
         String famille = c.getFamille() == null ? "" : c.getFamille().trim().toUpperCase();
+        if (SANS.equals(c.getVolet())) {
+            return liste(famillesAlerteSans, "").contains(famille);
+        }
         if (!liste(famillesAlerte, "").contains(famille)) {
             return false;
         }
@@ -272,28 +340,58 @@ public class CreditClotureResteDuService {
     }
 
     /** La situation : compteurs sur tout le stock ouvert, liste sur ce que le filtre retient. */
-    public SituationDto situation(String uuid, Filtres filtres) {
+    public SituationDto situation(String uuid, Filtres demande) {
         verifierLecture(uuid);
-        var c = repository.compteurs();
+        String volet = voletConnu(demande.volet());
+        Filtres filtres = surVolet(demande, volet);
+        boolean sans = SANS.equals(volet);
+        var c = repository.compteurs(volet);
         long filtrees = repository.compterLignes(filtres);
         List<Ligne> lignes = repository.lignes(filtres, MAX_LIGNES_ECRAN);
         return SituationDto.builder()
+                .volet(volet).soldeSafOuvert(c.soldeSaf())
                 .nbOuvertes(c.nbOuvertes()).resteTotalOuvert(c.resteTotal())
                 .resteCapitalOuvert(c.resteCapital())
                 .nbATraiter(c.nbATraiter()).nbRecuperables(c.nbRecuperables())
                 .nbPrisesEnCharge(c.nbPrises()).nbPrisesEnChargeAnciennes(c.nbPrisesAnciennes())
                 .nbCorrigeesCeMois(c.nbCorrigeesCeMois()).nbDetecteesAujourdhui(c.nbAujourdhui())
-                .parFamille(groupes(repository.parFamilleDetail(), true))
-                .parAgence(groupes(repository.parAgence(), false))
-                .parUsager(groupes(repository.parUsager(), false))
+                .parFamille(groupes(repository.parFamilleDetail(volet), true))
+                .parAgence(groupes(repository.parAgence(volet), false))
+                .parUsager(groupes(repository.parUsager(volet), false))
                 .lignes(lignes.stream().map(CreditClotureResteDuService::ligne).toList())
                 .nbLignesFiltrees(filtrees)
                 .tronquee(filtrees > lignes.size())
-                .dernierPassage(repository.dernierPassage())
-                .dateDebut(dateDebutOuNull())
-                .seuilReste(seuilReste).seuilAlerteInterets(seuilAlerteInterets)
-                .message(message(c.nbATraiter(), filtrees, lignes.size()))
+                .dernierPassage(repository.dernierPassage(sans ? JOB_SANS : JOB))
+                // La date de depart ne concerne que les clotures : un credit vivant n'en a pas.
+                .dateDebut(sans ? null : dateDebutOuNull())
+                .seuilReste(sans ? seuilSolde() : seuilReste)
+                .seuilAlerteInterets(sans ? null : seuilAlerteInterets)
+                .message(message(sans, c.nbATraiter(), filtrees, lignes.size()))
                 .build();
+    }
+
+    /** Les memes filtres, avec le volet tel que le journal l'ecrit : la liste ne lit jamais un volet mal orthographie. */
+    private static Filtres surVolet(Filtres f, String volet) {
+        return new Filtres(volet, f.famille(), f.codAgencia(), f.saisiPar(), f.recherche(),
+                f.recuperables(), f.inclureCorriges(), f.tout());
+    }
+
+    /** Le volet demande par l'ecran : l'un des deux connus, CLOTURE quand rien n'est dit. */
+    static String voletConnu(String volet) {
+        String v = CreditClotureResteDuRepository.volet(volet).toUpperCase();
+        if (!CLOTURE.equals(v) && !SANS.equals(v)) {
+            throw new ApiException("Volet inconnu : " + volet);
+        }
+        return v;
+    }
+
+    /** Le volet d'une anomalie, pour que l'ecran sache quoi montrer de son dossier. */
+    public String volet(Long id) {
+        return repository.cle(id).map(CreditClotureResteDuService::voletDe).orElse(CLOTURE);
+    }
+
+    private static String voletDe(String[] cle) {
+        return cle.length > 2 && SANS.equals(cle[2]) ? SANS : CLOTURE;
     }
 
     private LocalDate dateDebutOuNull() {
@@ -304,25 +402,36 @@ public class CreditClotureResteDuService {
         }
     }
 
-    private static String message(long aTraiter, long filtrees, int affichees) {
+    private static String message(boolean sans, long aTraiter, long filtrees, int affichees) {
         if (filtrees > affichees) {
             return filtrees + " ligne(s) retenues par le filtre, " + affichees
                     + " affichées. L'export Excel reprend la totalité.";
         }
-        return aTraiter + " crédit(s) à traiter : clôturé(s) par SAF avec un reste dû.";
+        return sans
+                ? aTraiter + " crédit(s) à traiter : vivant(s) dans SAF avec un capital qu'aucune échéance n'appelle."
+                : aTraiter + " crédit(s) à traiter : clôturé(s) par SAF avec un reste dû.";
     }
 
     /** Le meme tableau en classeur, pour servir de feuille de travail. */
-    public byte[] exporter(String uuid, Filtres filtres) {
+    public byte[] exporter(String uuid, Filtres demande) {
         verifierLecture(uuid);
+        String volet = voletConnu(demande.volet());
+        Filtres filtres = surVolet(demande, volet);
         try {
-            return CreditClotureResteDuExcelUtils.classeur(
-                    repository.lignes(filtres, MAX_LIGNES_EXPORT).stream()
-                            .map(CreditClotureResteDuService::ligne).toList(),
-                    groupes(repository.parFamilleDetail(), true),
-                    groupes(repository.parAgence(), false),
-                    groupes(repository.parUsager(), false),
-                    repository.compteurs().nbOuvertes());
+            List<LigneDto> lignes = repository.lignes(filtres, MAX_LIGNES_EXPORT).stream()
+                    .map(CreditClotureResteDuService::ligne).toList();
+            if (SANS.equals(volet)) {
+                return CreditClotureResteDuExcelUtils.classeurSansEcheancier(lignes,
+                        groupes(repository.parFamilleDetail(volet), true),
+                        groupes(repository.parAgence(volet), false),
+                        groupes(repository.parUsager(volet), false),
+                        repository.compteurs(volet).nbOuvertes());
+            }
+            return CreditClotureResteDuExcelUtils.classeur(lignes,
+                    groupes(repository.parFamilleDetail(volet), true),
+                    groupes(repository.parAgence(volet), false),
+                    groupes(repository.parUsager(volet), false),
+                    repository.compteurs(volet).nbOuvertes());
         } catch (java.io.IOException e) {
             throw new ApiException("Export Excel impossible : " + e.getMessage());
         }
@@ -387,14 +496,18 @@ public class CreditClotureResteDuService {
             throw new ApiException("SAF n'a pas repondu : la verification n'a rien change. "
                     + e.getMessage());
         }
-        var verdict = CreditClotureResteDuVerdict.verdict(dossier, dateDebut(), seuilReste);
+        String volet = voletDe(cle);
+        // Chaque volet rejoue SA regle sur le dossier : celle que son passage horaire applique.
+        var verdict = SANS.equals(volet)
+                ? CreditSansEcheancierVerdict.verdict(dossier, LocalDate.now(), seuilSolde())
+                : CreditClotureResteDuVerdict.verdict(dossier, dateDebut(), seuilReste);
         if (verdict.ferme()) {
             String motif = CreditClotureResteDuVerdict.CORRIGE.equals(verdict.conclusion())
                     ? "CORRIGE" : "HORS_PERIMETRE";
             repository.cloreApresVerification(id, verdict.conclusion(), motif, verdict.resteTotal());
         } else {
             CreditClotureResteDuDto pourAlerte = CreditClotureResteDuDto.builder()
-                    .famille(verdict.famille()).resteTotal(verdict.resteTotal()).build();
+                    .volet(volet).famille(verdict.famille()).resteTotal(verdict.resteTotal()).build();
             repository.marquerVerifiee(id, verdict.conclusion(), verdict.famille(),
                     verdict.resteTotal(), aAlerter(pourAlerte));
         }
@@ -480,67 +593,87 @@ public class CreditClotureResteDuService {
      */
     @Scheduled(cron = "${credit.cloture.relance.cron:0 20 9 * * MON-FRI}", zone = "GMT")
     public void relancer() {
-        if (!actif || !relanceActive) {
+        if (!relanceActive) {
             return;
         }
+        // Un rappel par volet : les deux anomalies ne se lisent pas avec les memes colonnes.
+        if (actif) {
+            relancer(CLOTURE, JOB_RELANCE);
+        }
+        if (sansEcheancierActif) {
+            relancer(SANS, JOB_SANS_RELANCE);
+        }
+    }
+
+    private void relancer(String volet, String job) {
         long debut = System.currentTimeMillis();
         try {
-            List<ARelancer> pris = repository.aRelancer(true, relanceJoursPris, relanceIntervalle);
-            List<ARelancer> jamais = repository.aRelancer(false, relanceJoursNonPris, relanceIntervalle);
+            List<ARelancer> pris = repository.aRelancer(volet, true, relanceJoursPris, relanceIntervalle);
+            List<ARelancer> jamais = repository.aRelancer(volet, false, relanceJoursNonPris, relanceIntervalle);
             if (pris.isEmpty() && jamais.isEmpty()) {
-                journal.execution(JOB_RELANCE, "SUCCES", 1, null, 0, null, null, null,
+                journal.execution(job, "SUCCES", 1, null, 0, null, null, null,
                         null, System.currentTimeMillis() - debut, "rien a relancer");
                 return;
             }
-            int envoyes = alerterRelance(pris, jamais);
+            int envoyes = alerterRelance(volet, pris, jamais);
             List<Long> ids = new ArrayList<>();
             pris.forEach(a -> ids.add(a.id()));
             jamais.forEach(a -> ids.add(a.id()));
             if (envoyes > 0) {
                 repository.marquerRelancees(ids);
             }
-            log.info("[CREDIT CLOTURE] Relance : {} prise(s) en charge, {} jamais prise(s), {} courriel(s)",
-                    pris.size(), jamais.size(), envoyes);
-            journal.execution(JOB_RELANCE, "SUCCES", 1, null, ids.size(), null, null,
+            log.info("[CREDIT CLOTURE] Relance du volet {} : {} prise(s) en charge, {} jamais prise(s), {} courriel(s)",
+                    volet, pris.size(), jamais.size(), envoyes);
+            journal.execution(job, "SUCCES", 1, null, ids.size(), null, null,
                     null, null, System.currentTimeMillis() - debut,
                     pris.size() + " en cours de traitement, " + jamais.size() + " non prises");
         } catch (Exception e) {
-            log.warn("[CREDIT CLOTURE] Relance en echec : {}", e.getMessage());
-            journal.execution(JOB_RELANCE, "ECHEC", 1, null, null, null, null, null,
+            log.warn("[CREDIT CLOTURE] Relance du volet {} en echec : {}", volet, e.getMessage());
+            journal.execution(job, "ECHEC", 1, null, null, null, null, null,
                     null, System.currentTimeMillis() - debut, e.getMessage());
         }
     }
 
-    private int alerterRelance(List<ARelancer> pris, List<ARelancer> jamais) {
+    private int alerterRelance(String volet, List<ARelancer> pris, List<ARelancer> jamais) {
         List<Destinataire> dsig = destinatairesHabilites();
         if (dsig.isEmpty()) {
             log.warn("[CREDIT CLOTURE] Aucun destinataire habilite : relance non envoyee");
             return 0;
         }
+        boolean sans = SANS.equals(volet);
         int total = pris.size() + jamais.size();
-        String sujet = total + " crédit(s) clôturé(s) avec reste dû en attente";
-        StringBuilder h = entete(total + " crédit(s) clôturé(s) avec reste dû qui attendent",
-                "Le reste dû n'a jamais été encaissé. Chaque ligne n'est rappelée qu'une fois par semaine.");
+        String sujet = sans ? total + " crédit(s) vivant(s) sans échéancier en attente"
+                : total + " crédit(s) clôturé(s) avec reste dû en attente";
+        StringBuilder h = sans
+                ? entete(total + " crédit(s) vivant(s) sans échéancier qui attendent",
+                        "Leur plan de paiement n'a toujours rien à appeler. Chaque ligne n'est rappelée qu'une fois par semaine.")
+                : entete(total + " crédit(s) clôturé(s) avec reste dû qui attendent",
+                        "Le reste dû n'a jamais été encaissé. Chaque ligne n'est rappelée qu'une fois par semaine.");
         if (!pris.isEmpty()) {
             h.append("<h3 style='color:#9A6400;margin:14px 0 4px;font-size:14px'>")
                     .append(pris.size()).append(" prise(s) en charge depuis plus de ")
                     .append(relanceJoursPris).append(" jours, toujours ouverte(s)</h3>")
-                    .append(tableauRelance(pris, true));
+                    .append(tableauRelance(pris, true, sans));
         }
         if (!jamais.isEmpty()) {
             h.append("<h3 style='color:#B3261E;margin:14px 0 4px;font-size:14px'>")
                     .append(jamais.size()).append(" que personne n'a prise(s) en charge depuis plus de ")
                     .append(relanceJoursNonPris).append(" jours</h3>")
-                    .append(tableauRelance(jamais, false));
+                    .append(tableauRelance(jamais, false, sans));
         }
-        return envoyer(dsig, sujet, pied(h).toString(), total);
+        return envoyer(sans ? JOB_SANS_RELANCE : JOB_RELANCE, dsig, sujet, pied(h, sans).toString(), total);
     }
 
-    private static String tableauRelance(List<ARelancer> lignes, boolean avecPreneur) {
+    private static String tableauRelance(List<ARelancer> lignes, boolean avecPreneur, boolean sans) {
         StringBuilder h = new StringBuilder("<table style='border-collapse:collapse;font-size:13px'><tr>");
-        for (String e : new String[]{"Point de service", "Crédit", "Client", "Nature",
-                "Reste capital (GNF)", "Reste total (GNF)", "Clôturé le",
-                avecPreneur ? "Pris par" : "Saisi par", "Depuis", "Rappels"}) {
+        String[] entetes = sans
+                ? new String[]{"Point de service", "Crédit", "Client", "Nature",
+                        "Solde SAF (GNF)", "Capital sans échéance (GNF)",
+                        avecPreneur ? "Pris par" : "Saisi par", "Depuis", "Rappels"}
+                : new String[]{"Point de service", "Crédit", "Client", "Nature",
+                        "Reste capital (GNF)", "Reste total (GNF)", "Clôturé le",
+                        avecPreneur ? "Pris par" : "Saisi par", "Depuis", "Rappels"};
+        for (String e : entetes) {
             h.append(th(e));
         }
         h.append("</tr>");
@@ -550,11 +683,14 @@ public class CreditClotureResteDuService {
                     .append(cell(nvl(a.desAgencia()) + " (" + nvl(a.codAgencia()) + ")"))
                     .append(cell(String.valueOf(a.numCredito())))
                     .append(cell(nvl(a.nomCliente())))
-                    .append(cell(libelleFamille(a.famille())))
-                    .append(cell(montant(a.resteCapital())))
-                    .append(cell(montant(a.resteTotal())))
-                    .append(cell(date(a.fecCancelacion())))
-                    .append(cell(avecPreneur ? nvl(a.traitePar()) : usager(a.saisiPar(), a.nomSaisiPar())))
+                    .append(cell(libelleFamille(a.famille())));
+            if (sans) {
+                h.append(cell(montant(a.monSaldo()))).append(cell(montant(a.resteCapital())));
+            } else {
+                h.append(cell(montant(a.resteCapital()))).append(cell(montant(a.resteTotal())))
+                        .append(cell(date(a.fecCancelacion())));
+            }
+            h.append(cell(avecPreneur ? nvl(a.traitePar()) : usager(a.saisiPar(), a.nomSaisiPar())))
                     .append(cell(a.joursDepuis() == null ? "" : a.joursDepuis() + " j"))
                     .append(cell(a.nbRelances() == 0 ? "—" : String.valueOf(a.nbRelances())))
                     .append("</tr>");
@@ -583,7 +719,10 @@ public class CreditClotureResteDuService {
      * detail de ce qui aurait declenche une alerte. Les passages suivants ne signalent que le
      * nouveau.
      */
-    private int alerterInventaire(List<CreditClotureResteDuDto> toutes) {
+    private int alerterInventaire(String volet, List<CreditClotureResteDuDto> toutes) {
+        if (SANS.equals(volet)) {
+            return alerterInventaireSans(toutes);
+        }
         List<Destinataire> dsig = destinatairesHabilites();
         if (dsig.isEmpty()) {
             log.warn("[CREDIT CLOTURE] Aucun destinataire habilite avec e-mail : etat des lieux non envoye");
@@ -600,7 +739,7 @@ public class CreditClotureResteDuService {
             h.append(th(e));
         }
         h.append("</tr>");
-        for (var c : repository.parFamille()) {
+        for (var c : repository.parFamille(CLOTURE)) {
             h.append("<tr>").append(cell(libelleFamille(c.cle())))
                     .append(cell(String.valueOf(c.nombre())))
                     .append(cell(montant(c.reste())))
@@ -614,10 +753,58 @@ public class CreditClotureResteDuService {
                     .append("</b> relèvent des natures surveillées ; les prochains seront signalés à mesure qu'ils apparaissent :</p>")
                     .append(tableau(alertables));
         }
-        return envoyer(dsig, sujet, pied(h).toString(), toutes.size());
+        return envoyer(JOB, dsig, sujet, pied(h, false).toString(), toutes.size());
     }
 
-    private int alerter(List<CreditClotureResteDuDto> nouvelles) {
+    /** L'etat des lieux du second volet : le stock par nature, puis le detail de ce qui est a traiter. */
+    private int alerterInventaireSans(List<CreditClotureResteDuDto> toutes) {
+        List<Destinataire> dsig = destinatairesHabilites();
+        if (dsig.isEmpty()) {
+            log.warn("[CREDIT SANS ECHEANCIER] Aucun destinataire habilite avec e-mail : etat des lieux non envoye");
+            return 0;
+        }
+        List<CreditClotureResteDuDto> alertables = toutes.stream().filter(this::aAlerter).toList();
+        String sujet = "Crédits vivants sans échéancier : état des lieux (" + toutes.size() + ")";
+        StringBuilder h = entete(toutes.size() + " crédit(s) vivant(s) dont le solde n'a plus d'échéance",
+                "Mise en service de la surveillance, relevé dans la base de production le "
+                        + LocalDateTime.now().format(FMT_HEURE) + ".");
+        h.append("<table style='border-collapse:collapse;font-size:13px;margin-bottom:14px'><tr>");
+        for (String e : new String[]{"Nature", "Crédits", "Capital sans échéance (GNF)"}) {
+            h.append(th(e));
+        }
+        h.append("</tr>");
+        for (var c : repository.parFamille(SANS)) {
+            h.append("<tr>").append(cell(libelleFamille(c.cle())))
+                    .append(cell(String.valueOf(c.nombre())))
+                    .append(cell(montant(c.capital()))).append("</tr>");
+        }
+        h.append("</table>");
+        if (alertables.isEmpty()) {
+            h.append("<p>Aucun de ces crédits ne relève des natures surveillées par courriel.</p>");
+        } else {
+            h.append("<p style='margin:0 0 6px'><b>").append(alertables.size())
+                    .append("</b> portent un capital qu'aucune échéance n'appelle ; les prochains seront signalés à mesure qu'ils apparaissent :</p>")
+                    .append(tableauSans(alertables));
+        }
+        return envoyer(JOB_SANS, dsig, sujet, pied(h, true).toString(), toutes.size());
+    }
+
+    private int alerter(String volet, List<CreditClotureResteDuDto> nouvelles) {
+        if (SANS.equals(volet)) {
+            List<Destinataire> habilites = destinatairesHabilites();
+            if (habilites.isEmpty()) {
+                log.warn("[CREDIT SANS ECHEANCIER] Aucun destinataire habilite avec e-mail : {} credit(s) non signale(s)",
+                        nouvelles.size());
+                return 0;
+            }
+            String objet = nouvelles.size() + " crédit(s) vivant(s) sans échéancier — "
+                    + LocalDateTime.now().format(FMT_HEURE);
+            StringBuilder corps = entete(nouvelles.size() + " crédit(s) vivant(s) dont le solde n'a plus d'échéance",
+                    "Relevé dans la base de production le " + LocalDateTime.now().format(FMT_HEURE)
+                            + ". L'anomalie naît à un paiement : c'est juste après qu'elle se corrige le mieux.");
+            corps.append(tableauSans(nouvelles));
+            return envoyer(JOB_SANS, habilites, objet, pied(corps, true).toString(), nouvelles.size());
+        }
         List<Destinataire> dsig = destinatairesHabilites();
         if (dsig.isEmpty()) {
             log.warn("[CREDIT CLOTURE] Aucun destinataire habilite avec e-mail : {} credit(s) non signale(s)",
@@ -630,14 +817,14 @@ public class CreditClotureResteDuService {
                 "Relevé dans la base de production le " + LocalDateTime.now().format(FMT_HEURE)
                         + ". Juste après la clôture, l'argent est souvent encore sur le compte de remboursement.");
         h.append(tableau(nouvelles));
-        return envoyer(dsig, sujet, pied(h).toString(), nouvelles.size());
+        return envoyer(JOB, dsig, sujet, pied(h, false).toString(), nouvelles.size());
     }
 
-    private int envoyer(List<Destinataire> dsig, String sujet, String corps, int nbLignes) {
+    private int envoyer(String job, List<Destinataire> dsig, String sujet, String corps, int nbLignes) {
         for (Destinataire d : dsig) {
             publisher.publishEvent(new Event(EventType.PORTEFEUILLE_ALERTE, Map.of(
                     "email", d.email(), "sujet", sujet, "corpsHtml", corps)));
-            journal.envoi(JOB, "EMAIL", d.email(), d.userId(), "DSIG", null, sujet, nbLignes);
+            journal.envoi(job, "EMAIL", d.email(), d.userId(), "DSIG", null, sujet, nbLignes);
         }
         return dsig.size();
     }
@@ -649,7 +836,14 @@ public class CreditClotureResteDuService {
                 .append("<p style='color:#5C6B60;margin:0 0 14px'>").append(sous).append("</p>");
     }
 
-    private static StringBuilder pied(StringBuilder h) {
+    private static StringBuilder pied(StringBuilder h, boolean sans) {
+        if (sans) {
+            return h.append("<p style='color:#5C6B60;font-size:12px;margin-top:14px'>")
+                    .append("Ces crédits sont vivants dans SAF et portent un solde, mais leur plan de paiement n'a plus ")
+                    .append("d'échéance pour l'appeler : ils ne paraissent jamais en retard et personne n'est relancé. ")
+                    .append("Le « capital sans échéance » est le solde du crédit moins le capital des échéances encore ouvertes. ")
+                    .append("La régularisation se fait dans SAF. Le passage suivant la constatera.</p></div>");
+        }
         return h.append("<p style='color:#5C6B60;font-size:12px;margin-top:14px'>")
                 .append("SAF a clôturé ces crédits lors d'un paiement qui ne couvrait pas la somme due : ")
                 .append("leurs échéances restent ouvertes. La régularisation se fait dans SAF : digi lit la base, ")
@@ -695,6 +889,44 @@ public class CreditClotureResteDuService {
         return h.toString();
     }
 
+    /**
+     * Le detail du second volet : ce que SAF affiche comme solde, ce que le plan appelle encore,
+     * et l'etat du plan (lignes presentes sur echeances prevues, derniere echeance).
+     */
+    static String tableauSans(List<CreditClotureResteDuDto> lignes) {
+        StringBuilder h = new StringBuilder("<table style='border-collapse:collapse;font-size:13px'><tr>");
+        for (String e : new String[]{"Point de service", "Crédit", "Client", "Nature",
+                "Montant du crédit (GNF)", "Solde SAF (GNF)", "Capital sans échéance (GNF)",
+                "Plan (lignes / prévues)", "Dernière échéance", "Dernière fermeture", "Agent de crédit"}) {
+            h.append(th(e));
+        }
+        h.append("</tr>");
+        for (CreditClotureResteDuDto c : lignes.size() > MAX_LIGNES_COURRIEL
+                ? lignes.subList(0, MAX_LIGNES_COURRIEL) : lignes) {
+            h.append("<tr>")
+                    .append(cell(nvl(c.getDesAgencia()) + " (" + nvl(c.getCodAgencia()) + ")"))
+                    .append(cell(String.valueOf(c.getNumCredito())))
+                    .append(cell(nvl(c.getNomCliente()) + " (" + nvl(c.getCodCliente()) + ")"))
+                    .append("<td style='border:1px solid #D8DED8;padding:4px 8px;color:#B3261E;font-weight:bold'>")
+                    .append(libelleFamille(c.getFamille())).append("</td>")
+                    .append(cell(montant(c.getMonCredito())))
+                    .append(cell(montant(c.getMonSaldo())))
+                    .append(cell(montant(c.getResteCapital())))
+                    .append(cell((c.getNbLignesPlan() == null ? "0" : c.getNbLignesPlan())
+                            + " / " + (c.getNbEcheancesPrevues() == null ? "?" : c.getNbEcheancesPrevues())))
+                    .append(cell(date(c.getDerniereEcheance())))
+                    .append(cell(date(c.getDerniereFermeture())))
+                    .append(cell(usager(c.getAgentCredit(), c.getNomAgentCredit())))
+                    .append("</tr>");
+        }
+        h.append("</table>");
+        if (lignes.size() > MAX_LIGNES_COURRIEL) {
+            h.append("<p style='color:#5C6B60;font-size:12px'>").append(lignes.size() - MAX_LIGNES_COURRIEL)
+                    .append(" autre(s) ligne(s) non détaillée(s) ici.</p>");
+        }
+        return h.toString();
+    }
+
     static String libelleFamille(String famille) {
         String f = famille == null ? "" : famille.trim().toUpperCase();
         return switch (f) {
@@ -703,6 +935,11 @@ public class CreditClotureResteDuService {
             case CreditClotureResteDuDto.CAPITAL_NON_REMBOURSE -> "Capital non remboursé";
             case CreditClotureResteDuDto.INTERETS_NON_ENCAISSES -> "Intérêts non encaissés";
             case CreditClotureResteDuDto.PLAN_NON_MIS_A_JOUR -> "Plan non mis à jour";
+            case CreditClotureResteDuDto.PAYE_NON_SOLDE -> "Payé mais non soldé";
+            case CreditClotureResteDuDto.PLAN_AMPUTE -> "Échéances manquantes";
+            case CreditClotureResteDuDto.ECHEANCES_FERMEES -> "Échéances fermées, capital dû";
+            case CreditClotureResteDuDto.ECHEANCES_A_ZERO -> "Échéances ouvertes à zéro";
+            case CreditClotureResteDuDto.PLAN_EPUISE -> "Plan arrêté avant le terme";
             default -> f.isEmpty() ? "(inconnue)" : f;
         };
     }
@@ -714,6 +951,7 @@ public class CreditClotureResteDuService {
                                 : g.libelle() == null || g.libelle().isBlank() ? g.cle() : g.libelle())
                         .nb(g.nb()).nbATraiter(g.nbATraiter()).nbRecuperables(g.nbRecuperables())
                         .resteTotal(g.resteTotal()).resteCapital(g.resteCapital())
+                        .soldeSaf(g.soldeSaf())
                         .build())
                 .toList();
     }
@@ -748,6 +986,10 @@ public class CreditClotureResteDuService {
                 .joursDepuisPriseEnCharge(l.traiteAt() == null ? null
                         : java.time.Duration.between(l.traiteAt(), java.time.OffsetDateTime.now()).toDays())
                 .estATraiter(l.aTraiter())
+                .volet(CreditClotureResteDuRepository.volet(l.volet())).indEstado(l.indEstado())
+                .monSaldo(l.monSaldo()).nbLignesPlan(l.nbLignesPlan())
+                .nbEcheancesPrevues(l.nbEcheancesPrevues()).capitalOuvert(l.capitalOuvert())
+                .derniereEcheance(l.derniereEcheance()).derniereFermeture(l.derniereFermeture())
                 .build();
     }
 

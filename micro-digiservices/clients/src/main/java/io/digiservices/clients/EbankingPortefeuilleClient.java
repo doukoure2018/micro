@@ -99,6 +99,14 @@ public interface EbankingPortefeuilleClient {
     List<io.digiservices.clients.portefeuille.CreditClotureResteDuDto> getCreditsCloturesResteDu(
             @RequestParam("dateDebut") String dateDebut, @RequestParam("seuil") java.math.BigDecimal seuil);
 
+    /**
+     * Credits vivants (etat D) qui portent un solde sans echeance a appeler (PRODUCTION forcee
+     * dans le depot). Le seuil est un reglage d'ecreditservice, transmis a chaque appel.
+     */
+    @GetMapping("/ebanking/portefeuille/credits-sans-echeancier")
+    List<io.digiservices.clients.portefeuille.CreditClotureResteDuDto> getCreditsSansEcheancier(
+            @RequestParam("seuil") java.math.BigDecimal seuil);
+
     /** Le dossier SAF d'un credit cloture avec reste du ; 404 si le credit n'existe pas. */
     @GetMapping("/ebanking/portefeuille/credits/{codAgencia}/{numCredito}/dossier-cloture")
     io.digiservices.clients.portefeuille.DossierCreditClotureSafDto getDossierCreditCloture(

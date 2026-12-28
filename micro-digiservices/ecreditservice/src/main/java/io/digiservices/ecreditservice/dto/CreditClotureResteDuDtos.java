@@ -97,6 +97,20 @@ public final class CreditClotureResteDuDtos {
          * Jackson publie sous le nom « atraiter », et l'ecran lirait un champ toujours absent.
          */
         private boolean estATraiter;
+
+        // ------------------------------------------------------------ volet SANS_ECHEANCIER (V244)
+        /** CLOTURE ou SANS_ECHEANCIER. */
+        private String volet;
+        private String indEstado;
+        /** Le solde que SAF affiche pour le credit. */
+        private BigDecimal monSaldo;
+        /** Les lignes presentes dans le plan, a comparer aux echeances prevues. */
+        private Integer nbLignesPlan;
+        private Integer nbEcheancesPrevues;
+        /** Le capital que les echeances ouvertes appellent encore. */
+        private BigDecimal capitalOuvert;
+        private LocalDate derniereEcheance;
+        private LocalDate derniereFermeture;
     }
 
     /** Un regroupement et ce qu'il pese. Sert aux trois synthèses de l'ecran. */
@@ -113,6 +127,8 @@ public final class CreditClotureResteDuDtos {
         private long nbRecuperables;
         private BigDecimal resteTotal;
         private BigDecimal resteCapital;
+        /** Volet SANS_ECHEANCIER : le solde SAF cumule des credits du regroupement. */
+        private BigDecimal soldeSaf;
     }
 
     @Data
@@ -120,6 +136,10 @@ public final class CreditClotureResteDuDtos {
     @AllArgsConstructor
     @Builder
     public static class SituationDto {
+        /** Le volet que cette situation decrit : CLOTURE ou SANS_ECHEANCIER. */
+        private String volet;
+        /** Volet SANS_ECHEANCIER : le solde SAF cumule des credits ouverts au journal. */
+        private BigDecimal soldeSafOuvert;
         /** Anomalies encore ouvertes, toutes familles confondues. */
         private long nbOuvertes;
         private BigDecimal resteTotalOuvert;

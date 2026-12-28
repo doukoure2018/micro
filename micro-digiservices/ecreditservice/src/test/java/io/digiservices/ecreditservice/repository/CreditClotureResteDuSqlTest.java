@@ -92,17 +92,34 @@ class CreditClotureResteDuSqlTest {
     @DisplayName("le filtre par defaut ne retient que les lignes ouvertes et a traiter ; « tout » leve la restriction")
     void leFiltreParDefaut() {
         String defaut = CreditClotureResteDuRepository.filtre(
-                new Filtres(null, null, null, null, false, false, false));
+                new Filtres(null, null, null, null, null, false, false, false));
         assertTrue(defaut.contains("corrige_at IS NULL"), "les lignes closes doivent etre exclues");
         assertTrue(defaut.contains("a_traiter"), "seuls les cas a traiter par defaut");
 
         String tout = CreditClotureResteDuRepository.filtre(
-                new Filtres(null, null, null, null, false, false, true));
+                new Filtres(null, null, null, null, null, false, false, true));
         assertTrue(!tout.contains("a_traiter"), "« tout le stock » doit lever la restriction");
 
         String recuperables = CreditClotureResteDuRepository.filtre(
-                new Filtres(null, null, null, null, true, false, true));
+                new Filtres(null, null, null, null, null, true, false, true));
         assertTrue(recuperables.contains("recuperable_sur_compte"), "le filtre « recuperables » doit porter");
+    }
+
+    @Test
+    @DisplayName("chaque lecture du journal est bornee par le volet : un volet ne voit jamais les lignes de l'autre")
+    void toutEstBorneParLeVolet() {
+        assertTrue(CreditClotureResteDuRepository.SQL_COMPTEURS.contains("volet = :volet"), "compteurs");
+        assertTrue(CreditClotureResteDuRepository.sqlGroupes("famille", "famille", null).contains("volet = :volet"),
+                "syntheses");
+        for (Filtres f : combinaisons()) {
+            assertTrue(CreditClotureResteDuRepository.filtre(f).contains("volet = :volet"), "liste : " + f);
+        }
+        for (boolean prises : new boolean[]{true, false}) {
+            assertTrue(CreditClotureResteDuRepository.sqlARelancer(prises).contains("a.volet = :volet"), "relance");
+        }
+        assertTrue("CLOTURE".equals(CreditClotureResteDuRepository.volet(null))
+                        && "CLOTURE".equals(CreditClotureResteDuRepository.volet(" ")),
+                "sans volet, c'est CLOTURE : les lignes d'avant V244 et les appels de l'ancien ecran");
     }
 
     private static List<Filtres> combinaisons() {
@@ -110,9 +127,10 @@ class CreditClotureResteDuSqlTest {
         for (boolean corriges : new boolean[]{false, true}) {
             for (boolean tout : new boolean[]{false, true}) {
                 for (boolean recup : new boolean[]{false, true}) {
-                    liste.add(new Filtres(null, null, null, null, recup, corriges, tout));
-                    liste.add(new Filtres("CAPITAL_NON_REMBOURSE", "351", "MLSIDIBE", "DIALLO", recup, corriges, tout));
-                    liste.add(new Filtres(null, null, null, "502515", recup, corriges, tout));
+                    liste.add(new Filtres(null, null, null, null, null, recup, corriges, tout));
+                    liste.add(new Filtres("CLOTURE", "CAPITAL_NON_REMBOURSE", "351", "MLSIDIBE", "DIALLO", recup, corriges, tout));
+                    liste.add(new Filtres("SANS_ECHEANCIER", "PLAN_AMPUTE", "558", null, "551319", recup, corriges, tout));
+                    liste.add(new Filtres(null, null, null, null, "502515", recup, corriges, tout));
                 }
             }
         }

@@ -117,6 +117,9 @@ public class MonTableauService {
                 repository.comptesMalAdossesATraiter(), "/dashboards/comptes-mal-adosses", "attention");
         ajouter(lignes, "credits_clotures_reste_du", "Crédits clôturés avec reste dû",
                 repository.creditsCloturesResteDuATraiter(), "/dashboards/credits-clotures-reste-du", "attention");
+        ajouter(lignes, "credits_sans_echeancier", "Crédits vivants sans échéancier",
+                repository.creditsSansEcheancierATraiter(),
+                "/dashboards/credits-sans-echeancier", "attention");
     }
 
     /** Une ligne n'entre que si elle a quelque chose a dire. */

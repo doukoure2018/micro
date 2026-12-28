@@ -335,6 +335,19 @@ public class PortefeuilleController {
     }
 
     /**
+     * Credits vivants sans echeancier : etat D, solde au-dela du seuil, et plus rien a appeler
+     * dans le plan. Lecture de la PRODUCTION, forcee dans le depot.
+     */
+    @GetMapping("/credits-sans-echeancier")
+    public ResponseEntity<List<io.digiservices.clients.portefeuille.CreditClotureResteDuDto>> getCreditsSansEcheancier(
+            @RequestParam("seuil") java.math.BigDecimal seuil) {
+        if (seuil == null || seuil.signum() < 0) {
+            throw new BlogAPIException(HttpStatus.BAD_REQUEST, "seuil attendu positif ou nul");
+        }
+        return ResponseEntity.ok(repository.findCreditsSansEcheancier(seuil, java.time.LocalDate.now()));
+    }
+
+    /**
      * Le dossier d'un credit cloture avec reste du : echeances ouvertes, recus, derniere
      * operation, prelevement automatique, solde du compte. Lecture de la PRODUCTION.
      */

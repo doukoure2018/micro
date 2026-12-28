@@ -140,6 +140,9 @@ public final class CreditClotureResteDuRegle {
             case 1 -> "Frais (1)";
             case 3 -> "Décaissement (3)";
             case 4 -> "Paiement (4)";
+            // Constate sur SAF le 28/12/2026 (credit 604/499617) : capital et interets courus
+            // encaisses en un recu, avant le terme.
+            case 7 -> "Remboursement anticipé (7)";
             case 31 -> "Approbation (31)";
             case 40 -> "Remboursement total (40)";
             default -> "Code " + code;

@@ -6,7 +6,25 @@
  * portent sur la totalité du stock, la liste sur ce que le filtre retient.
  */
 
-export type FamilleCloture = 'REFINANCEMENT_PROBABLE' | 'CLOTURE_SANS_PAIEMENT' | 'CAPITAL_NON_REMBOURSE' | 'INTERETS_NON_ENCAISSES' | 'PLAN_NON_MIS_A_JOUR';
+export type FamilleCloture =
+    | 'REFINANCEMENT_PROBABLE'
+    | 'CLOTURE_SANS_PAIEMENT'
+    | 'CAPITAL_NON_REMBOURSE'
+    | 'INTERETS_NON_ENCAISSES'
+    | 'PLAN_NON_MIS_A_JOUR'
+    // Second volet (V244) : crédits vivants sans échéancier
+    | 'PAYE_NON_SOLDE'
+    | 'PLAN_AMPUTE'
+    | 'ECHEANCES_FERMEES'
+    | 'ECHEANCES_A_ZERO'
+    | 'PLAN_EPUISE';
+
+/**
+ * Les deux volets du même journal. CLOTURE : crédit clos par SAF dont le plan garde un reste dû.
+ * SANS_ECHEANCIER (V244) : crédit vivant (état D) qui porte un solde alors que son plan n'a plus
+ * rien à appeler.
+ */
+export type VoletCloture = 'CLOTURE' | 'SANS_ECHEANCIER';
 
 export interface LigneCreditCloture {
     id: number;
@@ -69,6 +87,16 @@ export interface LigneCreditCloture {
     joursDepuisPriseEnCharge: number | null;
     /** Relève du courriel : famille alertée, et pour les intérêts seuls, au-delà du seuil d'alerte. */
     estATraiter: boolean;
+
+    /** Second volet (V244) : ce que SAF affiche et ce que le plan appelle encore. */
+    volet: VoletCloture;
+    indEstado: string | null;
+    monSaldo: number | null;
+    nbLignesPlan: number | null;
+    nbEcheancesPrevues: number | null;
+    capitalOuvert: number | null;
+    derniereEcheance: string | null;
+    derniereFermeture: string | null;
 }
 
 export interface CompteurCloture {
@@ -79,6 +107,8 @@ export interface CompteurCloture {
     nbRecuperables: number;
     resteTotal: number;
     resteCapital: number;
+    /** Second volet : le solde SAF cumulé des crédits du regroupement. */
+    soldeSaf: number | null;
 }
 
 export interface SituationCreditsClotures {
@@ -102,6 +132,9 @@ export interface SituationCreditsClotures {
     seuilReste: number | null;
     seuilAlerteInterets: number | null;
     message: string;
+    volet: VoletCloture;
+    /** Second volet : le solde SAF cumulé des crédits ouverts au journal. */
+    soldeSafOuvert: number | null;
 }
 
 export interface EcheanceOuverte {
@@ -164,9 +197,20 @@ export interface DossierCreditCloture {
     etatCompteRemb: string | null;
     echeancesOuvertes: EcheanceOuverte[];
     recus: RecuCredit[];
+
+    /** Second volet (V244) : l'état du plan, lu dans l'agence du crédit. */
+    nbLignesPlan: number | null;
+    nbEcheancesPrevues: number | null;
+    nbEcheancesAgence: number | null;
+    capitalOuvertAgence: number | null;
+    resteOuvertAgence: number | null;
+    derniereEcheance: string | null;
+    derniereFermeture: string | null;
+    capitalPayeAgence: number | null;
 }
 
 export interface FiltresCreditsClotures {
+    volet: VoletCloture;
     famille: string | null;
     agence: string | null;
     saisiPar: string | null;
