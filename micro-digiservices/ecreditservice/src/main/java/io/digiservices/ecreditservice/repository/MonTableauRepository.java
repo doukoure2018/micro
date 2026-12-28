@@ -116,6 +116,14 @@ public class MonTableauRepository {
                 """, Map.of());
     }
 
+    /** Credits clos au capital non encaisse a traiter (V245) : le troisieme volet du meme journal. */
+    public int creditsCapitalNonEncaisseATraiter() {
+        return compter("""
+                SELECT count(*) FROM credit_cloture_anomalie
+                 WHERE corrige_at IS NULL AND a_traiter AND volet = 'CAPITAL_NON_ENCAISSE'
+                """, Map.of());
+    }
+
     // ==================== Mes agents ====================
 
     /**

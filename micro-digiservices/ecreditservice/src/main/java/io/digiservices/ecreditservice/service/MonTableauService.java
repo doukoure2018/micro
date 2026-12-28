@@ -120,6 +120,9 @@ public class MonTableauService {
         ajouter(lignes, "credits_sans_echeancier", "Crédits vivants sans échéancier",
                 repository.creditsSansEcheancierATraiter(),
                 "/dashboards/credits-sans-echeancier", "attention");
+        ajouter(lignes, "credits_capital_non_encaisse", "Crédits clos, capital non encaissé",
+                repository.creditsCapitalNonEncaisseATraiter(),
+                "/dashboards/credits-clos-capital-non-encaisse", "attention");
     }
 
     /** Une ligne n'entre que si elle a quelque chose a dire. */

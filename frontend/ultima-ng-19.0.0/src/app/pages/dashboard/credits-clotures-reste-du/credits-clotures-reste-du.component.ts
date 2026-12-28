@@ -35,6 +35,8 @@ import { TooltipModule } from 'primeng/tooltip';
  * Le même écran sert le second volet du journal (V244), sous la route « credits-sans-echeancier » :
  * les crédits VIVANTS (état D) qui portent un solde alors que leur plan n'a plus rien à appeler.
  * Le volet vient des données de la route ; il change les libellés et trois colonnes, pas la mécanique.
+ * Un troisième volet (V245), sous « credits-clos-capital-non-encaisse », montre les crédits clos dont
+ * le capital décaissé n'apparaît encaissé ni dans les reçus ni dans les mouvements de SAF.
  */
 @Component({
     selector: 'app-credits-clotures-reste-du',
@@ -62,10 +64,10 @@ import { TooltipModule } from 'primeng/tooltip';
         <p-confirmDialog></p-confirmDialog>
         <div class="card">
             <div class="flex flex-wrap justify-between items-center gap-3 mb-2">
-                <h2 class="text-xl font-bold m-0">{{ sans ? 'Crédits vivants sans échéancier' : 'Crédits clôturés avec reste dû' }}</h2>
+                <h2 class="text-xl font-bold m-0">{{ sans ? 'Crédits vivants sans échéancier' : capital ? 'Crédits clos, capital non encaissé' : 'Crédits clôturés avec reste dû' }}</h2>
                 <div class="flex items-center gap-2">
                     <button pButton icon="pi pi-refresh" class="p-button-text" (click)="charger()" [loading]="loading()"></button>
-                    <button *ngIf="!sans" pButton icon="pi pi-replay" label="Rétablissements" class="p-button-outlined" pTooltip="Journal des crédits rétablis dans SAF depuis digi, et retour à l'état initial" (click)="ouvrirJournalRetablissements()"></button>
+                    <button *ngIf="cloture" pButton icon="pi pi-replay" label="Rétablissements" class="p-button-outlined" pTooltip="Journal des crédits rétablis dans SAF depuis digi, et retour à l'état initial" (click)="ouvrirJournalRetablissements()"></button>
                     <button pButton icon="pi pi-refresh" label="Vérifier les prises en charge" class="p-button-outlined" [loading]="verifieToutEnCours()"
                         pTooltip="Confronte à la base de production tous les crédits pris en charge : ceux qui ont été régularisés dans SAF quittent la liste"
                         (click)="verifierPrisesEnCharge()"></button>
@@ -81,12 +83,22 @@ import { TooltipModule } from 'primeng/tooltip';
                 <span *ngIf="d()?.dernierPassage"> Dernière lecture le {{ d()!.dernierPassage | date: 'dd/MM/yyyy à HH:mm' }}.</span>
                 <a routerLink="/dashboards/credits-clotures-reste-du" class="ml-1 text-primary">Voir les crédits clôturés avec reste dû →</a>
             </p>
-            <p class="text-sm text-gray-500 mb-3" *ngIf="!sans">
+            <p class="text-sm text-gray-500 mb-3" *ngIf="capital">
+                Ces crédits sont clos dans SAF et leur plan n'a plus aucune échéance ouverte, mais le capital décaissé n'apparaît encaissé en totalité
+                ni dans les reçus ni dans les mouvements. Aucun des deux historiques de SAF n'étant complet, un crédit n'est retenu que si les deux
+                concordent : le capital non encaissé est le montant décaissé moins le plus grand des deux totaux. Chaque ligne est à vérifier sur
+                pièces avant toute écriture dans SAF.
+                <span *ngIf="d()?.dateDebut">Clôtures lues depuis le {{ d()!.dateDebut | date: 'dd/MM/yyyy' }}</span><span *ngIf="d()?.ouvertureDebut">, crédits ouverts depuis le {{ d()!.ouvertureDebut | date: 'dd/MM/yyyy' }}</span><span *ngIf="d()?.seuilReste">, au-delà de {{ d()!.seuilReste | number: '1.0-0' }} GNF.</span>
+                <span *ngIf="d()?.dernierPassage"> Dernière lecture le {{ d()!.dernierPassage | date: 'dd/MM/yyyy à HH:mm' }}.</span>
+                <a routerLink="/dashboards/credits-clotures-reste-du" class="ml-1 text-primary">Voir les crédits clôturés avec reste dû →</a>
+            </p>
+            <p class="text-sm text-gray-500 mb-3" *ngIf="cloture">
                 SAF a clôturé ces crédits lors d'un paiement qui ne couvrait pas la somme due : leurs échéances restent ouvertes et l'argent n'a jamais été
                 encaissé. La régularisation se fait dans SAF — digi lit la base, il n'y écrit pas, et constate la régularisation au passage suivant.
                 <span *ngIf="d()?.dateDebut">Clôtures surveillées depuis le {{ d()!.dateDebut | date: 'dd/MM/yyyy' }}, au-delà de {{ d()!.seuilReste | number: '1.0-0' }} GNF.</span>
                 <span *ngIf="d()?.dernierPassage"> Dernière lecture le {{ d()!.dernierPassage | date: 'dd/MM/yyyy à HH:mm' }}.</span>
                 <a routerLink="/dashboards/credits-sans-echeancier" class="ml-1 text-primary">Voir les crédits vivants sans échéancier →</a>
+                <a routerLink="/dashboards/credits-clos-capital-non-encaisse" class="ml-1 text-primary">Voir les crédits clos au capital non encaissé →</a>
             </p>
 
             @if (d(); as x) {
@@ -97,22 +109,23 @@ import { TooltipModule } from 'primeng/tooltip';
                     <div class="text-xs text-gray-500">signalés par courriel</div>
                 </div>
                 <div class="border rounded p-3 border-green-300 cursor-pointer" (click)="basculerRecuperables()"
-                     [pTooltip]="sans ? 'Le solde du compte de remboursement couvre le capital sans échéance. Jamais pour un crédit payé mais non soldé, où rien n’est dû. Cliquez pour filtrer.' : 'Le compte de remboursement couvre le reste dû : la régularisation peut se faire tout de suite. Jamais pour un refinancement probable, dont le solde peut venir du nouveau crédit. Cliquez pour filtrer.'">
-                    <div class="text-xs text-gray-500 uppercase">{{ sans ? 'Couverts par le compte' : 'Récupérables sur le compte' }}</div>
+                     [pTooltip]="sans ? 'Le solde du compte de remboursement couvre le capital sans échéance. Jamais pour un crédit payé mais non soldé, où rien n’est dû. Cliquez pour filtrer.' : capital ? 'Le solde du compte de remboursement couvre à lui seul le capital non encaissé. Cliquez pour filtrer.' : 'Le compte de remboursement couvre le reste dû : la régularisation peut se faire tout de suite. Jamais pour un refinancement probable, dont le solde peut venir du nouveau crédit. Cliquez pour filtrer.'">
+                    <div class="text-xs text-gray-500 uppercase">{{ cloture ? 'Récupérables sur le compte' : 'Couverts par le compte' }}</div>
                     <div class="text-xl font-bold text-green-700">{{ x.nbRecuperables | number }}</div>
                     <div class="text-xs text-gray-500">{{ recuperables ? 'filtre actif' : 'au dernier passage' }}</div>
                 </div>
                 <div class="border rounded p-3">
                     <div class="text-xs text-gray-500 uppercase">Stock complet</div>
                     <div class="text-xl font-bold">{{ x.nbOuvertes | number }}</div>
-                    <div class="text-xs text-gray-500" *ngIf="!sans">{{ x.resteTotalOuvert | number: '1.0-0' }} GNF dus, dont {{ x.resteCapitalOuvert | number: '1.0-0' }} de capital</div>
+                    <div class="text-xs text-gray-500" *ngIf="capital">{{ x.resteCapitalOuvert | number: '1.0-0' }} GNF de capital non encaissé</div>
+                    <div class="text-xs text-gray-500" *ngIf="cloture">{{ x.resteTotalOuvert | number: '1.0-0' }} GNF dus, dont {{ x.resteCapitalOuvert | number: '1.0-0' }} de capital</div>
                     <div class="text-xs text-gray-500" *ngIf="sans">{{ x.soldeSafOuvert | number: '1.0-0' }} GNF de solde SAF, dont {{ x.resteCapitalOuvert | number: '1.0-0' }} sans échéance</div>
                 </div>
                 <div class="border rounded p-3">
                     <div class="text-xs text-gray-500 uppercase">Prises en charge</div>
                     <div class="text-xl font-bold">{{ x.nbPrisesEnCharge | number }}</div>
                     <div class="text-xs" [class.text-red-600]="x.nbPrisesEnChargeAnciennes > 0">
-                        {{ x.nbPrisesEnChargeAnciennes }} depuis plus de 7 jours · {{ x.nbCorrigeesCeMois }} {{ sans ? 'sorti(s) de l’anomalie ce mois' : 'régularisé(s) ce mois' }}
+                        {{ x.nbPrisesEnChargeAnciennes }} depuis plus de 7 jours · {{ x.nbCorrigeesCeMois }} {{ cloture ? 'régularisé(s) ce mois' : 'sorti(s) de l’anomalie ce mois' }}
                     </div>
                 </div>
             </div>
@@ -129,7 +142,12 @@ import { TooltipModule } from 'primeng/tooltip';
                             « Payé mais non soldé » ne déclenche pas de courriel : les reçus couvrent le capital octroyé, c'est le solde affiché par SAF qui
                             reste à corriger. Les quatre autres natures portent un capital qu'aucune échéance n'appelle. Cliquez une ligne pour filtrer la liste.
                         </p>
-                        <p class="text-sm text-gray-500 mb-2" *ngIf="!sans">
+                        <p class="text-sm text-gray-500 mb-2" *ngIf="capital">
+                            « Refinancement probable » ne déclenche pas de courriel : le membre a un autre crédit ouvert à quinze jours de la clôture,
+                            le capital y a probablement été repris. « Échéance non encaissée » : le dernier reçu est une opération de clôture anticipée.
+                            « Clos sans paiement » : clôture plus de trente jours après le dernier reçu. Cliquez une ligne pour filtrer la liste.
+                        </p>
+                        <p class="text-sm text-gray-500 mb-2" *ngIf="cloture">
                             Le refinancement probable et le plan non mis à jour ne déclenchent pas de courriel ; les intérêts seuls, seulement au-delà de
                             {{ x.seuilAlerteInterets | number: '1.0-0' }} GNF. Cliquez une ligne pour filtrer la liste.
                         </p>
@@ -152,9 +170,9 @@ import { TooltipModule } from 'primeng/tooltip';
                             <th>{{ colonne }}</th>
                             <th class="text-right">Crédits</th>
                             <th class="text-right">À traiter</th>
-                            <th class="text-right">{{ sans ? 'Couverts' : 'Récupérables' }}</th>
-                            <th class="text-right">{{ sans ? 'Capital sans échéance (GNF)' : 'Reste dû (GNF)' }}</th>
-                            <th class="text-right">{{ sans ? 'Solde SAF (GNF)' : 'dont capital (GNF)' }}</th>
+                            <th class="text-right">{{ cloture ? 'Récupérables' : 'Couverts' }}</th>
+                            <th class="text-right">{{ sans ? 'Capital sans échéance (GNF)' : capital ? 'Capital non encaissé (GNF)' : 'Reste dû (GNF)' }}</th>
+                            <th class="text-right" *ngIf="!capital">{{ sans ? 'Solde SAF (GNF)' : 'dont capital (GNF)' }}</th>
                         </tr>
                     </ng-template>
                     <ng-template pTemplate="body" let-l>
@@ -167,7 +185,7 @@ import { TooltipModule } from 'primeng/tooltip';
                             <td class="text-right font-semibold" [class.text-red-600]="l.nbATraiter > 0">{{ l.nbATraiter | number }}</td>
                             <td class="text-right" [class.text-green-700]="l.nbRecuperables > 0">{{ l.nbRecuperables | number }}</td>
                             <td class="text-right">{{ l.resteTotal | number: '1.0-0' }}</td>
-                            <td class="text-right">{{ (sans ? l.soldeSaf : l.resteCapital) | number: '1.0-0' }}</td>
+                            <td class="text-right" *ngIf="!capital">{{ (sans ? l.soldeSaf : l.resteCapital) | number: '1.0-0' }}</td>
                         </tr>
                     </ng-template>
                 </p-table>
@@ -182,9 +200,9 @@ import { TooltipModule } from 'primeng/tooltip';
                 <button pButton icon="pi pi-times" label="Effacer" class="p-button-text" (click)="effacer()"></button>
                 <div class="flex items-center gap-2 ml-auto">
                     <p-toggleswitch [(ngModel)]="recuperables" (onChange)="charger()"></p-toggleswitch>
-                    <span class="text-sm" [pTooltip]="sans ? 'Seulement les crédits dont le compte de remboursement couvre le capital sans échéance' : 'Seulement les crédits dont le compte de remboursement couvre le reste dû'">{{ sans ? 'Couverts' : 'Récupérables' }}</span>
+                    <span class="text-sm" [pTooltip]="sans ? 'Seulement les crédits dont le compte de remboursement couvre le capital sans échéance' : capital ? 'Seulement les crédits dont le compte de remboursement couvre le capital non encaissé' : 'Seulement les crédits dont le compte de remboursement couvre le reste dû'">{{ cloture ? 'Récupérables' : 'Couverts' }}</span>
                     <p-toggleswitch [(ngModel)]="tout" (onChange)="charger()"></p-toggleswitch>
-                    <span class="text-sm" [pTooltip]="sans ? 'Y compris les crédits payés mais non soldés' : 'Y compris les refinancements probables, les plans non mis à jour et les petits restes d’intérêts'">Tout le stock</span>
+                    <span class="text-sm" [pTooltip]="sans ? 'Y compris les crédits payés mais non soldés' : capital ? 'Y compris les refinancements probables' : 'Y compris les refinancements probables, les plans non mis à jour et les petits restes d’intérêts'">Tout le stock</span>
                 </div>
             </div>
 
@@ -207,9 +225,9 @@ import { TooltipModule } from 'primeng/tooltip';
                         <th>Crédit</th>
                         <th>Client</th>
                         <th>Nature</th>
-                        <th class="text-right">Montant (GNF)</th>
-                        <th class="text-right">{{ sans ? 'Solde SAF' : 'Reste capital' }}</th>
-                        <th class="text-right">{{ sans ? 'Sans échéance' : 'Reste intérêts' }}</th>
+                        <th class="text-right">{{ capital ? 'Décaissé (GNF)' : 'Montant (GNF)' }}</th>
+                        <th class="text-right">{{ sans ? 'Solde SAF' : capital ? 'Capital encaissé' : 'Reste capital' }}</th>
+                        <th class="text-right">{{ sans ? 'Sans échéance' : capital ? 'Non encaissé' : 'Reste intérêts' }}</th>
                         <th>{{ sans ? 'Plan de paiement' : 'Clôturé le' }}</th>
                         <th>Indicateurs</th>
                         <th>Saisi par</th>
@@ -226,7 +244,7 @@ import { TooltipModule } from 'primeng/tooltip';
                         </td>
                         <td>{{ l.nomCliente || '—' }}<br /><span class="text-xs text-gray-500">{{ l.codCliente }}</span></td>
                         <td><p-tag [value]="l.familleLibelle" [severity]="severite(l.famille)"></p-tag></td>
-                        <td class="text-right">{{ l.monCredito | number: '1.0-0' }}</td>
+                        <td class="text-right">{{ (capital ? l.monDecaisse : l.monCredito) | number: '1.0-0' }}</td>
                         @if (sans) {
                         <td class="text-right">{{ l.monSaldo | number: '1.0-0' }}</td>
                         <td class="text-right" [class.font-semibold]="(l.resteCapital || 0) > 0">{{ l.resteCapital | number: '1.0-0' }}</td>
@@ -234,6 +252,20 @@ import { TooltipModule } from 'primeng/tooltip';
                             {{ l.nbLignesPlan ?? 0 }} ligne(s) sur {{ l.nbEcheancesPrevues ?? '?' }} · {{ l.nbEcheances ?? 0 }} ouverte(s)
                             <span *ngIf="l.derniereEcheance" class="block text-xs text-gray-500">dernière échéance le {{ l.derniereEcheance | date: 'dd/MM/yyyy' }}</span>
                             <span *ngIf="l.derniereFermeture" class="block text-xs text-gray-500">dernière fermeture le {{ l.derniereFermeture | date: 'dd/MM/yyyy' }}</span>
+                        </td>
+                        } @else if (capital) {
+                        <td class="text-right">
+                            {{ l.capitalPaye | number: '1.0-0' }}
+                            <span class="block text-xs text-gray-500">reçus</span>
+                            {{ l.capitalMouvements | number: '1.0-0' }}
+                            <span class="block text-xs text-gray-500">mouvements</span>
+                        </td>
+                        <td class="text-right font-semibold">{{ l.resteCapital | number: '1.0-0' }}</td>
+                        <td>
+                            {{ l.fecCancelacion | date: 'dd/MM/yyyy' }}
+                            <span *ngIf="l.dernierRecu" class="block text-xs text-gray-500">dernier reçu le {{ l.dernierRecu | date: 'dd/MM/yyyy' }}</span>
+                            <span *ngIf="l.libelleDernierRecu" class="block text-xs text-gray-500">{{ l.libelleDernierRecu }}</span>
+                            <span *ngIf="!l.dernierRecu" class="block text-xs text-red-600">aucun reçu</span>
                         </td>
                         } @else {
                         <td class="text-right" [class.font-semibold]="(l.resteCapital || 0) > 0">{{ l.resteCapital | number: '1.0-0' }}</td>
@@ -244,7 +276,7 @@ import { TooltipModule } from 'primeng/tooltip';
                         </td>
                         }
                         <td>
-                            <p-tag *ngIf="l.recuperableSurCompte" [value]="sans ? 'Couvert par le compte' : 'Récupérable'" severity="success" styleClass="mr-1"
+                            <p-tag *ngIf="l.recuperableSurCompte" [value]="cloture ? 'Récupérable' : 'Couvert par le compte'" severity="success" styleClass="mr-1"
                                    [pTooltip]="'Solde du compte : ' + (l.soldeCompteRemb | number: '1.0-0') + ' GNF'"></p-tag>
                             <p-tag *ngIf="l.prelevementPartiel" value="Prélèvement partiel" severity="warn"
                                    [pTooltip]="'Dû ' + (l.prelevementDu | number: '1.0-0') + ', prélevé ' + (l.prelevementPaye | number: '1.0-0') + ' GNF'"></p-tag>
@@ -270,7 +302,7 @@ import { TooltipModule } from 'primeng/tooltip';
                         </td>
                         <td>
                             <button pButton icon="pi pi-search" class="p-button-text p-button-sm" pTooltip="Ce que SAF dit maintenant" (click)="ouvrirDossier(l)"></button>
-                            <button pButton icon="pi pi-refresh" class="p-button-text p-button-sm" [pTooltip]="sans ? 'Vérifier dans la base de production : si le plan a été rétabli ou le crédit soldé, la ligne quitte la liste' : 'Vérifier dans la base de production : si le crédit a été régularisé, la ligne quitte la liste'" [loading]="verifieEnCours() === l.id" (click)="verifier(l)"></button>
+                            <button pButton icon="pi pi-refresh" class="p-button-text p-button-sm" [pTooltip]="sans ? 'Vérifier dans la base de production : si le plan a été rétabli ou le crédit soldé, la ligne quitte la liste' : capital ? 'Vérifier dans la base de production : si le capital apparaît encaissé ou si le crédit a été rouvert, la ligne quitte la liste' : 'Vérifier dans la base de production : si le crédit a été régularisé, la ligne quitte la liste'" [loading]="verifieEnCours() === l.id" (click)="verifier(l)"></button>
                             <button *ngIf="!l.traiteAt" pButton icon="pi pi-user-plus" class="p-button-text p-button-sm" pTooltip="Prendre en charge" (click)="ouvrirSuivi(l)"></button>
                             <button *ngIf="l.traiteAt" pButton icon="pi pi-undo" class="p-button-text p-button-sm" pTooltip="Rendre à traiter" (click)="rendreATraiter(l)"></button>
                         </td>
@@ -397,7 +429,22 @@ import { TooltipModule } from 'primeng/tooltip';
                     </div>
                     <div class="text-xs text-gray-500">capital payé d'après les reçus de l'agence : {{ d.capitalPayeAgence | number: '1.0-0' }} sur {{ d.monCredito | number: '1.0-0' }}</div>
                 </div>
-                <div class="border rounded p-3 border-red-300" *ngIf="!sans">
+                <div class="border rounded p-3 border-red-300" *ngIf="capital">
+                    <div class="text-xs text-gray-500 uppercase mb-1">Capital non encaissé</div>
+                    <div class="text-lg font-bold text-red-600">{{ manque(d) | number: '1.0-0' }} GNF</div>
+                    <div class="text-xs text-gray-500">
+                        décaissé {{ d.monDecaisse | number: '1.0-0' }} · reçus {{ d.capitalPayeAgence | number: '1.0-0' }} · mouvements {{ d.capitalMouvementsAgence | number: '1.0-0' }}
+                    </div>
+                    <div class="text-xs text-gray-500">
+                        le plus grand des deux totaux fait foi : aucun des deux historiques de SAF n'est complet
+                    </div>
+                    <div class="text-xs text-gray-500">
+                        <span *ngIf="d.dernierRecuAgence">dernier reçu le {{ d.dernierRecuAgence | date: 'dd/MM/yyyy' }} (type {{ d.typeDernierRecuAgence }})</span>
+                        <span *ngIf="!d.dernierRecuAgence">aucun reçu dans l'agence</span>
+                        · plan : {{ d.nbLignesPlan ?? 0 }} ligne(s) sur {{ d.nbEcheancesPrevues ?? '?' }} prévue(s), capital resté sur des échéances fermées {{ d.capitalPlanFerme | number: '1.0-0' }}
+                    </div>
+                </div>
+                <div class="border rounded p-3 border-red-300" *ngIf="cloture">
                     <div class="text-xs text-gray-500 uppercase mb-1">Reste dû</div>
                     <div class="text-lg font-bold text-red-600">{{ d.resteTotal | number: '1.0-0' }} GNF</div>
                     <div class="text-xs text-gray-500">
@@ -405,14 +452,14 @@ import { TooltipModule } from 'primeng/tooltip';
                     </div>
                     <div class="text-xs text-gray-500">{{ d.nbEcheances }} échéance(s) ouverte(s) · capital payé {{ d.capitalPaye | number: '1.0-0' }} en {{ d.nbPaiements }} paiement(s)</div>
                 </div>
-                <div class="border rounded p-3" [class.border-green-300]="!d.creditSuivant && (d.soldeCompteRemb || 0) >= (d.resteTotal || 0) && d.soldeCompteRemb !== null">
+                <div class="border rounded p-3" [class.border-green-300]="!d.creditSuivant && (d.soldeCompteRemb || 0) >= aCouvrir(d) && d.soldeCompteRemb !== null">
                     <div class="text-xs text-gray-500 uppercase mb-1">Compte de remboursement</div>
                     <div *ngIf="d.soldeCompteRemb === null" class="text-red-600 text-sm">{{ d.idCuenta || '(aucun)' }} — compte introuvable</div>
                     <div *ngIf="d.soldeCompteRemb !== null">
                         <span class="font-mono text-sm">{{ d.idCuenta }}</span>
-                        <div class="text-lg font-bold" [class.text-green-700]="!d.creditSuivant && (d.soldeCompteRemb || 0) >= (d.resteTotal || 0)">{{ d.soldeCompteRemb | number: '1.0-0' }} GNF</div>
+                        <div class="text-lg font-bold" [class.text-green-700]="!d.creditSuivant && (d.soldeCompteRemb || 0) >= aCouvrir(d)">{{ d.soldeCompteRemb | number: '1.0-0' }} GNF</div>
                         <div class="text-xs text-gray-500">état {{ d.etatCompteRemb }} ·
-                            {{ (d.soldeCompteRemb || 0) >= (d.resteTotal || 0) ? 'couvre le reste dû' : 'ne couvre pas le reste dû' }}</div>
+                            {{ (d.soldeCompteRemb || 0) >= aCouvrir(d) ? 'couvre ' : 'ne couvre pas ' }}{{ capital ? 'le capital non encaissé' : 'le reste dû' }}</div>
                         <div *ngIf="d.creditSuivant" class="text-xs text-orange-600 mt-1">
                             Refinancement probable : ce solde peut venir du décaissement du crédit {{ d.creditSuivant }}. Ne pas prélever sans décision.
                         </div>
@@ -447,10 +494,12 @@ import { TooltipModule } from 'primeng/tooltip';
                     </tr>
                 </ng-template>
             </p-table>
-            <p *ngIf="!d.echeancesOuvertes.length && !sans" class="text-green-700 text-sm">Plus aucune échéance ouverte : le plan est soldé.</p>
+            <p *ngIf="!d.echeancesOuvertes.length && cloture" class="text-green-700 text-sm">Plus aucune échéance ouverte : le plan est soldé.</p>
+            <p *ngIf="!d.echeancesOuvertes.length && capital" class="text-red-600 text-sm">Plus aucune échéance ouverte : le plan est soldé, alors que le capital décaissé n'est pas encaissé en totalité.</p>
             <p *ngIf="!d.echeancesOuvertes.length && sans" class="text-red-600 text-sm">Plus aucune échéance ouverte, alors que le crédit porte encore un solde de {{ d.monSaldo | number: '1.0-0' }} GNF.</p>
 
             <div class="text-xs text-gray-500 uppercase mb-1 mt-3">Reçus du crédit ({{ d.recus.length }})</div>
+            <p *ngIf="capital" class="text-xs text-gray-500 mb-1">Les reçus de SAF sont incomplets : un paiement peut n'apparaître que dans les mouvements, dont le total est donné plus haut.</p>
             <p-table [value]="d.recus" styleClass="p-datatable-sm" *ngIf="d.recus.length" [scrollable]="true" scrollHeight="14rem">
                 <ng-template pTemplate="header">
                     <tr><th>Date</th><th>N°</th><th>Opération</th><th class="text-right">Capital</th><th class="text-right">Intérêts</th><th class="text-right">Total</th><th>État</th></tr>
@@ -549,6 +598,10 @@ export class CreditsCloturesResteDuComponent implements OnInit {
     volet: VoletCloture = 'CLOTURE';
     /** Vrai pour le second volet. Champ et non getter : il est lu partout dans le gabarit. */
     sans = false;
+    /** Vrai pour le troisième volet (V245) : crédits clos dont le capital n'est pas encaissé. */
+    capital = false;
+    /** Vrai pour le premier volet, le seul qui offre le rétablissement. */
+    cloture = true;
 
     readonly d = signal<SituationCreditsClotures | null>(null);
     readonly loading = signal(false);
@@ -607,13 +660,22 @@ export class CreditsCloturesResteDuComponent implements OnInit {
         { label: 'Plan arrêté avant le terme', value: 'PLAN_EPUISE' },
         { label: 'Payé mais non soldé', value: 'PAYE_NON_SOLDE' }
     ];
+    private readonly famillesCapital = [
+        { label: 'Échéance non encaissée, clôture anticipée', value: 'ECHEANCE_NON_ENCAISSEE' },
+        { label: 'Clos sans paiement', value: 'CLOS_SANS_PAIEMENT' },
+        { label: 'Capital non encaissé, plan soldé', value: 'PLAN_SOLDE_CAPITAL_DU' },
+        { label: 'Refinancement probable', value: 'REFINANCEMENT_PROBABLE' }
+    ];
     /** La liste du volet, choisie une fois à l'ouverture : la référence ne change plus ensuite. */
     familleOptions = this.famillesCloture;
 
     ngOnInit(): void {
-        this.volet = this.route.snapshot.data['volet'] === 'SANS_ECHEANCIER' ? 'SANS_ECHEANCIER' : 'CLOTURE';
+        const demande = this.route.snapshot.data['volet'];
+        this.volet = demande === 'SANS_ECHEANCIER' || demande === 'CAPITAL_NON_ENCAISSE' ? demande : 'CLOTURE';
         this.sans = this.volet === 'SANS_ECHEANCIER';
-        this.familleOptions = this.sans ? this.famillesSans : this.famillesCloture;
+        this.capital = this.volet === 'CAPITAL_NON_ENCAISSE';
+        this.cloture = this.volet === 'CLOTURE';
+        this.familleOptions = this.sans ? this.famillesSans : this.capital ? this.famillesCapital : this.famillesCloture;
         this.charger();
     }
 
@@ -935,6 +997,23 @@ export class CreditsCloturesResteDuComponent implements OnInit {
         if (famille === 'PLAN_AMPUTE' || famille === 'ECHEANCES_FERMEES' || famille === 'ECHEANCES_A_ZERO') return 'danger';
         if (famille === 'PLAN_EPUISE') return 'warn';
         if (famille === 'PAYE_NON_SOLDE') return 'info';
+        // Troisième volet : le refinancement probable est déjà rendu « info » plus haut.
+        if (famille === 'ECHEANCE_NON_ENCAISSEE' || famille === 'CLOS_SANS_PAIEMENT') return 'danger';
+        if (famille === 'PLAN_SOLDE_CAPITAL_DU') return 'warn';
         return 'secondary';
+    }
+
+    /**
+     * Troisième volet : le capital décaissé que ni les reçus ni les mouvements de l'agence ne
+     * montrent encaissé. Même calcul que la règle du serveur ; rend un nombre, jamais un tableau.
+     */
+    manque(d: DossierCreditCloture): number {
+        const encaisse = Math.max(d.capitalPayeAgence || 0, d.capitalMouvementsAgence || 0);
+        return Math.max(0, (d.monDecaisse || 0) - encaisse);
+    }
+
+    /** Ce que le compte de remboursement aurait à couvrir, selon le volet. */
+    aCouvrir(d: DossierCreditCloture): number {
+        return this.capital ? this.manque(d) : d.resteTotal || 0;
     }
 }

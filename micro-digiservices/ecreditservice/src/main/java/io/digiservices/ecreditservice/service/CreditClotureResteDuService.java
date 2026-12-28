@@ -76,6 +76,10 @@ public class CreditClotureResteDuService {
     static final String JOB_SANS_RELANCE = "CREDIT_SANS_ECHEANCIER_RELANCE";
     private static final String CLOTURE = CreditClotureResteDuDto.VOLET_CLOTURE;
     private static final String SANS = CreditClotureResteDuDto.VOLET_SANS_ECHEANCIER;
+    /** Le troisieme volet (V245) : credits clos dont le capital decaisse n'a pas ete encaisse. */
+    static final String JOB_CAPITAL = "CREDIT_CAPITAL_NON_ENCAISSE";
+    static final String JOB_CAPITAL_RELANCE = "CREDIT_CAPITAL_NON_ENCAISSE_RELANCE";
+    private static final String CAPITAL = CreditClotureResteDuDto.VOLET_CAPITAL_NON_ENCAISSE;
 
     private static final DateTimeFormatter FMT = DateTimeFormatter.ofPattern("dd/MM/yyyy");
     private static final DateTimeFormatter FMT_HEURE = DateTimeFormatter.ofPattern("dd/MM/yyyy 'à' HH'h'mm");
@@ -148,6 +152,37 @@ public class CreditClotureResteDuService {
     @Value("${credit.sans-echeancier.familles-alerte:PLAN_AMPUTE,ECHEANCES_FERMEES,ECHEANCES_A_ZERO,PLAN_EPUISE}")
     private String famillesAlerteSans;
 
+    // ---------------------------------------------------------------- volet CAPITAL_NON_ENCAISSE (V245)
+
+    @Value("${credit.capital-non-encaisse.actif:true}")
+    private boolean capitalActif;
+
+    /**
+     * La date a partir de laquelle une cloture est lue. FIXE, comme celle du premier volet : la
+     * deplacer plus tard refermerait comme « regularisees » les lignes closes avant elle.
+     */
+    @Value("${credit.capital-non-encaisse.date-debut:2026-01-01}")
+    private String capitalDateDebut;
+
+    /**
+     * Seuls les credits ouverts depuis cette date sont lus : avant, ni les recus ni les
+     * mouvements de SAF ne sont assez complets pour dire qu'un capital manque.
+     */
+    @Value("${credit.capital-non-encaisse.ouverture-debut:2021-01-01}")
+    private String capitalOuvertureDebut;
+
+    /** En dessous, en GNF, le capital manquant est un arrondi et n'est pas releve. */
+    @Value("${credit.capital-non-encaisse.seuil:1000}")
+    private BigDecimal seuilCapital;
+
+    /**
+     * Les familles du troisieme volet qui declenchent un courriel. {@code REFINANCEMENT_PROBABLE}
+     * en est absente : le capital a probablement ete repris dans un nouveau credit. Il reste sur
+     * la page.
+     */
+    @Value("${credit.capital-non-encaisse.familles-alerte:ECHEANCE_NON_ENCAISSEE,CLOS_SANS_PAIEMENT,PLAN_SOLDE_CAPITAL_DU}")
+    private String famillesAlerteCapital;
+
     // ==================== Surveillance horaire ====================
 
     /**
@@ -156,13 +191,16 @@ public class CreditClotureResteDuService {
      */
     @Scheduled(cron = "${credit.cloture.cron:0 40 6-20 * * *}", zone = "GMT")
     public void surveiller() {
-        // Deux lectures de SAF, l'une apres l'autre, chacune dans son propre bloc : si l'une
-        // echoue, l'autre a tout de meme lieu, et aucune ne referme les lignes de l'autre.
+        // Trois lectures de SAF, l'une apres l'autre, chacune dans son propre bloc : si l'une
+        // echoue, les autres ont tout de meme lieu, et aucune ne referme les lignes d'une autre.
         if (actif) {
             surveillerClotures();
         }
         if (sansEcheancierActif) {
             surveillerSansEcheancier();
+        }
+        if (capitalActif) {
+            surveillerCapitalNonEncaisse();
         }
     }
 
@@ -219,6 +257,58 @@ public class CreditClotureResteDuService {
 
     private BigDecimal seuilSolde() {
         return seuilSolde == null ? new BigDecimal("1000") : seuilSolde;
+    }
+
+    /**
+     * Le troisieme volet : les credits clos, plan entierement ferme, dont le capital decaisse
+     * depasse ce que les recus ET les mouvements montrent encaisse. Meme journal, meme
+     * rapprochement, borne a ce volet.
+     */
+    private void surveillerCapitalNonEncaisse() {
+        long debut = System.currentTimeMillis();
+        if (donneesSaf.productionFermee()) {
+            journal.execution(JOB_CAPITAL, "IGNORE", 1, null, null, null, null, null, null,
+                    System.currentTimeMillis() - debut,
+                    cloture.pause("surveillance des credits clos au capital non encaisse"));
+            return;
+        }
+        try {
+            List<CreditClotureResteDuDto> anomalies = portefeuilleClient.getCreditsCapitalNonEncaisse(
+                    capitalDateDebut().toString(), capitalOuvertureDebut().toString(), seuilCapital());
+            Bilan bilan = rapprocher(CAPITAL, anomalies);
+            log.info("[CREDIT CAPITAL NON ENCAISSE] {} credit(s) clos au capital non encaisse, {} a signaler, {} sorti(s), {} courriel(s)",
+                    anomalies.size(), bilan.aSignaler(), bilan.clos(), bilan.envoyes());
+            journal.execution(JOB_CAPITAL, "SUCCES", 1, null, anomalies.size(), null, null, null, null,
+                    System.currentTimeMillis() - debut,
+                    bilan.aSignaler() + " a signaler, " + bilan.clos() + " sorti(s) de l'anomalie");
+        } catch (Exception e) {
+            log.warn("[CREDIT CAPITAL NON ENCAISSE] Surveillance en echec (SAF production indisponible ?) : {}",
+                    e.getMessage());
+            journal.execution(JOB_CAPITAL, "ECHEC", 1, null, null, null, null, null, null,
+                    System.currentTimeMillis() - debut, e.getMessage());
+        }
+    }
+
+    private BigDecimal seuilCapital() {
+        return seuilCapital == null ? new BigDecimal("1000") : seuilCapital;
+    }
+
+    LocalDate capitalDateDebut() {
+        return LocalDate.parse(capitalDateDebut.trim());
+    }
+
+    LocalDate capitalOuvertureDebut() {
+        return LocalDate.parse(capitalOuvertureDebut.trim());
+    }
+
+    /** Le travail de surveillance d'un volet, tel que le journal des executions le nomme. */
+    private static String job(String volet) {
+        return SANS.equals(volet) ? JOB_SANS : CAPITAL.equals(volet) ? JOB_CAPITAL : JOB;
+    }
+
+    private static String jobRelance(String volet) {
+        return SANS.equals(volet) ? JOB_SANS_RELANCE
+                : CAPITAL.equals(volet) ? JOB_CAPITAL_RELANCE : JOB_RELANCE;
     }
 
     /** Ce qu'un passage a fait, pour le journal et les tests. */
@@ -296,6 +386,9 @@ public class CreditClotureResteDuService {
         if (SANS.equals(c.getVolet())) {
             return liste(famillesAlerteSans, "").contains(famille);
         }
+        if (CAPITAL.equals(c.getVolet())) {
+            return liste(famillesAlerteCapital, "").contains(famille);
+        }
         if (!liste(famillesAlerte, "").contains(famille)) {
             return false;
         }
@@ -345,6 +438,7 @@ public class CreditClotureResteDuService {
         String volet = voletConnu(demande.volet());
         Filtres filtres = surVolet(demande, volet);
         boolean sans = SANS.equals(volet);
+        boolean capital = CAPITAL.equals(volet);
         var c = repository.compteurs(volet);
         long filtrees = repository.compterLignes(filtres);
         List<Ligne> lignes = repository.lignes(filtres, MAX_LIGNES_ECRAN);
@@ -361,12 +455,13 @@ public class CreditClotureResteDuService {
                 .lignes(lignes.stream().map(CreditClotureResteDuService::ligne).toList())
                 .nbLignesFiltrees(filtrees)
                 .tronquee(filtrees > lignes.size())
-                .dernierPassage(repository.dernierPassage(sans ? JOB_SANS : JOB))
+                .dernierPassage(repository.dernierPassage(job(volet)))
                 // La date de depart ne concerne que les clotures : un credit vivant n'en a pas.
-                .dateDebut(sans ? null : dateDebutOuNull())
-                .seuilReste(sans ? seuilSolde() : seuilReste)
-                .seuilAlerteInterets(sans ? null : seuilAlerteInterets)
-                .message(message(sans, c.nbATraiter(), filtrees, lignes.size()))
+                .dateDebut(sans ? null : capital ? dateOuNull(capitalDateDebut) : dateDebutOuNull())
+                .ouvertureDebut(capital ? dateOuNull(capitalOuvertureDebut) : null)
+                .seuilReste(sans ? seuilSolde() : capital ? seuilCapital() : seuilReste)
+                .seuilAlerteInterets(sans || capital ? null : seuilAlerteInterets)
+                .message(message(volet, c.nbATraiter(), filtrees, lignes.size()))
                 .build();
     }
 
@@ -376,10 +471,10 @@ public class CreditClotureResteDuService {
                 f.recuperables(), f.inclureCorriges(), f.tout());
     }
 
-    /** Le volet demande par l'ecran : l'un des deux connus, CLOTURE quand rien n'est dit. */
+    /** Le volet demande par l'ecran : l'un des trois connus, CLOTURE quand rien n'est dit. */
     static String voletConnu(String volet) {
         String v = CreditClotureResteDuRepository.volet(volet).toUpperCase();
-        if (!CLOTURE.equals(v) && !SANS.equals(v)) {
+        if (!CLOTURE.equals(v) && !SANS.equals(v) && !CAPITAL.equals(v)) {
             throw new ApiException("Volet inconnu : " + volet);
         }
         return v;
@@ -391,7 +486,18 @@ public class CreditClotureResteDuService {
     }
 
     private static String voletDe(String[] cle) {
-        return cle.length > 2 && SANS.equals(cle[2]) ? SANS : CLOTURE;
+        if (cle.length > 2 && (SANS.equals(cle[2]) || CAPITAL.equals(cle[2]))) {
+            return cle[2];
+        }
+        return CLOTURE;
+    }
+
+    private static LocalDate dateOuNull(String valeur) {
+        try {
+            return LocalDate.parse(valeur.trim());
+        } catch (RuntimeException e) {
+            return null;
+        }
     }
 
     private LocalDate dateDebutOuNull() {
@@ -402,14 +508,18 @@ public class CreditClotureResteDuService {
         }
     }
 
-    private static String message(boolean sans, long aTraiter, long filtrees, int affichees) {
+    private static String message(String volet, long aTraiter, long filtrees, int affichees) {
         if (filtrees > affichees) {
             return filtrees + " ligne(s) retenues par le filtre, " + affichees
                     + " affichées. L'export Excel reprend la totalité.";
         }
-        return sans
-                ? aTraiter + " crédit(s) à traiter : vivant(s) dans SAF avec un capital qu'aucune échéance n'appelle."
-                : aTraiter + " crédit(s) à traiter : clôturé(s) par SAF avec un reste dû.";
+        if (SANS.equals(volet)) {
+            return aTraiter + " crédit(s) à traiter : vivant(s) dans SAF avec un capital qu'aucune échéance n'appelle.";
+        }
+        if (CAPITAL.equals(volet)) {
+            return aTraiter + " crédit(s) à traiter : clos dans SAF, plan soldé, capital décaissé non encaissé en totalité.";
+        }
+        return aTraiter + " crédit(s) à traiter : clôturé(s) par SAF avec un reste dû.";
     }
 
     /** Le meme tableau en classeur, pour servir de feuille de travail. */
@@ -422,6 +532,13 @@ public class CreditClotureResteDuService {
                     .map(CreditClotureResteDuService::ligne).toList();
             if (SANS.equals(volet)) {
                 return CreditClotureResteDuExcelUtils.classeurSansEcheancier(lignes,
+                        groupes(repository.parFamilleDetail(volet), true),
+                        groupes(repository.parAgence(volet), false),
+                        groupes(repository.parUsager(volet), false),
+                        repository.compteurs(volet).nbOuvertes());
+            }
+            if (CAPITAL.equals(volet)) {
+                return CreditClotureResteDuExcelUtils.classeurCapitalNonEncaisse(lignes,
                         groupes(repository.parFamilleDetail(volet), true),
                         groupes(repository.parAgence(volet), false),
                         groupes(repository.parUsager(volet), false),
@@ -500,6 +617,9 @@ public class CreditClotureResteDuService {
         // Chaque volet rejoue SA regle sur le dossier : celle que son passage horaire applique.
         var verdict = SANS.equals(volet)
                 ? CreditSansEcheancierVerdict.verdict(dossier, LocalDate.now(), seuilSolde())
+                : CAPITAL.equals(volet)
+                ? CreditCapitalNonEncaisseVerdict.verdict(dossier, capitalDateDebut(),
+                        capitalOuvertureDebut(), seuilCapital())
                 : CreditClotureResteDuVerdict.verdict(dossier, dateDebut(), seuilReste);
         if (verdict.ferme()) {
             String motif = CreditClotureResteDuVerdict.CORRIGE.equals(verdict.conclusion())
@@ -603,6 +723,9 @@ public class CreditClotureResteDuService {
         if (sansEcheancierActif) {
             relancer(SANS, JOB_SANS_RELANCE);
         }
+        if (capitalActif) {
+            relancer(CAPITAL, JOB_CAPITAL_RELANCE);
+        }
     }
 
     private void relancer(String volet, String job) {
@@ -641,34 +764,45 @@ public class CreditClotureResteDuService {
             return 0;
         }
         boolean sans = SANS.equals(volet);
+        boolean capital = CAPITAL.equals(volet);
         int total = pris.size() + jamais.size();
         String sujet = sans ? total + " crédit(s) vivant(s) sans échéancier en attente"
+                : capital ? total + " crédit(s) clos au capital non encaissé en attente"
                 : total + " crédit(s) clôturé(s) avec reste dû en attente";
         StringBuilder h = sans
                 ? entete(total + " crédit(s) vivant(s) sans échéancier qui attendent",
                         "Leur plan de paiement n'a toujours rien à appeler. Chaque ligne n'est rappelée qu'une fois par semaine.")
+                : capital
+                ? entete(total + " crédit(s) clos au capital non encaissé qui attendent",
+                        "Ni les reçus ni les mouvements de SAF ne montrent ce capital encaissé. Chaque ligne n'est rappelée qu'une fois par semaine.")
                 : entete(total + " crédit(s) clôturé(s) avec reste dû qui attendent",
                         "Le reste dû n'a jamais été encaissé. Chaque ligne n'est rappelée qu'une fois par semaine.");
         if (!pris.isEmpty()) {
             h.append("<h3 style='color:#9A6400;margin:14px 0 4px;font-size:14px'>")
                     .append(pris.size()).append(" prise(s) en charge depuis plus de ")
                     .append(relanceJoursPris).append(" jours, toujours ouverte(s)</h3>")
-                    .append(tableauRelance(pris, true, sans));
+                    .append(tableauRelance(pris, true, volet));
         }
         if (!jamais.isEmpty()) {
             h.append("<h3 style='color:#B3261E;margin:14px 0 4px;font-size:14px'>")
                     .append(jamais.size()).append(" que personne n'a prise(s) en charge depuis plus de ")
                     .append(relanceJoursNonPris).append(" jours</h3>")
-                    .append(tableauRelance(jamais, false, sans));
+                    .append(tableauRelance(jamais, false, volet));
         }
-        return envoyer(sans ? JOB_SANS_RELANCE : JOB_RELANCE, dsig, sujet, pied(h, sans).toString(), total);
+        return envoyer(jobRelance(volet), dsig, sujet, pied(h, volet).toString(), total);
     }
 
-    private static String tableauRelance(List<ARelancer> lignes, boolean avecPreneur, boolean sans) {
+    private static String tableauRelance(List<ARelancer> lignes, boolean avecPreneur, String volet) {
+        boolean sans = SANS.equals(volet);
+        boolean capital = CAPITAL.equals(volet);
         StringBuilder h = new StringBuilder("<table style='border-collapse:collapse;font-size:13px'><tr>");
         String[] entetes = sans
                 ? new String[]{"Point de service", "Crédit", "Client", "Nature",
                         "Solde SAF (GNF)", "Capital sans échéance (GNF)",
+                        avecPreneur ? "Pris par" : "Saisi par", "Depuis", "Rappels"}
+                : capital
+                ? new String[]{"Point de service", "Crédit", "Client", "Nature",
+                        "Montant décaissé (GNF)", "Capital non encaissé (GNF)", "Clôturé le",
                         avecPreneur ? "Pris par" : "Saisi par", "Depuis", "Rappels"}
                 : new String[]{"Point de service", "Crédit", "Client", "Nature",
                         "Reste capital (GNF)", "Reste total (GNF)", "Clôturé le",
@@ -686,6 +820,9 @@ public class CreditClotureResteDuService {
                     .append(cell(libelleFamille(a.famille())));
             if (sans) {
                 h.append(cell(montant(a.monSaldo()))).append(cell(montant(a.resteCapital())));
+            } else if (capital) {
+                h.append(cell(montant(a.monDecaisse()))).append(cell(montant(a.resteCapital())))
+                        .append(cell(date(a.fecCancelacion())));
             } else {
                 h.append(cell(montant(a.resteCapital()))).append(cell(montant(a.resteTotal())))
                         .append(cell(date(a.fecCancelacion())));
@@ -723,6 +860,9 @@ public class CreditClotureResteDuService {
         if (SANS.equals(volet)) {
             return alerterInventaireSans(toutes);
         }
+        if (CAPITAL.equals(volet)) {
+            return alerterInventaireCapital(toutes);
+        }
         List<Destinataire> dsig = destinatairesHabilites();
         if (dsig.isEmpty()) {
             log.warn("[CREDIT CLOTURE] Aucun destinataire habilite avec e-mail : etat des lieux non envoye");
@@ -753,7 +893,7 @@ public class CreditClotureResteDuService {
                     .append("</b> relèvent des natures surveillées ; les prochains seront signalés à mesure qu'ils apparaissent :</p>")
                     .append(tableau(alertables));
         }
-        return envoyer(JOB, dsig, sujet, pied(h, false).toString(), toutes.size());
+        return envoyer(JOB, dsig, sujet, pied(h, CLOTURE).toString(), toutes.size());
     }
 
     /** L'etat des lieux du second volet : le stock par nature, puis le detail de ce qui est a traiter. */
@@ -786,7 +926,43 @@ public class CreditClotureResteDuService {
                     .append("</b> portent un capital qu'aucune échéance n'appelle ; les prochains seront signalés à mesure qu'ils apparaissent :</p>")
                     .append(tableauSans(alertables));
         }
-        return envoyer(JOB_SANS, dsig, sujet, pied(h, true).toString(), toutes.size());
+        return envoyer(JOB_SANS, dsig, sujet, pied(h, SANS).toString(), toutes.size());
+    }
+
+    /** L'etat des lieux du troisieme volet : le stock par nature, puis le detail de ce qui est a traiter. */
+    private int alerterInventaireCapital(List<CreditClotureResteDuDto> toutes) {
+        List<Destinataire> dsig = destinatairesHabilites();
+        if (dsig.isEmpty()) {
+            log.warn("[CREDIT CAPITAL NON ENCAISSE] Aucun destinataire habilite avec e-mail : etat des lieux non envoye");
+            return 0;
+        }
+        List<CreditClotureResteDuDto> alertables = toutes.stream().filter(this::aAlerter).toList();
+        String sujet = "Crédits clos, capital non encaissé : état des lieux (" + toutes.size() + ")";
+        StringBuilder h = entete(toutes.size() + " crédit(s) clos dont le capital n'a pas été encaissé en totalité",
+                "Mise en service de la surveillance, relevé dans la base de production le "
+                        + LocalDateTime.now().format(FMT_HEURE) + ", clôtures depuis le "
+                        + date(dateOuNull(capitalDateDebut)) + ", crédits ouverts depuis le "
+                        + date(dateOuNull(capitalOuvertureDebut)) + ".");
+        h.append("<table style='border-collapse:collapse;font-size:13px;margin-bottom:14px'><tr>");
+        for (String e : new String[]{"Nature", "Crédits", "Capital non encaissé (GNF)"}) {
+            h.append(th(e));
+        }
+        h.append("</tr>");
+        for (var c : repository.parFamille(CAPITAL)) {
+            h.append("<tr>").append(cell(libelleFamille(c.cle())))
+                    .append(cell(String.valueOf(c.nombre())))
+                    .append(cell(montant(c.capital()))).append("</tr>");
+        }
+        h.append("</table>");
+        if (alertables.isEmpty()) {
+            h.append("<p>Aucun de ces crédits ne relève des natures surveillées par courriel.</p>");
+        } else {
+            h.append("<p style='margin:0 0 6px'><b>").append(alertables.size())
+                    .append("</b> relèvent des natures surveillées (les refinancements probables restent sur la page) ; ")
+                    .append("les prochains seront signalés à mesure qu'ils apparaissent :</p>")
+                    .append(tableauCapital(alertables));
+        }
+        return envoyer(JOB_CAPITAL, dsig, sujet, pied(h, CAPITAL).toString(), toutes.size());
     }
 
     private int alerter(String volet, List<CreditClotureResteDuDto> nouvelles) {
@@ -803,7 +979,22 @@ public class CreditClotureResteDuService {
                     "Relevé dans la base de production le " + LocalDateTime.now().format(FMT_HEURE)
                             + ". L'anomalie naît à un paiement : c'est juste après qu'elle se corrige le mieux.");
             corps.append(tableauSans(nouvelles));
-            return envoyer(JOB_SANS, habilites, objet, pied(corps, true).toString(), nouvelles.size());
+            return envoyer(JOB_SANS, habilites, objet, pied(corps, SANS).toString(), nouvelles.size());
+        }
+        if (CAPITAL.equals(volet)) {
+            List<Destinataire> habilites = destinatairesHabilites();
+            if (habilites.isEmpty()) {
+                log.warn("[CREDIT CAPITAL NON ENCAISSE] Aucun destinataire habilite avec e-mail : {} credit(s) non signale(s)",
+                        nouvelles.size());
+                return 0;
+            }
+            String objet = nouvelles.size() + " crédit(s) clos, capital non encaissé — "
+                    + LocalDateTime.now().format(FMT_HEURE);
+            StringBuilder corps = entete(nouvelles.size() + " crédit(s) clos dont le capital n'a pas été encaissé en totalité",
+                    "Relevé dans la base de production le " + LocalDateTime.now().format(FMT_HEURE)
+                            + ". Le crédit vient d'être clos : c'est le moment où le dossier se reconstitue le mieux.");
+            corps.append(tableauCapital(nouvelles));
+            return envoyer(JOB_CAPITAL, habilites, objet, pied(corps, CAPITAL).toString(), nouvelles.size());
         }
         List<Destinataire> dsig = destinatairesHabilites();
         if (dsig.isEmpty()) {
@@ -817,7 +1008,7 @@ public class CreditClotureResteDuService {
                 "Relevé dans la base de production le " + LocalDateTime.now().format(FMT_HEURE)
                         + ". Juste après la clôture, l'argent est souvent encore sur le compte de remboursement.");
         h.append(tableau(nouvelles));
-        return envoyer(JOB, dsig, sujet, pied(h, false).toString(), nouvelles.size());
+        return envoyer(JOB, dsig, sujet, pied(h, CLOTURE).toString(), nouvelles.size());
     }
 
     private int envoyer(String job, List<Destinataire> dsig, String sujet, String corps, int nbLignes) {
@@ -836,8 +1027,16 @@ public class CreditClotureResteDuService {
                 .append("<p style='color:#5C6B60;margin:0 0 14px'>").append(sous).append("</p>");
     }
 
-    private static StringBuilder pied(StringBuilder h, boolean sans) {
-        if (sans) {
+    private static StringBuilder pied(StringBuilder h, String volet) {
+        if (CAPITAL.equals(volet)) {
+            return h.append("<p style='color:#5C6B60;font-size:12px;margin-top:14px'>")
+                    .append("Ces crédits sont clos dans SAF et leur plan n'a plus d'échéance ouverte, mais le capital décaissé ")
+                    .append("n'apparaît encaissé en totalité ni dans les reçus ni dans les mouvements. ")
+                    .append("Le « capital non encaissé » est le montant décaissé moins le plus grand des deux totaux : ")
+                    .append("aucun des deux historiques de SAF n'étant complet, un crédit n'est retenu que si les deux concordent. ")
+                    .append("Chaque ligne est à vérifier sur pièces avant toute écriture. La régularisation se fait dans SAF.</p></div>");
+        }
+        if (SANS.equals(volet)) {
             return h.append("<p style='color:#5C6B60;font-size:12px;margin-top:14px'>")
                     .append("Ces crédits sont vivants dans SAF et portent un solde, mais leur plan de paiement n'a plus ")
                     .append("d'échéance pour l'appeler : ils ne paraissent jamais en retard et personne n'est relancé. ")
@@ -929,6 +1128,43 @@ public class CreditClotureResteDuService {
         return h.toString();
     }
 
+    /**
+     * Le detail du troisieme volet : ce qui a ete decaisse, ce que chacun des deux temoins montre
+     * encaisse, et ce qui manque.
+     */
+    static String tableauCapital(List<CreditClotureResteDuDto> lignes) {
+        StringBuilder h = new StringBuilder("<table style='border-collapse:collapse;font-size:13px'><tr>");
+        for (String e : new String[]{"Point de service", "Crédit", "Client", "Nature",
+                "Montant décaissé (GNF)", "Capital des reçus (GNF)", "Capital des mouvements (GNF)",
+                "Capital non encaissé (GNF)", "Clôturé le", "Dernier reçu", "Saisi par"}) {
+            h.append(th(e));
+        }
+        h.append("</tr>");
+        for (CreditClotureResteDuDto c : lignes.size() > MAX_LIGNES_COURRIEL
+                ? lignes.subList(0, MAX_LIGNES_COURRIEL) : lignes) {
+            h.append("<tr>")
+                    .append(cell(nvl(c.getDesAgencia()) + " (" + nvl(c.getCodAgencia()) + ")"))
+                    .append(cell(String.valueOf(c.getNumCredito())))
+                    .append(cell(nvl(c.getNomCliente()) + " (" + nvl(c.getCodCliente()) + ")"))
+                    .append("<td style='border:1px solid #D8DED8;padding:4px 8px;color:#B3261E;font-weight:bold'>")
+                    .append(libelleFamille(c.getFamille())).append("</td>")
+                    .append(cell(montant(c.getMonDecaisse())))
+                    .append(cell(montant(c.getCapitalPaye())))
+                    .append(cell(montant(c.getCapitalMouvements())))
+                    .append(cell(montant(c.getResteCapital())))
+                    .append(cell(date(c.getFecCancelacion())))
+                    .append(cell(date(c.getDernierRecu())))
+                    .append(cell(usager(c.getSaisiPar(), c.getNomSaisiPar())))
+                    .append("</tr>");
+        }
+        h.append("</table>");
+        if (lignes.size() > MAX_LIGNES_COURRIEL) {
+            h.append("<p style='color:#5C6B60;font-size:12px'>").append(lignes.size() - MAX_LIGNES_COURRIEL)
+                    .append(" autre(s) ligne(s) non détaillée(s) ici.</p>");
+        }
+        return h.toString();
+    }
+
     static String libelleFamille(String famille) {
         String f = famille == null ? "" : famille.trim().toUpperCase();
         return switch (f) {
@@ -942,6 +1178,9 @@ public class CreditClotureResteDuService {
             case CreditClotureResteDuDto.ECHEANCES_FERMEES -> "Échéances fermées, capital dû";
             case CreditClotureResteDuDto.ECHEANCES_A_ZERO -> "Échéances ouvertes à zéro";
             case CreditClotureResteDuDto.PLAN_EPUISE -> "Plan arrêté avant le terme";
+            case CreditClotureResteDuDto.ECHEANCE_NON_ENCAISSEE -> "Échéance non encaissée, clôture anticipée";
+            case CreditClotureResteDuDto.CLOS_SANS_PAIEMENT -> "Clos sans paiement";
+            case CreditClotureResteDuDto.PLAN_SOLDE_CAPITAL_DU -> "Capital non encaissé, plan soldé";
             default -> f.isEmpty() ? "(inconnue)" : f;
         };
     }
@@ -992,6 +1231,11 @@ public class CreditClotureResteDuService {
                 .monSaldo(l.monSaldo()).nbLignesPlan(l.nbLignesPlan())
                 .nbEcheancesPrevues(l.nbEcheancesPrevues()).capitalOuvert(l.capitalOuvert())
                 .derniereEcheance(l.derniereEcheance()).derniereFermeture(l.derniereFermeture())
+                .monDecaisse(l.monDecaisse()).capitalMouvements(l.capitalMouvements())
+                .dernierRecu(l.dernierRecu()).typeDernierRecu(l.typeDernierRecu())
+                .libelleDernierRecu(l.typeDernierRecu() == null ? null
+                        : CreditClotureResteDuRegle.libelleOperation(l.typeDernierRecu()))
+                .capitalPlanFerme(l.capitalPlanFerme())
                 .build();
     }
 

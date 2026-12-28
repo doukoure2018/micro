@@ -348,6 +348,29 @@ public class PortefeuilleController {
     }
 
     /**
+     * Credits clos dont le capital decaisse n'a pas ete encaisse en totalite, ni d'apres les
+     * recus ni d'apres les mouvements. Lecture de la PRODUCTION, forcee dans le depot.
+     */
+    @GetMapping("/credits-clos-capital-non-encaisse")
+    public ResponseEntity<List<io.digiservices.clients.portefeuille.CreditClotureResteDuDto>> getCreditsCapitalNonEncaisse(
+            @RequestParam("dateDebut") String dateDebut,
+            @RequestParam("ouvertureDebut") String ouvertureDebut,
+            @RequestParam("seuil") java.math.BigDecimal seuil) {
+        if (seuil == null || seuil.signum() < 0) {
+            throw new BlogAPIException(HttpStatus.BAD_REQUEST, "seuil attendu positif ou nul");
+        }
+        java.time.LocalDate debut;
+        java.time.LocalDate ouverture;
+        try {
+            debut = java.time.LocalDate.parse(dateDebut.trim());
+            ouverture = java.time.LocalDate.parse(ouvertureDebut.trim());
+        } catch (RuntimeException e) {
+            throw new BlogAPIException(HttpStatus.BAD_REQUEST, "dates attendues au format aaaa-mm-jj");
+        }
+        return ResponseEntity.ok(repository.findCreditsCapitalNonEncaisse(debut, ouverture, seuil));
+    }
+
+    /**
      * Le dossier d'un credit cloture avec reste du : echeances ouvertes, recus, derniere
      * operation, prelevement automatique, solde du compte. Lecture de la PRODUCTION.
      */

@@ -143,4 +143,15 @@ public class DossierCreditClotureSafDto {
      * {@link #capitalPaye} les compte, celui-ci non. Le volet SANS_ECHEANCIER se regle sur celui-ci.
      */
     private BigDecimal capitalPayeAgence;
+
+    // ---------------------------------------------------------------- volet CAPITAL_NON_ENCAISSE (V245)
+    /** Le montant decaisse ({@code PR_CREDITOS.MON_DESEMBOLSADO}). */
+    private BigDecimal monDecaisse;
+    /** Le capital des mouvements de paiement (types 4, 7, 11, 40) du credit DANS SON AGENCE. */
+    private BigDecimal capitalMouvementsAgence;
+    /** La date et le type du dernier recu de paiement du credit DANS SON AGENCE. */
+    private LocalDate dernierRecuAgence;
+    private Integer typeDernierRecuAgence;
+    /** Le capital reste inscrit sur des echeances fermees du plan, dans l'agence. */
+    private BigDecimal capitalPlanFerme;
 }

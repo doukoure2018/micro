@@ -212,6 +212,13 @@ export default [
         loadComponent: () => import('./credits-clotures-reste-du/credits-clotures-reste-du.component').then((c) => c.CreditsCloturesResteDuComponent)
     },
     {
+        // Troisième volet du même journal (V245) : le même écran, borné aux crédits clos dont le capital n'est pas encaissé.
+        path: 'credits-clos-capital-non-encaisse',
+        canActivate: [HabilitationGuard],
+        data: { breadcrumb: 'Crédits clos, capital non encaissé', rubriques: ['CREDITS_NEGATIFS', 'AUDIT_CAISSE'], volet: 'CAPITAL_NON_ENCAISSE' },
+        loadComponent: () => import('./credits-clotures-reste-du/credits-clotures-reste-du.component').then((c) => c.CreditsCloturesResteDuComponent)
+    },
+    {
         path: 'comptes-hors-agence',
         canActivate: [HabilitationGuard],
         data: { breadcrumb: 'Comptes hors agence', rubriques: ['CREDITS_NEGATIFS', 'AUDIT_CAISSE'] },

@@ -130,6 +130,7 @@ class CreditClotureResteDuSqlTest {
                     liste.add(new Filtres(null, null, null, null, null, recup, corriges, tout));
                     liste.add(new Filtres("CLOTURE", "CAPITAL_NON_REMBOURSE", "351", "MLSIDIBE", "DIALLO", recup, corriges, tout));
                     liste.add(new Filtres("SANS_ECHEANCIER", "PLAN_AMPUTE", "558", null, "551319", recup, corriges, tout));
+                    liste.add(new Filtres("CAPITAL_NON_ENCAISSE", "ECHEANCE_NON_ENCAISSEE", "102", null, "522014", recup, corriges, tout));
                     liste.add(new Filtres(null, null, null, null, "502515", recup, corriges, tout));
                 }
             }

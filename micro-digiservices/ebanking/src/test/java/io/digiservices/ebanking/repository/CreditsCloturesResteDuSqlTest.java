@@ -39,7 +39,8 @@ class CreditsCloturesResteDuSqlTest {
             PortefeuilleRepository.SQL_CLOTURE_DOSSIER_CREDIT,
             PortefeuilleRepository.SQL_CLOTURE_ECHEANCES_OUVERTES,
             PortefeuilleRepository.SQL_CLOTURE_RECUS,
-            PortefeuilleRepository.SQL_CREDITS_SANS_ECHEANCIER);
+            PortefeuilleRepository.SQL_CREDITS_SANS_ECHEANCIER,
+            PortefeuilleRepository.SQL_CREDITS_CAPITAL_NON_ENCAISSE);
 
     @Test
     @DisplayName("aucun mot-cle colle, dans les deux sens")
@@ -135,6 +136,56 @@ class CreditsCloturesResteDuSqlTest {
                 "les recus sont joints par agence");
         assertTrue(sql.contains("SELECT TOP 1 mv.") && sql.contains("SELECT TOP 1 bp."),
                 "derniere operation et prelevement : une seule ligne chacun");
+    }
+
+    // ==================== Credits clos, capital non encaisse (V245) ====================
+
+    @Test
+    @DisplayName("capital non encaisse : credits clos filtres AVANT la lecture des recus et des mouvements")
+    void capitalFiltreAvantLesTemoins() {
+        String sql = PortefeuilleRepository.SQL_CREDITS_CAPITAL_NON_ENCAISSE;
+        int filtre = sql.indexOf("C.IND_ESTADO = 'C' AND C.FEC_CANCELACION >= :dateDebut");
+        int recus = sql.indexOf("FROM PR.PR_RECIBOS");
+        int mouvements = sql.indexOf("FROM PR.PR_MOVIMIENTOS");
+        assertTrue(filtre > 0 && recus > filtre && mouvements > filtre,
+                "l'etat et la date de cloture doivent filtrer les credits avant les temoins");
+        assertTrue(sql.contains("C.FEC_APERTURA >= :ouvertureDebut"), "les credits anciens sont ecartes");
+    }
+
+    @Test
+    @DisplayName("capital non encaisse : le manque se mesure sur le PLUS GRAND des deux temoins")
+    void capitalDeuxTemoins() {
+        String sql = PortefeuilleRepository.SQL_CREDITS_CAPITAL_NON_ENCAISSE;
+        assertTrue(sql.contains("CASE WHEN t.CAPITAL_RECUS >= t.CAPITAL_MOUVEMENTS"), "le plus grand des deux");
+        assertTrue(sql.contains("THEN t.CAPITAL_RECUS ELSE t.CAPITAL_MOUVEMENTS END > :seuil"), "au-dela du seuil");
+        assertTrue(sql.contains("r.TIP_TRANSACCION <> 3"), "le recu de decaissement n'est pas un paiement");
+        assertTrue(sql.contains("v.TIP_TRANSACCION IN (4, 7, 11, 40)"),
+                "paiement, remboursement anticipe, type 11 et cloture anticipee portent du capital");
+        assertTrue(sql.contains("ISNULL(P.NB_OUVERTES, 0) = 0"),
+                "un credit qui garde une echeance ouverte est laisse au premier volet");
+    }
+
+    @Test
+    @DisplayName("capital non encaisse : recus, mouvements et plan sont lus dans l'agence du credit")
+    void capitalJointuresParAgence() {
+        String sql = PortefeuilleRepository.SQL_CREDITS_CAPITAL_NON_ENCAISSE;
+        // Un homonyme porte le meme numero dans une autre agence (704/487341 et 714/487341).
+        assertTrue(sql.contains("r.COD_EMPRESA = clos.COD_EMPRESA AND r.COD_AGENCIA = clos.COD_AGENCIA"), "recus");
+        assertTrue(sql.contains("v.COD_EMPRESA = clos.COD_EMPRESA AND v.COD_AGENCIA = clos.COD_AGENCIA"), "mouvements");
+        assertTrue(sql.contains("PP.COD_EMPRESA = t.COD_EMPRESA AND PP.COD_AGENCIA = t.COD_AGENCIA"), "plan");
+        assertTrue(sql.contains("PP.NUM_CUOTA <> 0"), "l'echeance 0 n'est pas une echeance");
+    }
+
+    @Test
+    @DisplayName("dossier : la verification du troisieme volet relit les deux temoins dans l'agence")
+    void dossierDuTroisiemeVolet() {
+        String sql = PortefeuilleRepository.SQL_CLOTURE_DOSSIER_CREDIT;
+        assertTrue(sql.contains("va.COD_AGENCIA = cr.COD_AGENCIA") && sql.contains("va.TIP_TRANSACCION IN (4, 7, 11, 40)"));
+        assertTrue(sql.contains("rd.COD_AGENCIA = cr.COD_AGENCIA"));
+        for (String colonne : List.of("MON_DESEMBOLSADO", "CAPITAL_MOUVEMENTS_AGENCE", "DERNIER_RECU_AGENCE",
+                "TYPE_DERNIER_RECU_AGENCE", "CAPITAL_PLAN_FERME")) {
+            assertTrue(sql.contains(colonne), "colonne attendue : " + colonne);
+        }
     }
 
     @Test

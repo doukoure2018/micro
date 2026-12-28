@@ -76,7 +76,9 @@ public class CreditClotureResteDuRepository {
                             famille, prelevement_partiel, recuperable_sur_compte, a_traiter,
                             saisi_par, nom_saisi_par, date_saisie, agent_credit, nom_agent_credit,
                             volet, ind_estado, mon_saldo, nb_lignes_plan, nb_echeances_prevues,
-                            capital_ouvert, derniere_echeance, derniere_fermeture)
+                            capital_ouvert, derniere_echeance, derniere_fermeture,
+                            mon_decaisse, capital_mouvements, dernier_recu, type_dernier_recu,
+                            capital_plan_ferme)
                         VALUES (
                             :codAgencia, :numCredito, :codCliente, :nomCliente, :desAgencia,
                             :tipCredito, :monCredito, :fecApertura, :fecVencimiento, :fecCancelacion,
@@ -87,7 +89,9 @@ public class CreditClotureResteDuRepository {
                             :famille, :prelevementPartiel, :recuperableSurCompte, :aTraiter,
                             :saisiPar, :nomSaisiPar, :dateSaisie, :agentCredit, :nomAgentCredit,
                             :volet, :indEstado, :monSaldo, :nbLignesPlan, :nbEcheancesPrevues,
-                            :capitalOuvert, :derniereEcheance, :derniereFermeture)
+                            :capitalOuvert, :derniereEcheance, :derniereFermeture,
+                            :monDecaisse, :capitalMouvements, :dernierRecu, :typeDernierRecu,
+                            :capitalPlanFerme)
                         RETURNING id
                         """), c, aTraiter)
                 .query(Long.class).single();
@@ -140,6 +144,11 @@ public class CreditClotureResteDuRepository {
                                capital_ouvert = :capitalOuvert,
                                derniere_echeance = :derniereEcheance,
                                derniere_fermeture = :derniereFermeture,
+                               mon_decaisse = COALESCE(:monDecaisse, mon_decaisse),
+                               capital_mouvements = :capitalMouvements,
+                               dernier_recu = :dernierRecu,
+                               type_dernier_recu = :typeDernierRecu,
+                               capital_plan_ferme = :capitalPlanFerme,
                                famille_changee_at = CASE WHEN famille <> :famille
                                                          THEN CURRENT_TIMESTAMP ELSE famille_changee_at END,
                                famille = :famille,
@@ -288,7 +297,9 @@ public class CreditClotureResteDuRepository {
                         boolean aTraiter,
                         String volet, String indEstado, BigDecimal monSaldo,
                         Integer nbLignesPlan, Integer nbEcheancesPrevues, BigDecimal capitalOuvert,
-                        LocalDate derniereEcheance, LocalDate derniereFermeture) {
+                        LocalDate derniereEcheance, LocalDate derniereFermeture,
+                        BigDecimal monDecaisse, BigDecimal capitalMouvements, LocalDate dernierRecu,
+                        Integer typeDernierRecu, BigDecimal capitalPlanFerme) {
     }
 
     /**
@@ -428,7 +439,11 @@ public class CreditClotureResteDuRepository {
                         entier(rs.getObject("nb_lignes_plan")), entier(rs.getObject("nb_echeances_prevues")),
                         rs.getBigDecimal("capital_ouvert"),
                         rs.getObject("derniere_echeance", LocalDate.class),
-                        rs.getObject("derniere_fermeture", LocalDate.class)))
+                        rs.getObject("derniere_fermeture", LocalDate.class),
+                        rs.getBigDecimal("mon_decaisse"), rs.getBigDecimal("capital_mouvements"),
+                        rs.getObject("dernier_recu", LocalDate.class),
+                        entier(rs.getObject("type_dernier_recu")),
+                        rs.getBigDecimal("capital_plan_ferme")))
                 .list();
     }
 
@@ -457,7 +472,8 @@ public class CreditClotureResteDuRepository {
             + "    FROM users u WHERE u.user_id = traite_par_user_id) AS traite_par,"
             + " traite_at, commentaire, a_traiter,"
             + " volet, ind_estado, mon_saldo, nb_lignes_plan, nb_echeances_prevues,"
-            + " capital_ouvert, derniere_echeance, derniere_fermeture"
+            + " capital_ouvert, derniere_echeance, derniere_fermeture,"
+            + " mon_decaisse, capital_mouvements, dernier_recu, type_dernier_recu, capital_plan_ferme"
             + " FROM credit_cloture_anomalie";
 
     static String sqlLignes(Filtres f) {
@@ -532,7 +548,7 @@ public class CreditClotureResteDuRepository {
                             String nomCliente, String famille, BigDecimal resteCapital,
                             BigDecimal resteTotal, LocalDate fecCancelacion, String saisiPar,
                             String nomSaisiPar, String traitePar, Long joursDepuis, int nbRelances,
-                            BigDecimal monSaldo) {
+                            BigDecimal monSaldo, BigDecimal monDecaisse) {
     }
 
     /**
@@ -552,7 +568,7 @@ public class CreditClotureResteDuRepository {
                         rs.getString("saisi_par"), rs.getString("nom_saisi_par"),
                         rs.getString("traite_par"),
                         entierLong(rs.getObject("jours_depuis")), rs.getInt("nb_relances"),
-                        rs.getBigDecimal("mon_saldo")))
+                        rs.getBigDecimal("mon_saldo"), rs.getBigDecimal("mon_decaisse")))
                 .list();
     }
 
@@ -569,7 +585,7 @@ public class CreditClotureResteDuRepository {
                 + "    FROM users u WHERE u.user_id = a.traite_par_user_id) AS traite_par,"
                 + " EXTRACT(DAY FROM (CURRENT_TIMESTAMP"
                 + "          - COALESCE(a.traite_at, a.detecte_at)))::BIGINT AS jours_depuis,"
-                + " a.nb_relances, a.mon_saldo"
+                + " a.nb_relances, a.mon_saldo, a.mon_decaisse"
                 + " FROM credit_cloture_anomalie a"
                 + " WHERE a.corrige_at IS NULL"
                 + "   AND a.volet = :volet"
@@ -661,6 +677,11 @@ public class CreditClotureResteDuRepository {
                 .param("nbEcheancesPrevues", c.getNbEcheancesPrevues())
                 .param("capitalOuvert", c.getCapitalOuvert())
                 .param("derniereEcheance", c.getDerniereEcheance())
-                .param("derniereFermeture", c.getDerniereFermeture());
+                .param("derniereFermeture", c.getDerniereFermeture())
+                .param("monDecaisse", c.getMonDecaisse())
+                .param("capitalMouvements", c.getCapitalMouvements())
+                .param("dernierRecu", c.getDernierRecu())
+                .param("typeDernierRecu", c.getTypeDernierRecu())
+                .param("capitalPlanFerme", c.getCapitalPlanFerme());
     }
 }
