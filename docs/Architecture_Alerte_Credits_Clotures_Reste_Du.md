@@ -175,7 +175,17 @@ Le même journal, le même écran et le même suivi portent un second volet, sou
 
 Un crédit **vivant** (état `D`) porte un solde, mais son plan de paiement n'a plus rien à appeler. Le retard se lit sur les échéances : ce crédit ne paraît donc jamais en retard, n'entre pas dans le PAR et personne n'est relancé.
 
-Mesure du 28/12/2026 sur la production : **342 crédits** sans aucune échéance ouverte (1,03 milliard GNF de solde) et **67 plans** arrêtés avant le terme, tous ouverts en 2025.
+Relevé du 28/12/2026 sur la production, par la requête même de digi : **346 crédits**, 1,09 milliard GNF de solde, en 23 secondes.
+
+| Nature | Crédits | Solde SAF | Capital sans échéance |
+|---|---|---|---|
+| Payé mais non soldé | 133 | 128,2 M | 0 |
+| Échéances manquantes | 100 | 469,7 M | 469,7 M |
+| Échéances fermées, capital dû | 97 | 430,8 M | 430,8 M |
+| Échéances ouvertes à zéro | 6 | 8,6 M | 7,8 M |
+| Plan arrêté avant le terme | 10 | 52,9 M | 34,2 M |
+
+Soit **213 crédits et 942,5 M** de capital qu'aucune échéance n'appelle. La mesure exploratoire du même jour annonçait 342 crédits sans échéance ouverte et 67 plans arrêtés avant le terme ; la requête n'en retient que 10 dans cette dernière nature. L'écart n'a pas été expliqué : soit les 67 comptaient des crédits sans échéance ouverte, déjà rangés ailleurs, soit leurs échéances ouvertes portent tout le solde, et la règle ne les retient pas.
 
 **La règle** (`CreditSansEcheancierRegle`, classe pure du module `clients`, jouée par ebanking sur la liste et par ecreditservice sur le dossier d'un crédit) : état `D`, solde supérieur au seuil (1 000 GNF), et l'un des trois constats :
 
@@ -191,9 +201,9 @@ Mesure du 28/12/2026 sur la production : **342 crédits** sans aucune échéance
 |---|---|---|
 | `PAYE_NON_SOLDE` « Payé mais non soldé » | les reçus couvrent le capital octroyé, SAF garde un solde et l'état `D` (336/541751) | non, page seule |
 | `PLAN_AMPUTE` « Échéances manquantes » | aucune échéance ouverte, moins de lignes que prévu (558/551319) | oui |
-| `ECHEANCES_FERMEES` « Échéances fermées, capital dû » | aucune échéance ouverte, plan complet (344/486888) | oui |
-| `ECHEANCES_A_ZERO` « Échéances ouvertes à zéro » | des échéances ouvertes qui ne portent rien (420/545386) | oui |
-| `PLAN_EPUISE` « Plan arrêté avant le terme » | plan incomplet déjà échu, une partie du solde sans échéance | oui |
+| `ECHEANCES_FERMEES` « Échéances fermées, capital dû » | aucune échéance ouverte, plan complet (344/486888, 420/503721) | oui |
+| `ECHEANCES_A_ZERO` « Échéances ouvertes à zéro » | des échéances ouvertes qui ne portent ni capital, ni intérêts, ni frais | oui |
+| `PLAN_EPUISE` « Plan arrêté avant le terme » | plan incomplet déjà échu, une partie du solde sans échéance (513/486980) | oui |
 
 **Capital sans échéance** = `MON_SALDO` moins le capital des échéances ouvertes. Il est rangé dans `reste_capital` et `reste_total` ; il vaut 0 pour un crédit payé mais non soldé, où rien n'est dû : le montant en cause est alors `mon_saldo`, conservé à part.
 
@@ -236,5 +246,8 @@ Le cron, la rubrique des destinataires et les délais de relance sont ceux du pr
 - **Aucun plan** : un crédit vivant sans aucune ligne au plan (14 le 28/12/2026) est retenu comme « Échéances manquantes ».
 - **Les plans complets dont les échéances ouvertes portent moins que le solde** ne sont pas retenus (écart total de 14,8 M le 28/12/2026) ; ceux qui portent plus que le solde (570 crédits) non plus.
 - **La liste des reçus du dossier** n'est pas filtrée par agence : elle peut montrer le reçu d'un crédit homonyme. Le capital payé affiché pour ce volet, lui, l'est.
-- **Durée** : la requête lit le plan des 30 000 crédits vivants. Elle n'a pas été chronométrée sur la production avant la mise en service ; `docs/detection cellule disparue/Verification_requete_lot1.sql` la lance à l'identique dans SSMS et donne sa durée.
+- **Durée** : la requête lit le plan des 30 000 crédits vivants ; elle a pris **23 s** dans SSMS le 28/12/2026 (`docs/detection cellule disparue/Verification_requete_lot1.sql`), pour une coupure à 110 s.
+- **Capital payé d'avance, intérêts encore dus** : une ligne ouverte qui ne porte plus de capital mais encore des intérêts, et dont l'échéance n'est pas arrivée, n'est pas retenue (420/545386 : 112,5 M de solde, une ligne sur quatre). C'est aussi l'état normal d'un crédit jeune à capital différé. Le crédit entre dans la règle si la ligne se ferme sans que le plan soit complété.
+- **Agent de crédit** : `COD_OFICIAL` est vide dans SAF pour ces crédits. Le courriel et l'écran nomment l'usager de saisie.
+- **Crédits sans aucun mouvement** : parmi les « Échéances manquantes », certains n'ont ni ligne au plan, ni reçu, ni mouvement, et un solde égal au montant octroyé (802/505679, 817/502611, 703/503663). Ils sont peut-être approuvés et jamais décaissés : à faire confirmer par l'exploitation SAF.
 

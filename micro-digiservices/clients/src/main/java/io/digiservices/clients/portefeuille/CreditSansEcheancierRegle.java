@@ -15,13 +15,13 @@ import static io.digiservices.clients.portefeuille.CreditClotureResteDuDto.VOLET
  *
  * <p>Un credit a l'etat {@code D} porte un solde, mais son plan de paiement n'a plus rien a
  * appeler : le credit n'aura jamais de retard dans les calculs (le retard se lit sur les
- * echeances), et personne ne sera relance. Mesure du 28/12/2026 sur la production : 342 credits,
- * 1,03 milliard GNF. Trois mecanismes ont ete lus dans SAF :</p>
+ * echeances), et personne ne sera relance. Releve du 28/12/2026 sur la production, par la requete
+ * meme de digi : 346 credits, 1,09 milliard GNF de solde. Trois mecanismes ont ete lus dans SAF :</p>
  * <ul>
  *   <li>558/551319 : la seule ligne du plan est payee d'avance, les echeances 2 a 13 n'existent
  *       pas ;</li>
- *   <li>344/486888 : un debit insuffisant ferme l'echeance (capital ecrit en negatif), le capital
- *       n'a jamais ete paye ;</li>
+ *   <li>344/486888 : un debit insuffisant ferme l'echeance (capital ecrit en negatif) ; les deux
+ *       echeances sont fermees et 25 M de capital restent dus ;</li>
  *   <li>336/541751 : le recu paie tout, l'echeance est fermee, mais le solde du credit ne bouge
  *       pas.</li>
  * </ul>
