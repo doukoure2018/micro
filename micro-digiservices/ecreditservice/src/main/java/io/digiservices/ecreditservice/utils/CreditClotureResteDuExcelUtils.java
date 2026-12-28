@@ -110,12 +110,108 @@ public final class CreditClotureResteDuExcelUtils {
         }
     }
 
+    /**
+     * Le classeur du second volet (V244) : les credits vivants dont le solde n'a plus d'echeance.
+     * Memes quatre feuilles ; les colonnes disent le solde SAF, ce que le plan appelle encore, et
+     * l'etat du plan.
+     */
+    public static byte[] classeurSansEcheancier(List<LigneDto> lignes, List<CompteurDto> parFamille,
+                                                List<CompteurDto> parAgence, List<CompteurDto> parUsager,
+                                                long totalStock) throws IOException {
+        try (Workbook wb = new XSSFWorkbook(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            Styles st = new Styles(wb);
+
+            Sheet f = wb.createSheet("Crédits");
+            int r = titre(f, st, lignes.size() + " crédit(s) vivant(s) sans échéancier",
+                    "Stock complet : " + totalStock + " crédit(s) ouverts dans le journal. Ces crédits sont vivants "
+                            + "dans SAF (état D) et portent un solde, mais leur plan de paiement n'a plus rien à appeler. "
+                            + "Capital sans échéance = solde SAF moins capital des échéances ouvertes. "
+                            + "La régularisation se fait dans SAF.");
+            String[] entetes = {"Point de service", "Code PS", "Crédit", "Client", "N° membre",
+                    "Nature", "Montant du crédit (GNF)", "Solde SAF (GNF)", "Capital des échéances ouvertes (GNF)",
+                    "Capital sans échéance (GNF)", "Lignes du plan", "Échéances prévues", "Échéances ouvertes",
+                    "Dernière échéance", "Dernière fermeture", "Ouvert le", "Terme",
+                    "Capital payé (GNF)", "Paiements", "Dernière opération", "Date dernière op.",
+                    "Montant dernière op. (GNF)", "Prélèvement dû (GNF)", "Prélèvement payé (GNF)",
+                    "Compte de remboursement", "Solde du compte (GNF)", "Couvert par le compte",
+                    "Saisi par (code)", "Saisi par (nom)", "Agent (code)", "Agent (nom)", "Détecté le",
+                    "À traiter", "Prise en charge par", "Depuis (jours)", "Commentaire"};
+            r = entetes(f, st, r, entetes);
+            for (LigneDto l : lignes) {
+                Row row = f.createRow(r++);
+                int c = 0;
+                cel(row, c++, l.getDesAgencia(), null);
+                cel(row, c++, l.getCodAgencia(), null);
+                nombre(row, c++, l.getNumCredito());
+                cel(row, c++, l.getNomCliente(), null);
+                cel(row, c++, l.getCodCliente(), null);
+                cel(row, c++, l.getFamilleLibelle(), st.alerte);
+                montant(row, c++, l.getMonCredito(), st.montant);
+                montant(row, c++, l.getMonSaldo(), st.montant);
+                montant(row, c++, l.getCapitalOuvert(), st.montant);
+                montant(row, c++, l.getResteCapital(), st.montant);
+                nombre(row, c++, l.getNbLignesPlan());
+                nombre(row, c++, l.getNbEcheancesPrevues());
+                nombre(row, c++, l.getNbEcheances());
+                cel(row, c++, jour(l.getDerniereEcheance()), null);
+                cel(row, c++, jour(l.getDerniereFermeture()), null);
+                cel(row, c++, jour(l.getFecApertura()), null);
+                cel(row, c++, jour(l.getFecVencimiento()), null);
+                montant(row, c++, l.getCapitalPaye(), st.montant);
+                nombre(row, c++, l.getNbPaiements());
+                cel(row, c++, l.getLibelleDerniereOp(), null);
+                cel(row, c++, jour(l.getDateDerniereOp()), null);
+                montant(row, c++, l.getMontantDerniereOp(), st.montant);
+                montant(row, c++, l.getPrelevementDu(), st.montant);
+                montant(row, c++, l.getPrelevementPaye(), st.montant);
+                cel(row, c++, l.getIdCuenta(), null);
+                montant(row, c++, l.getSoldeCompteRemb(), st.montant);
+                cel(row, c++, l.isRecuperableSurCompte() ? "Oui" : "Non", l.isRecuperableSurCompte() ? st.vert : null);
+                cel(row, c++, l.getSaisiPar(), null);
+                cel(row, c++, l.getNomSaisiPar(), null);
+                cel(row, c++, l.getAgentCredit(), null);
+                cel(row, c++, l.getNomAgentCredit(), null);
+                cel(row, c++, heure(l.getDetecteAt()), null);
+                cel(row, c++, l.isEstATraiter() ? "Oui" : "Non", null);
+                cel(row, c++, l.getTraitePar(), null);
+                nombre(row, c++, l.getJoursDepuisPriseEnCharge());
+                cel(row, c, l.getCommentaire(), null);
+            }
+            ExcelLargeurs.ajuster(f, entetes.length);
+
+            String[] colonnes = {"Crédits", "À traiter", "Couverts par le compte",
+                    "Capital sans échéance (GNF)", "Solde SAF (GNF)"};
+            feuilleSynthese(wb, st, "Par nature", "Nature", parFamille,
+                    "Les cinq natures. « Payé mais non soldé » ne déclenche pas de courriel : le crédit est payé, "
+                            + "c'est le solde affiché par SAF qui reste à corriger.", colonnes, true);
+            feuilleSynthese(wb, st, "Par point de service", "Point de service", parAgence,
+                    "Les points de service au plus gros capital sans échéance en premier.", colonnes, true);
+            feuilleSynthese(wb, st, "Par usager de saisie", "Usager SAF", parUsager,
+                    "L'usager qui a saisi le crédit dans SAF.", colonnes, true);
+
+            wb.write(out);
+            return out.toByteArray();
+        }
+    }
+
     private static void feuilleSynthese(Workbook wb, Styles st, String nom, String colonne,
                                         List<CompteurDto> lignes, String sous) {
+        feuilleSynthese(wb, st, nom, colonne, lignes, sous, new String[]{"Crédits", "À traiter",
+                "Récupérables sur le compte", "Reste dû (GNF)", "dont capital (GNF)"}, false);
+    }
+
+    /**
+     * @param sans vrai pour le second volet : la derniere colonne est le solde SAF cumule, le
+     *             reste du se limitant au capital sans echeance
+     */
+    private static void feuilleSynthese(Workbook wb, Styles st, String nom, String colonne,
+                                        List<CompteurDto> lignes, String sous, String[] colonnes,
+                                        boolean sans) {
         Sheet f = wb.createSheet(nom);
         int r = titre(f, st, nom, sous);
-        String[] entetes = {colonne, "Crédits", "À traiter", "Récupérables sur le compte",
-                "Reste dû (GNF)", "dont capital (GNF)"};
+        String[] entetes = new String[colonnes.length + 1];
+        entetes[0] = colonne;
+        System.arraycopy(colonnes, 0, entetes, 1, colonnes.length);
         r = entetes(f, st, r, entetes);
         for (CompteurDto c : lignes) {
             Row row = f.createRow(r++);
@@ -124,7 +220,7 @@ public final class CreditClotureResteDuExcelUtils {
             nombre(row, 2, c.getNbATraiter());
             nombre(row, 3, c.getNbRecuperables());
             montant(row, 4, c.getResteTotal(), st.montant);
-            montant(row, 5, c.getResteCapital(), st.montant);
+            montant(row, 5, sans ? c.getSoldeSaf() : c.getResteCapital(), st.montant);
         }
         ExcelLargeurs.ajuster(f, entetes.length);
     }

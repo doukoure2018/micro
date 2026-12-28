@@ -104,7 +104,15 @@ public class MonTableauRepository {
     public int creditsCloturesResteDuATraiter() {
         return compter("""
                 SELECT count(*) FROM credit_cloture_anomalie
-                 WHERE corrige_at IS NULL AND a_traiter
+                 WHERE corrige_at IS NULL AND a_traiter AND volet = 'CLOTURE'
+                """, Map.of());
+    }
+
+    /** Credits vivants sans echeancier a traiter (V244) : le second volet du meme journal. */
+    public int creditsSansEcheancierATraiter() {
+        return compter("""
+                SELECT count(*) FROM credit_cloture_anomalie
+                 WHERE corrige_at IS NULL AND a_traiter AND volet = 'SANS_ECHEANCIER'
                 """, Map.of());
     }
 

@@ -44,6 +44,7 @@ public class CreditClotureResteDuResource {
     /** La situation. Par defaut la liste ne montre que les cas a traiter ; les compteurs, tout. */
     @GetMapping
     public ResponseEntity<Response> situation(@NotNull Authentication authentication,
+                                              @RequestParam(name = "volet", required = false) String volet,
                                               @RequestParam(name = "famille", required = false) String famille,
                                               @RequestParam(name = "agence", required = false) String agence,
                                               @RequestParam(name = "saisiPar", required = false) String saisiPar,
@@ -52,7 +53,7 @@ public class CreditClotureResteDuResource {
                                               @RequestParam(name = "inclureCorriges", defaultValue = "false") boolean inclureCorriges,
                                               @RequestParam(name = "tout", defaultValue = "false") boolean tout,
                                               HttpServletRequest request) {
-        Filtres f = new Filtres(famille, agence, saisiPar, recherche, recuperables, inclureCorriges, tout);
+        Filtres f = new Filtres(volet, famille, agence, saisiPar, recherche, recuperables, inclureCorriges, tout);
         return ResponseEntity.ok(getResponse(request,
                 Map.of("situation", service.situation(authentication.getName(), f)),
                 "Crédits clôturés avec reste dû", OK));
@@ -99,8 +100,15 @@ public class CreditClotureResteDuResource {
                                             @PathVariable("id") Long id,
                                             HttpServletRequest request) {
         var dossier = service.dossier(authentication.getName(), id);
+        String volet = service.volet(id);
+        if (io.digiservices.clients.portefeuille.CreditClotureResteDuDto.VOLET_SANS_ECHEANCIER.equals(volet)) {
+            // Un credit vivant n'a rien a retablir : le retablissement rouvre un credit clos.
+            return ResponseEntity.ok(getResponse(request, Map.of("dossier", dossier, "volet", volet),
+                    "Dossier SAF du credit", OK));
+        }
         return ResponseEntity.ok(getResponse(request,
-                Map.of("dossier", dossier, "retablissement", service.simulerRetablissement(dossier),
+                Map.of("dossier", dossier, "volet", volet,
+                        "retablissement", service.simulerRetablissement(dossier),
                         "droitsRetablissement", retablissements.droits(authentication.getName(),
                                 dossier.getCodAgencia(), dossier.getNumCredito())),
                 "Dossier SAF du credit", OK));
@@ -186,6 +194,7 @@ public class CreditClotureResteDuResource {
 
     @GetMapping("/export")
     public ResponseEntity<byte[]> exporter(@NotNull Authentication authentication,
+                                           @RequestParam(name = "volet", required = false) String volet,
                                            @RequestParam(name = "famille", required = false) String famille,
                                            @RequestParam(name = "agence", required = false) String agence,
                                            @RequestParam(name = "saisiPar", required = false) String saisiPar,
@@ -193,9 +202,11 @@ public class CreditClotureResteDuResource {
                                            @RequestParam(name = "recuperables", defaultValue = "false") boolean recuperables,
                                            @RequestParam(name = "inclureCorriges", defaultValue = "false") boolean inclureCorriges,
                                            @RequestParam(name = "tout", defaultValue = "false") boolean tout) {
-        Filtres f = new Filtres(famille, agence, saisiPar, recherche, recuperables, inclureCorriges, tout);
+        Filtres f = new Filtres(volet, famille, agence, saisiPar, recherche, recuperables, inclureCorriges, tout);
         byte[] contenu = service.exporter(authentication.getName(), f);
-        String nom = "Credits_clotures_reste_du_" + LocalDate.now() + ".xlsx";
+        String nom = (io.digiservices.clients.portefeuille.CreditClotureResteDuDto.VOLET_SANS_ECHEANCIER
+                .equalsIgnoreCase(volet == null ? "" : volet.trim())
+                ? "Credits_vivants_sans_echeancier_" : "Credits_clotures_reste_du_") + LocalDate.now() + ".xlsx";
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.parseMediaType(
                 "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"));

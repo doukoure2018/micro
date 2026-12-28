@@ -17,7 +17,7 @@ Un crédit est en anomalie si :
 - il garde au moins une échéance à l'état `A` (hors échéance 0) ;
 - son reste total dépasse **strictement** le seuil, sans reste de capital ni d'intérêts négatif.
 
-**Reste dû** = somme de `SAL_PRINCIPAL`, `SAL_INT`, `SAL_COMISION` et `SAL_POLIZA` sur les **seules** échéances à l'état `A`. Sur une échéance à l'état `C`, ces colonnes reprennent les montants d'origine : il ne faut jamais les additionner.
+**Reste dû** = somme de `SAL_PRINCIPAL`, `SAL_INT`, `SAL_COMISION` et `SAL_POLIZA` sur les **seules** échéances à l'état `A`. Une échéance à l'état `C` porte en général zéro dans ces colonnes (mesure du 28/12/2026 : 43 094 échéances fermées sur 2 049 060 gardent du capital) ; elle garde ses montants d'origine quand le crédit a été soldé d'un coup, par un remboursement anticipé par exemple, car SAF ne remet alors pas le plan à zéro. Il ne faut donc jamais additionner les échéances fermées.
 
 Chaque crédit est rangé dans **une seule** famille, dans cet ordre de priorité :
 
@@ -166,3 +166,75 @@ L'écran « Crédits clôturés avec reste dû » est rangé sous « Crédits n�
 - **Clôture SAF** : un passage pendant la clôture est une pause, pas une panne.
 - **Doublons** : un crédit présent deux fois dans la liste n'est ouvert qu'une fois, et l'index unique partiel du journal reste en place.
 - **Lecture seule** : `CreditsCloturesResteDuSqlTest` vérifie qu'aucune requête SAF ne contient d'instruction d'écriture.
+
+## 7. Second volet : crédits vivants sans échéancier (V244, 28/12/2026)
+
+Le même journal, le même écran et le même suivi portent un second volet, sous la route `/dashboards/credits-sans-echeancier`.
+
+### Le principe
+
+Un crédit **vivant** (état `D`) porte un solde, mais son plan de paiement n'a plus rien à appeler. Le retard se lit sur les échéances : ce crédit ne paraît donc jamais en retard, n'entre pas dans le PAR et personne n'est relancé.
+
+Mesure du 28/12/2026 sur la production : **342 crédits** sans aucune échéance ouverte (1,03 milliard GNF de solde) et **67 plans** arrêtés avant le terme, tous ouverts en 2025.
+
+**La règle** (`CreditSansEcheancierRegle`, classe pure du module `clients`, jouée par ebanking sur la liste et par ecreditservice sur le dossier d'un crédit) : état `D`, solde supérieur au seuil (1 000 GNF), et l'un des trois constats :
+
+1. aucune échéance ouverte ;
+2. des échéances ouvertes qui ne portent plus ni capital, ni intérêts, ni frais ;
+3. un plan plus court que `CANT_CUOTAS` dont la dernière ligne est **déjà échue**, et qui laisse plus que le seuil sans échéance.
+
+**Ce qui n'est pas une anomalie.** SAF ne crée que la première ligne du plan à l'octroi et complète le plan à la première échéance : le 28/12/2026, 3 793 crédits de 2026 avaient une seule ligne, aucune échue. Un plan incomplet dont la dernière ligne n'est pas échue n'est donc pas retenu. Ce point reste à confirmer par l'exploitation SAF ; le crédit 558/551319, relu après le 08/01/2027, le dira.
+
+**Cinq natures**, une seule par crédit, dans cet ordre :
+
+| Nature | Constat | Courriel |
+|---|---|---|
+| `PAYE_NON_SOLDE` « Payé mais non soldé » | les reçus couvrent le capital octroyé, SAF garde un solde et l'état `D` (336/541751) | non, page seule |
+| `PLAN_AMPUTE` « Échéances manquantes » | aucune échéance ouverte, moins de lignes que prévu (558/551319) | oui |
+| `ECHEANCES_FERMEES` « Échéances fermées, capital dû » | aucune échéance ouverte, plan complet (344/486888) | oui |
+| `ECHEANCES_A_ZERO` « Échéances ouvertes à zéro » | des échéances ouvertes qui ne portent rien (420/545386) | oui |
+| `PLAN_EPUISE` « Plan arrêté avant le terme » | plan incomplet déjà échu, une partie du solde sans échéance | oui |
+
+**Capital sans échéance** = `MON_SALDO` moins le capital des échéances ouvertes. Il est rangé dans `reste_capital` et `reste_total` ; il vaut 0 pour un crédit payé mais non soldé, où rien n'est dû : le montant en cause est alors `mon_saldo`, conservé à part.
+
+### Ce qui diffère du premier volet
+
+- **Lecture SAF** : `GET /ebanking/portefeuille/credits-sans-echeancier?seuil=` (`SQL_CREDITS_SANS_ECHEANCIER`), production forcée, délai long. Le plan **et les reçus** sont joints avec `COD_AGENCIA` : `PR_RECIBOS` porte des reçus d'un autre crédit sous le même numéro (486888, agence 612). Le premier volet joint toujours les reçus sans l'agence : son comportement n'a pas été modifié.
+- **Journal** : colonne `volet` (`CLOTURE` par défaut, `SANS_ECHEANCIER`), unicité par volet, et sept colonnes de plus (`ind_estado`, `mon_saldo`, `nb_lignes_plan`, `nb_echeances_prevues`, `capital_ouvert`, `derniere_echeance`, `derniere_fermeture`).
+- **Rapprochement borné par volet** : `journalVide`, `ouvertes`, `cloreLesAbsents`, compteurs, synthèses, liste et relance prennent tous le volet. Les deux lectures se suivent dans la même tâche horaire, chacune dans son bloc : une lecture en échec ne referme rien, et le premier passage du second volet est un **état des lieux** unique, pas une rafale.
+- **Travaux** : `CREDIT_SANS_ECHEANCIER` et `CREDIT_SANS_ECHEANCIER_RELANCE` dans `alerte_execution` et `alerte_envoi`.
+- **Vérification à l'unité** : `CreditSansEcheancierVerdict`. Le dossier porte pour cela les échéances ouvertes et les reçus lus dans l'agence du crédit (`nbEcheancesAgence`, `capitalOuvertAgence`, `resteOuvertAgence`, `capitalPayeAgence`). Crédit clôturé ou solde ramené sous le seuil : régularisé ; crédit passé en contentieux ou radié : hors périmètre.
+- **Écran** : mêmes tuiles, synthèses, filtres, prise en charge et export ; trois colonnes changent (solde SAF, capital sans échéance, état du plan). Le rétablissement n'y est pas proposé et le serveur le refuse : il rouvre un crédit clos.
+- **Mon tableau** : une ligne « Crédits vivants sans échéancier » à côté de celle des crédits clôturés.
+
+### Où se trouve le code
+
+| Couche | Fichier |
+|---|---|
+| Règle partagée | `clients/.../portefeuille/CreditSansEcheancierRegle.java` |
+| Requête SAF et point d'entrée | `PortefeuilleRepository.SQL_CREDITS_SANS_ECHEANCIER`, `findCreditsSansEcheancier`, `PortefeuilleController` |
+| Vérification à la demande | `ecreditservice/.../service/CreditSansEcheancierVerdict.java` |
+| Surveillance, courriels, écran, export | les classes du premier volet, bornées par le volet |
+| Table | migration V244 |
+| Front | le composant du premier volet, sous la route `credits-sans-echeancier` (donnée de route `volet`) |
+| Tests | `CreditSansEcheancierRegleTest`, `CreditSansEcheancierVerdictTest`, et les tests du premier volet étendus |
+| Contrôle avant déploiement | `docs/detection cellule disparue/Verification_requete_lot1.sql` |
+
+### Réglages
+
+| Clé | Défaut | Rôle |
+|---|---|---|
+| `credit.sans-echeancier.actif` | `true` | éteint la lecture et la relance du second volet |
+| `credit.sans-echeancier.seuil-solde` | `1000` | solde en dessous duquel un crédit vivant n'est pas relevé |
+| `credit.sans-echeancier.familles-alerte` | `PLAN_AMPUTE,ECHEANCES_FERMEES,ECHEANCES_A_ZERO,PLAN_EPUISE` | natures signalées par courriel |
+
+Le cron, la rubrique des destinataires et les délais de relance sont ceux du premier volet (`credit.cloture.*`).
+
+### Limites à connaître
+
+- **Une ligne qui quitte la liste est refermée comme « corrigée »**, y compris si le crédit est passé en contentieux ou a été radié avec son solde. Le bouton de vérification, lui, distingue les deux cas.
+- **Aucun plan** : un crédit vivant sans aucune ligne au plan (14 le 28/12/2026) est retenu comme « Échéances manquantes ».
+- **Les plans complets dont les échéances ouvertes portent moins que le solde** ne sont pas retenus (écart total de 14,8 M le 28/12/2026) ; ceux qui portent plus que le solde (570 crédits) non plus.
+- **La liste des reçus du dossier** n'est pas filtrée par agence : elle peut montrer le reçu d'un crédit homonyme. Le capital payé affiché pour ce volet, lui, l'est.
+- **Durée** : la requête lit le plan des 30 000 crédits vivants. Elle n'a pas été chronométrée sur la production avant la mise en service ; `docs/detection cellule disparue/Verification_requete_lot1.sql` la lance à l'identique dans SSMS et donne sa durée.
+

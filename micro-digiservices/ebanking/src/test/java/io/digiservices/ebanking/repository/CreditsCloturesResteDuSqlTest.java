@@ -17,8 +17,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * <ul>
  *   <li>aucun mot-cle colle, dans les deux sens — {@link PortefeuilleSqlTest} ne regarde que le
  *       premier ;</li>
- *   <li>le reste ne somme que les echeances a l'etat A : sur une echeance a l'etat C, les
- *       colonnes {@code SAL_*} reprennent les montants d'origine ;</li>
+ *   <li>le reste ne somme que les echeances a l'etat A. Une echeance fermee porte en general
+ *       zero (mesure du 28/12/2026 : 43 094 echeances fermees sur 2 049 060 gardent du capital),
+ *       sauf quand le credit a ete solde d'un coup : le plan n'est alors pas remis a zero ;</li>
  *   <li>le filtre sur la cloture precede le calcul des restes ({@code PR_PLAN_PAGOS} est
  *       volumineuse) ;</li>
  *   <li>chaque jointure sur le credit porte aussi {@code COD_EMPRESA}, sauf
@@ -37,7 +38,8 @@ class CreditsCloturesResteDuSqlTest {
             PortefeuilleRepository.SQL_CREDITS_CLOTURES_RESTE_DU,
             PortefeuilleRepository.SQL_CLOTURE_DOSSIER_CREDIT,
             PortefeuilleRepository.SQL_CLOTURE_ECHEANCES_OUVERTES,
-            PortefeuilleRepository.SQL_CLOTURE_RECUS);
+            PortefeuilleRepository.SQL_CLOTURE_RECUS,
+            PortefeuilleRepository.SQL_CREDITS_SANS_ECHEANCIER);
 
     @Test
     @DisplayName("aucun mot-cle colle, dans les deux sens")
@@ -95,6 +97,54 @@ class CreditsCloturesResteDuSqlTest {
                 Pattern.CASE_INSENSITIVE);
         for (String sql : REQUETES) {
             assertFalse(ecriture.matcher(sql).find(), "une requete SAF ne doit jamais ecrire");
+        }
+    }
+
+    // ==================== Credits vivants sans echeancier (V244) ====================
+
+    @Test
+    @DisplayName("sans echeancier : credits vivants au solde superieur au seuil, filtres AVANT la lecture du plan")
+    void sansEcheancierFiltreAvantLePlan() {
+        String sql = PortefeuilleRepository.SQL_CREDITS_SANS_ECHEANCIER;
+        int filtre = sql.indexOf("C.IND_ESTADO = 'D' AND C.MON_SALDO > :seuil");
+        int plan = sql.indexOf("FROM PR.PR_PLAN_PAGOS");
+        assertTrue(filtre > 0 && plan > filtre, "l'etat et le solde doivent filtrer les credits avant le plan");
+        assertTrue(sql.contains("PP.NUM_CUOTA <> 0"), "l'echeance 0 n'est pas une echeance");
+    }
+
+    @Test
+    @DisplayName("sans echeancier : les trois constats de la regle, et jamais un plan incomplet non echu")
+    void sansEcheancierLesTroisConstats() {
+        String sql = PortefeuilleRepository.SQL_CREDITS_SANS_ECHEANCIER;
+        assertTrue(sql.contains("P.NB_OUVERTES = 0"), "aucune echeance ouverte");
+        assertTrue(sql.contains("P.RESTE_OUVERT <= 0"), "echeances ouvertes qui ne portent plus rien");
+        assertTrue(sql.contains("P.NB_LIGNES < vivants.CANT_CUOTAS AND P.DERNIERE_ECHEANCE < :aujourdhui"),
+                "un plan incomplet ne sort que si sa derniere ligne est deja echue");
+        assertTrue(sql.contains("vivants.MON_SALDO - P.CAPITAL_OUVERT > :seuil"),
+                "et s'il laisse plus que le seuil sans echeance");
+    }
+
+    @Test
+    @DisplayName("sans echeancier : le plan ET les recus sont lus dans l'agence du credit")
+    void sansEcheancierJointuresParAgence() {
+        String sql = PortefeuilleRepository.SQL_CREDITS_SANS_ECHEANCIER;
+        assertTrue(sql.contains("PP.COD_EMPRESA = vivants.COD_EMPRESA AND PP.COD_AGENCIA = vivants.COD_AGENCIA"),
+                "le plan est joint par agence");
+        // PR_RECIBOS porte des recus d'un autre credit sous le meme numero (486888, agence 612).
+        assertTrue(sql.contains("r.COD_EMPRESA = c.COD_EMPRESA AND r.COD_AGENCIA = c.COD_AGENCIA"),
+                "les recus sont joints par agence");
+        assertTrue(sql.contains("SELECT TOP 1 mv.") && sql.contains("SELECT TOP 1 bp."),
+                "derniere operation et prelevement : une seule ligne chacun");
+    }
+
+    @Test
+    @DisplayName("dossier : la verification du second volet lit les echeances et les recus de l'agence")
+    void dossierLuParAgence() {
+        String sql = PortefeuilleRepository.SQL_CLOTURE_DOSSIER_CREDIT;
+        assertTrue(sql.contains("PT.COD_AGENCIA = cr.COD_AGENCIA") && sql.contains("ra.COD_AGENCIA = cr.COD_AGENCIA"));
+        for (String colonne : List.of("NB_OUVERTES_AGENCE", "CAPITAL_OUVERT_AGENCE", "RESTE_OUVERT_AGENCE",
+                "CAPITAL_PAYE_AGENCE", "CANT_CUOTAS", "NB_LIGNES", "DERNIERE_ECHEANCE")) {
+            assertTrue(sql.contains(colonne), "colonne attendue : " + colonne);
         }
     }
 }

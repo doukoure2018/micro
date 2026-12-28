@@ -42,6 +42,26 @@ public class CreditClotureResteDuDto {
     public static final String INTERETS_NON_ENCAISSES = "INTERETS_NON_ENCAISSES";
     public static final String PLAN_NON_MIS_A_JOUR = "PLAN_NON_MIS_A_JOUR";
 
+    // Les deux volets du meme journal (V244). Un credit n'appartient qu'a un seul : le premier
+    // porte sur des credits clos (etat C), le second sur des credits vivants (etat D).
+    /** Credit clos par SAF, solde nul, alors que son plan garde des echeances ouvertes (V240). */
+    public static final String VOLET_CLOTURE = "CLOTURE";
+    /** Credit vivant qui porte un solde alors que son plan n'a plus rien a appeler (V244). */
+    public static final String VOLET_SANS_ECHEANCIER = "SANS_ECHEANCIER";
+
+    // Les cinq familles du volet SANS_ECHEANCIER, dans l'ordre de priorite
+    // (voir CreditSansEcheancierRegle).
+    /** Les recus couvrent tout le capital octroye, mais SAF garde un solde et ne clot pas le credit. */
+    public static final String PAYE_NON_SOLDE = "PAYE_NON_SOLDE";
+    /** Plus aucune echeance ouverte, et le plan a moins de lignes que le nombre d'echeances prevu. */
+    public static final String PLAN_AMPUTE = "PLAN_AMPUTE";
+    /** Toutes les echeances prevues existent et sont fermees, alors que du capital reste du. */
+    public static final String ECHEANCES_FERMEES = "ECHEANCES_FERMEES";
+    /** Des echeances restent ouvertes mais ne portent plus rien, alors que du capital reste du. */
+    public static final String ECHEANCES_A_ZERO = "ECHEANCES_A_ZERO";
+    /** Plan incomplet dont la derniere ligne est deja echue : une partie du solde n'a pas d'echeance. */
+    public static final String PLAN_EPUISE = "PLAN_EPUISE";
+
     // Le credit
     private String codAgencia;
     private String desAgencia;
@@ -100,4 +120,22 @@ public class CreditClotureResteDuDto {
     private boolean prelevementPartiel;
     /** Le compte de remboursement couvre le reste du : la regularisation est possible tout de suite. */
     private boolean recuperableSurCompte;
+
+    // ---------------------------------------------------------------- volet SANS_ECHEANCIER (V244)
+    /** {@link #VOLET_CLOTURE} ou {@link #VOLET_SANS_ECHEANCIER} ; absent = CLOTURE (lignes d'avant V244). */
+    private String volet;
+    /** L'etat du credit dans SAF ({@code PR_CREDITOS.IND_ESTADO}) : D pour un credit vivant. */
+    private String indEstado;
+    /** Le solde que SAF affiche pour le credit ({@code MON_SALDO}). */
+    private BigDecimal monSaldo;
+    /** Le nombre de lignes presentes dans le plan, hors echeance 0, quel que soit leur etat. */
+    private Integer nbLignesPlan;
+    /** Le nombre d'echeances prevu a l'octroi ({@code PR_CREDITOS.CANT_CUOTAS}). */
+    private Integer nbEcheancesPrevues;
+    /** Le capital encore porte par les echeances ouvertes du plan. */
+    private BigDecimal capitalOuvert;
+    /** La date de la derniere ligne du plan, ouverte ou non. */
+    private LocalDate derniereEcheance;
+    /** La date ou la derniere echeance a ete fermee : c'est le moment ou l'anomalie est nee. */
+    private LocalDate derniereFermeture;
 }
