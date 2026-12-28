@@ -897,7 +897,7 @@ public class CreditClotureResteDuService {
         StringBuilder h = new StringBuilder("<table style='border-collapse:collapse;font-size:13px'><tr>");
         for (String e : new String[]{"Point de service", "Crédit", "Client", "Nature",
                 "Montant du crédit (GNF)", "Solde SAF (GNF)", "Capital sans échéance (GNF)",
-                "Plan (lignes / prévues)", "Dernière échéance", "Dernière fermeture", "Agent de crédit"}) {
+                "Plan (lignes / prévues)", "Dernière échéance", "Dernière fermeture", "Saisi par"}) {
             h.append(th(e));
         }
         h.append("</tr>");
@@ -916,7 +916,9 @@ public class CreditClotureResteDuService {
                             + " / " + (c.getNbEcheancesPrevues() == null ? "?" : c.getNbEcheancesPrevues())))
                     .append(cell(date(c.getDerniereEcheance())))
                     .append(cell(date(c.getDerniereFermeture())))
-                    .append(cell(usager(c.getAgentCredit(), c.getNomAgentCredit())))
+                    // L'agent de credit (COD_OFICIAL) est vide dans SAF pour ces credits : l'usager
+                    // de saisie est le seul nom que la base donne.
+                    .append(cell(usager(c.getSaisiPar(), c.getNomSaisiPar())))
                     .append("</tr>");
         }
         h.append("</table>");

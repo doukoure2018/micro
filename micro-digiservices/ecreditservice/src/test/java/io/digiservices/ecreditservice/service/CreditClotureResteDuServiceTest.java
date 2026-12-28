@@ -234,7 +234,7 @@ class CreditClotureResteDuServiceTest {
                 .nbLignesPlan(1).nbEcheancesPrevues(13).nbEcheances(0).capitalOuvert(BigDecimal.ZERO)
                 .derniereEcheance(LocalDate.of(2027, 1, 8)).famille(famille)
                 .resteCapital(new BigDecimal(sansEcheance)).resteTotal(new BigDecimal(sansEcheance))
-                .agentCredit("AGENT1").nomAgentCredit("Agent Un")
+                .saisiPar("SKANDE558").nomSaisiPar("SAYON KANDE-558")
                 .build();
     }
 
@@ -305,7 +305,7 @@ class CreditClotureResteDuServiceTest {
                         vivant("558", 551319, CreditClotureResteDuDto.PLAN_AMPUTE, "22400000")))
                 .replace('\u00a0', ' ').replace('\u202f', ' ');
         for (String attendu : List.of("PS 558 (558)", "551319", "Échéances manquantes", "Solde SAF",
-                "22 400 000", "Capital sans échéance", "1 / 13", "08/01/2027", "Agent Un (AGENT1)")) {
+                "22 400 000", "Capital sans échéance", "1 / 13", "08/01/2027", "Saisi par", "SAYON KANDE-558 (SKANDE558)")) {
             assertTrue(html.contains(attendu), "le courriel doit contenir « " + attendu + " »");
         }
     }

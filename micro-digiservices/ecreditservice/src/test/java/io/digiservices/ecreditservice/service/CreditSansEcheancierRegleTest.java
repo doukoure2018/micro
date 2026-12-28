@@ -75,17 +75,25 @@ class CreditSansEcheancierRegleTest {
     @Test
     @DisplayName("558/551319 : la seule ligne est payee d'avance, les echeances 2 a 13 n'existent pas")
     void echeancesManquantes() {
-        assertTrue(anomalie("D", "22400000", 1, 0, "0", "0", 13, LocalDate.of(2027, 1, 8)));
+        assertTrue(anomalie("D", "22414841.50", 1, 0, "0", "0", 13, LocalDate.of(2027, 1, 8)));
         assertEquals(CreditClotureResteDuDto.PLAN_AMPUTE, CreditSansEcheancierRegle.famille(
-                m("24000000"), m("1600000"), SEUIL, 1, 0, m("0"), 13));
+                m("24000000"), m("1585158.50"), SEUIL, 1, 0, m("0"), 13));
     }
 
     @Test
-    @DisplayName("344/486888 : les deux echeances sont fermees, le capital n'a jamais ete paye")
+    @DisplayName("344/486888 : les deux echeances sont fermees, 25 M de capital restent dus sans echeance")
     void echeancesFermeesCapitalDu() {
-        assertTrue(anomalie("D", "50000000", 2, 0, "0", "0", 2, LocalDate.of(2026, 8, 24)));
+        assertTrue(anomalie("D", "25000000", 2, 0, "0", "0", 2, LocalDate.of(2026, 12, 28)));
         assertEquals(CreditClotureResteDuDto.ECHEANCES_FERMEES, CreditSansEcheancierRegle.famille(
-                m("50000000"), m("-4212851.86"), SEUIL, 2, 0, m("0"), 2));
+                m("50000000"), m("25000000"), SEUIL, 2, 0, m("0"), 2));
+    }
+
+    @Test
+    @DisplayName("420/503721 : une seule echeance prevue, fermee en 2025, 20,4 M toujours dus")
+    void echeanceUniqueFermee() {
+        assertTrue(anomalie("D", "20416666.67", 1, 0, "0", "0", 1, LocalDate.of(2025, 7, 23)));
+        assertEquals(CreditClotureResteDuDto.ECHEANCES_FERMEES, CreditSansEcheancierRegle.famille(
+                m("25000000"), m("4583333.33"), SEUIL, 1, 0, m("0"), 1));
     }
 
     @Test
@@ -100,11 +108,29 @@ class CreditSansEcheancierRegleTest {
     }
 
     @Test
-    @DisplayName("420/545386 : la seule ligne reste ouverte mais ne porte plus rien, 112,5 M sans echeance")
+    @DisplayName("une ligne reste ouverte mais ne porte plus rien : le solde n'a aucune echeance pour l'appeler")
     void echeanceOuverteAZero() {
-        assertTrue(anomalie("D", "112500000", 1, 1, "0", "0", 6, LocalDate.of(2027, 2, 10)));
+        assertTrue(anomalie("D", "7766666.67", 1, 1, "0", "0", 6, LocalDate.of(2027, 2, 10)));
         assertEquals(CreditClotureResteDuDto.ECHEANCES_A_ZERO, CreditSansEcheancierRegle.famille(
-                m("125000000"), m("12500000"), SEUIL, 1, 1, m("0"), 6));
+                m("9000000"), m("1233333.33"), SEUIL, 1, 1, m("0"), 6));
+    }
+
+    @Test
+    @DisplayName("420/545386 : capital de la ligne paye d'avance, interets encore dus, echeance a venir : pas retenu")
+    void capitalPayeDAvanceInteretsAVenir() {
+        // La ligne ouverte ne porte plus de capital mais encore des interets, et n'est pas echue :
+        // c'est l'etat d'un credit jeune. Il entrera dans la regle si la ligne se ferme sans suite.
+        assertFalse(anomalie("D", "112500000", 1, 1, "0", "4500000", 4, LocalDate.of(2027, 9, 30)));
+    }
+
+    @Test
+    @DisplayName("513/486980 : 6 lignes sur 8, toutes ouvertes et echues, 6 M du solde sans echeance")
+    void planArreteDossierReel() {
+        assertTrue(anomalie("D", "15000000", 6, 6, "9000000", "10945533.10", 8, LocalDate.of(2026, 7, 8)));
+        assertEquals(CreditClotureResteDuDto.PLAN_EPUISE, CreditSansEcheancierRegle.famille(
+                m("15000000"), m("0"), SEUIL, 6, 6, m("10945533.10"), 8));
+        assertEquals(0, m("6000000").compareTo(
+                CreditSansEcheancierRegle.capitalSansEcheance(m("15000000"), m("9000000"))));
     }
 
     @Test

@@ -90,10 +90,10 @@ class CreditSansEcheancierVerdictTest {
     void recusDUneAutreAgenceIgnores() {
         // capitalPaye (toutes agences) couvre le credit, capitalPayeAgence non : seul le second compte.
         var v = CreditSansEcheancierVerdict.verdict(dossier().codAgencia("344").numCredito(486888L)
-                .monCredito(m("50000000")).monSaldo(m("50000000")).nbLignesPlan(2).nbEcheancesPrevues(2)
-                .capitalPaye(m("50000000")).capitalPayeAgence(m("-4212851.86")).build(), JOUR, SEUIL);
+                .monCredito(m("50000000")).monSaldo(m("25000000")).nbLignesPlan(2).nbEcheancesPrevues(2)
+                .capitalPaye(m("50000000")).capitalPayeAgence(m("25000000")).build(), JOUR, SEUIL);
         assertEquals(CreditClotureResteDuDto.ECHEANCES_FERMEES, v.famille());
-        assertEquals(0, m("50000000").compareTo(v.resteTotal()));
+        assertEquals(0, m("25000000").compareTo(v.resteTotal()));
     }
 
     @Test
