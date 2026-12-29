@@ -83,6 +83,11 @@ export const appRoutes: Routes = [
         loadComponent: () => import('@/pages/public/ajout-point/ajout-point.component').then((c) => c.AjoutPointComponent)
     },
     {
+        // Page publique : téléchargement de l'application mobile des agents (V246)
+        path: 'application-mobile',
+        loadComponent: () => import('@/pages/public/application-mobile/application-mobile.component').then((c) => c.ApplicationMobileComponent)
+    },
+    {
         path: 'landing',
         loadComponent: () => import('@/pages/landing/landing').then((c) => c.Landing)
     },
