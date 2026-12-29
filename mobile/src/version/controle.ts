@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { AppState, Platform } from 'react-native';
 import * as Application from 'expo-application';
 import Constants from 'expo-constants';
+import * as Updates from 'expo-updates';
 import { api } from '@/api/client';
 import { jetonValide } from '@/auth/session';
 import { config } from '@/config';
@@ -89,9 +90,34 @@ export async function declarerLInstallation(): Promise<void> {
       versionCode: installe,
       plateforme: 'ANDROID',
       modele: Constants.deviceName ?? '',
+      // La date du code JavaScript qui tourne : celle de l'APK, ou celle de la derniere mise
+      // a jour a chaud appliquee. Deux telephones de meme version peuvent en differer.
+      contenuAt: Updates.createdAt ? Updates.createdAt.toISOString() : null,
     });
   } catch {
     // Jamais bloquant : la declaration repartira a la prochaine ouverture.
+  }
+}
+
+/**
+ * Les mises a jour a chaud : le code JavaScript seul, sans nouvel APK.
+ *
+ * <p>Au demarrage a froid, le systeme cherche deja un lot plus recent et le telecharge en
+ * arriere-plan. Mais un agent laisse son application ouverte des jours : on repose donc la
+ * question au retour au premier plan. Le lot telecharge n'est PAS applique sur-le-champ —
+ * recharger l'application au milieu d'une visite ferait perdre l'ecran en cours. Il prend
+ * effet a la prochaine ouverture, sans rien demander a l'agent.</p>
+ */
+async function chercherUnLot(): Promise<void> {
+  if (!Updates.isEnabled) return;
+  try {
+    const { isAvailable } = await Updates.checkForUpdateAsync();
+    if (isAvailable) {
+      await Updates.fetchUpdateAsync();
+      journal('version', 'mise a jour a chaud telechargee, appliquee a la prochaine ouverture');
+    }
+  } catch {
+    // Pas de reseau, serveur de mises a jour muet : la prochaine occasion reessaiera.
   }
 }
 
@@ -108,6 +134,7 @@ export function useControleDeVersion(connecte: boolean): EtatDeVersion {
     const verifier = () => {
       if (Date.now() - derniere.current < INTERVALLE_MS) return;
       derniere.current = Date.now();
+      void chercherUnLot();
       void demander().then((reponse) => {
         if (reponse) setEtat(reponse);
         // Sans reponse, la prochaine occasion repose la question sans attendre dix minutes.
