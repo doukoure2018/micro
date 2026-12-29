@@ -9,7 +9,9 @@
     "ios": "expo run:ios",
     "verifier": "tsc --noEmit",
     "doctor": "npx expo-doctor",
-    "empaqueter": "expo export --platform android"
+    "empaqueter": "expo export --platform android",
+    "maj:test": "EXPO_PUBLIC_ENV=test npx eas-cli@latest update --branch test --platform android",
+    "maj:prod": "EXPO_PUBLIC_ENV=prod npx eas-cli@latest update --branch production --platform android"
   },
   "dependencies": {
     "@expo/vector-icons": "^15.1.1",
@@ -34,6 +36,7 @@
     "expo-splash-screen": "^58.0.14",
     "expo-sqlite": "~58.0.17",
     "expo-task-manager": "~58.0.14",
+    "expo-updates": "~58.0.25",
     "expo-web-browser": "~58.0.8",
     "react": "19.3.0",
     "react-native": "0.88.1",

@@ -44,6 +44,36 @@ npx eas-cli@latest build --profile production --platform all      # magasins
 Les dossiers `android/` et `ios/` sont régénérés par `npx expo prebuild` et ignorés par git :
 rien ne s'y modifie à la main.
 
+## Diffuser : un APK, ou une mise à jour à chaud
+
+Deux voies mènent aux téléphones, et le choix ne dépend que d'une question : **le changement
+touche-t-il au code natif ?** (une dépendance ajoutée ou mise à jour, `app.json`, une permission,
+l'icône, la version d'Expo).
+
+| | Mise à jour à chaud | Nouvel APK |
+|---|---|---|
+| Quand | écrans, textes, calculs, correctifs : du JavaScript seul | tout changement natif |
+| Commande | `npm run maj:prod -- --message "ce qui change"` | `eas build --profile recette --platform android` |
+| Arrive | seule, à la deuxième ouverture de l'application | par la page `/application-mobile`, à installer |
+| Version | inchangée | **monter `version` dans `app.json`** avant de construire |
+
+**La règle qui tient tout : `runtimeVersion` suit `version` (`app.json`).** Une mise à jour à
+chaud n'est reçue que par les APK de la même version. Monter la version à chaque APK garantit
+qu'un lot écrit pour le nouveau code natif n'arrive jamais sur un ancien APK, où il planterait.
+À l'inverse, publier une mise à jour à chaud qui a besoin d'un module natif absent de l'APK en
+service casse l'application au démarrage : dans le doute, construire un APK.
+
+**Deux canaux** : `test` (profil `test`) et `production` (profils `recette` et `production`).
+Le canal est gravé dans l'APK, et c'est lui qui choisit le serveur visé (`src/config.ts`) : un
+APK de production parle à la production même si un lot a été publié avec la mauvaise variable.
+
+**Essayer avant de diffuser** : `npm run maj:test -- --message "…"`, ouvrir deux fois un APK de
+test, vérifier, puis seulement `maj:prod`. Une mise à jour ratée se retire en republiant la
+précédente : `npx eas-cli@latest update:republish --branch production`.
+
+L'écran « Application mobile — diffusion » de la plateforme montre, compte par compte, la
+version de l'APK et la date du code en service : c'est là qu'on voit si un lot est arrivé.
+
 ## Ce que porte l'application
 
 | Dossier | Rôle |

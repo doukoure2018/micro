@@ -3,6 +3,14 @@
     "name": "DIGI-CRG",
     "slug": "digicrg",
     "version": "1.1.0",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/5e0eb275-3576-4b87-a4d5-cec9e64c77e9",
+      "checkAutomatically": "ON_LOAD",
+      "fallbackToCacheTimeout": 0
+    },
     "orientation": "portrait",
     "scheme": "com.digiservices.digicrg",
     "userInterfaceStyle": "light",

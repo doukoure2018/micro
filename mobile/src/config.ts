@@ -1,3 +1,5 @@
+import * as Updates from 'expo-updates';
+
 /**
  * L'environnement vise, choisi a la construction et jamais devine.
  *
@@ -5,7 +7,26 @@
  * vraies donnees. C'est le reglage le plus sur, et c'est celui que les profils EAS
  * `development` et `test` posent explicitement.
  */
-const ENV = (process.env.EXPO_PUBLIC_ENV ?? 'test') as 'test' | 'prod';
+const ENV_DE_CONSTRUCTION = (process.env.EXPO_PUBLIC_ENV ?? 'test') as 'test' | 'prod';
+
+/**
+ * Le canal de mise a jour de l'APK installe l'emporte sur la variable de construction.
+ *
+ * Depuis les mises a jour a chaud, le code JavaScript n'arrive plus seulement dans un APK : il
+ * est aussi publie a part (`eas update`), et la variable EXPO_PUBLIC_ENV est figee au moment
+ * de CETTE publication. Une mise a jour publiee sans la variable viserait le serveur de test
+ * depuis les telephones de production : les agents se connecteraient a de fausses donnees, et
+ * leurs saisies partiraient au mauvais endroit. Le canal, lui, est grave dans l'APK et ne
+ * change pas avec une mise a jour : un APK du canal `production` parle a la production, quoi
+ * que dise le lot recu. Sans canal (Expo Go, construction de developpement), la variable decide.
+ */
+function environnementVise(): 'test' | 'prod' {
+  if (Updates.channel === 'production') return 'prod';
+  if (Updates.channel === 'test') return 'test';
+  return ENV_DE_CONSTRUCTION;
+}
+
+const ENV = environnementVise();
 
 type Environnement = {
   readonly nom: 'test' | 'prod';

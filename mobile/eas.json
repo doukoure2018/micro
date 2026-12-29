@@ -7,11 +7,20 @@
       "env": { "EXPO_PUBLIC_ENV": "test" }
     },
     "test": {
+      "channel": "test",
       "distribution": "internal",
       "android": { "buildType": "apk" },
       "env": { "EXPO_PUBLIC_ENV": "test" }
     },
+    "recette": {
+      "channel": "production",
+      "autoIncrement": true,
+      "distribution": "internal",
+      "android": { "buildType": "apk" },
+      "env": { "EXPO_PUBLIC_ENV": "prod" }
+    },
     "production": {
+      "channel": "production",
       "autoIncrement": true,
       "env": { "EXPO_PUBLIC_ENV": "prod" }
     }
