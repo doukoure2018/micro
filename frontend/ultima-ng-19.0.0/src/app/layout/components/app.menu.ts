@@ -790,6 +790,12 @@ export class AppMenu {
                     label: 'Réseau — Carte',
                     icon: 'pi pi-fw pi-map',
                     routerLink: ['/dashboards/reseau-carte']
+                },
+                // Dépôt et mise en ligne de l'APK servi par la page publique /application-mobile (V246)
+                {
+                    label: 'Application mobile — diffusion',
+                    icon: 'pi pi-fw pi-mobile',
+                    routerLink: ['/dashboards/application-mobile']
                 }
             );
         }

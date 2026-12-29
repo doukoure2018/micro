@@ -530,6 +530,11 @@ export default [
         loadComponent: () => import('./admin/reseau-geo/reseau-geo.component').then((c) => c.ReseauGeoComponent)
     },
     {
+        path: 'application-mobile',
+        data: { breadcrumb: 'Application mobile — diffusion' },
+        loadComponent: () => import('./admin/application-mobile/application-mobile-admin.component').then((c) => c.ApplicationMobileAdminComponent)
+    },
+    {
         path: 'reseau-carte',
         data: { breadcrumb: 'Réseau — Carte' },
         loadComponent: () => import('./admin/reseau-carte/reseau-carte.component').then((c) => c.ReseauCarteComponent)
