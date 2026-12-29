@@ -181,6 +181,11 @@ import { IResponse } from '@/interface/response';
                                 @if (l.versionNom) {
                                     {{ l.versionNom }}
                                     <span class="text-xs text-gray-500">{{ l.versionCode !== null ? 'code ' + l.versionCode : 'code inconnu' }}</span>
+                                    @if (l.contenuAt) {
+                                        <div class="text-xs text-gray-500" pTooltip="Date du code en service : celle de l'APK, ou de la dernière mise à jour à chaud reçue." tooltipPosition="bottom">
+                                            contenu du {{ l.contenuAt | date: 'dd/MM/yyyy HH:mm' }}
+                                        </div>
+                                    }
                                 } @else {
                                     —
                                 }

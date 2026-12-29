@@ -32,6 +32,8 @@ export interface LigneDuParc {
     versionCode: number | null;
     modele: string | null;
     dernierContactAt: string | null;
+    /** Date du code en service : celle de l'APK, ou de la dernière mise à jour à chaud. */
+    contenuAt: string | null;
     etat: 'A_JOUR' | 'A_METTRE_A_JOUR' | 'BLOQUEE' | 'NON_INSTALLEE';
 }
 
