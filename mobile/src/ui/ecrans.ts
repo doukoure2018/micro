@@ -17,6 +17,8 @@ const ECRANS: Record<string, string> = {
   equipe: '/equipe',
   agri: '/agri',
   notifications: '/notifications',
+  // L'annonce d'une nouvelle version : l'accueil, ou le bandeau de mise a jour attend.
+  application: '/',
 };
 
 export function cheminDeLEcran(

@@ -43,6 +43,7 @@ const LIBELLES: Record<string, string> = {
   SYNCHRONISATION: 'synchronisation',
   RECLAMATION: 'reclamations',
   DOSSIER: 'dossiers',
+  APPLICATION: 'application',
 };
 
 /**

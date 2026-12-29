@@ -18,6 +18,8 @@ import { couleurs } from '@/ui/theme';
 import { BoutonDeconnexion } from '@/ui/BoutonDeconnexion';
 import { BoutonNotifications } from '@/ui/BoutonNotifications';
 import { MenuPrincipal } from '@/ui/MenuPrincipal';
+import { MiseAJour } from '@/ui/MiseAJour';
+import { useControleDeVersion } from '@/version/controle';
 
 /**
  * L'ossature de l'application : ouvre la base locale, place l'agent sur le bon ecran, et
@@ -32,6 +34,9 @@ export default function Ossature() {
   const segments = useSegments();
   const router = useRouter();
   const chemin = usePathname();
+  // Une version plus recente est-elle en ligne ? Demande au serveur a l'ouverture et au retour
+  // au premier plan ; declare aussi au serveur la version installee ici (suivi du parc).
+  const version = useControleDeVersion(connecte);
 
   // Journal de developpement : chaque ecran ouvert, chaque changement de session, chaque
   // passage en arriere-plan, chaque lien qui rouvre l'application. Muet en production.
@@ -185,6 +190,9 @@ export default function Ossature() {
         <Stack.Screen name="agri/index" options={{ title: 'Collecte agricole' }} />
         <Stack.Screen name="agri/[cle]" options={{ title: 'Parcelle' }} />
       </Stack>
+      {/* Par-dessus les ecrans : plein ecran si la mise a jour est obligatoire, bandeau sinon.
+          Le bandeau attend le code PIN : il ne doit pas couvrir le clavier de saisie. */}
+      {version.etat === 'OBLIGATOIRE' || deverrouille ? <MiseAJour etat={version} /> : null}
     </SafeAreaProvider>
   );
 }
