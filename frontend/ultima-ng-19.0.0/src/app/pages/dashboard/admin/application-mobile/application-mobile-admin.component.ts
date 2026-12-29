@@ -1,4 +1,4 @@
-import { VersionMobile } from '@/interface/application-mobile';
+import { LigneDuParc, ParcMobile, VersionMobile } from '@/interface/application-mobile';
 import { ApplicationMobileService } from '@/service/application-mobile.service';
 import { CommonModule } from '@angular/common';
 import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
@@ -55,6 +55,14 @@ import { IResponse } from '@/interface/response';
                 <div class="border border-green-300 bg-green-50 dark:bg-green-900/20 rounded-lg p-3 mb-4 flex flex-wrap items-center gap-x-6 gap-y-1">
                     <span class="font-semibold">En ligne : version {{ v.versionNom }} (code {{ v.versionCode }})</span>
                     <span class="text-sm text-gray-600 dark:text-gray-300">{{ enMo(v.taille) }} Mo · depuis le {{ v.miseEnLigneAt | date: 'dd/MM/yyyy HH:mm' }} · {{ v.telechargements }} téléchargement(s)</span>
+                    <span class="text-sm text-gray-600 dark:text-gray-300">
+                        @if (v.annonceAt) {
+                            Annoncée le {{ v.annonceAt | date: 'dd/MM/yyyy HH:mm' }} ({{ v.annonceNotifications ?? 0 }} notification(s), {{ v.annonceSms ?? 0 }} SMS)
+                        } @else {
+                            Pas encore annoncée aux agents
+                        }
+                    </span>
+                    <button pButton icon="pi pi-megaphone" label="Annoncer aux agents" class="p-button-sm p-button-outlined ml-auto" (click)="ouvrirAnnonce(v)"></button>
                 </div>
             } @else if (!chargement()) {
                 <div class="border border-orange-300 bg-orange-50 dark:bg-orange-900/20 rounded-lg p-3 mb-4">
@@ -117,6 +125,103 @@ import { IResponse } from '@/interface/response';
                 </ng-template>
             </p-table>
         </div>
+
+        <!-- Le parc : qui a quelle version -->
+        @if (parc(); as p) {
+            <div class="card">
+                <div class="flex flex-wrap justify-between items-center gap-3 mb-2">
+                    <h2 class="text-xl font-bold m-0">Parc des téléphones</h2>
+                    @if (p.codeMinimum !== null) {
+                        <span class="text-sm text-gray-500">Version minimale exigée : code {{ p.codeMinimum }}. En dessous, l'application se bloque à l'ouverture.</span>
+                    } @else {
+                        <span class="text-sm text-gray-500">Aucune version n'est exigée : la mise à jour est seulement proposée.</span>
+                    }
+                </div>
+                <p class="text-sm text-gray-500 mb-4">La version installée est déclarée par le téléphone à chaque ouverture. Une application sans code connu date d'avant ce suivi : elle est à mettre à jour, et ne peut pas encore être bloquée.</p>
+
+                <div class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
+                    <div class="border border-surface rounded-lg p-3 cursor-pointer" [class.border-green-400]="filtre() === 'A_JOUR'" (click)="filtrer('A_JOUR')">
+                        <div class="text-2xl font-bold text-green-600">{{ p.aJour }}</div>
+                        <div class="text-sm text-gray-500">À jour</div>
+                    </div>
+                    <div class="border border-surface rounded-lg p-3 cursor-pointer" [class.border-orange-400]="filtre() === 'A_METTRE_A_JOUR'" (click)="filtrer('A_METTRE_A_JOUR')">
+                        <div class="text-2xl font-bold text-orange-500">{{ p.aMettreAJour }}</div>
+                        <div class="text-sm text-gray-500">À mettre à jour</div>
+                    </div>
+                    <div class="border border-surface rounded-lg p-3 cursor-pointer" [class.border-red-400]="filtre() === 'BLOQUEE'" (click)="filtrer('BLOQUEE')">
+                        <div class="text-2xl font-bold text-red-600">{{ p.bloquees }}</div>
+                        <div class="text-sm text-gray-500">Bloquées, sous le minimum</div>
+                    </div>
+                    <div class="border border-surface rounded-lg p-3 cursor-pointer" [class.border-gray-400]="filtre() === 'NON_INSTALLEE'" (click)="filtrer('NON_INSTALLEE')">
+                        <div class="text-2xl font-bold text-gray-600">{{ p.nonInstallees }}</div>
+                        <div class="text-sm text-gray-500">Agents de crédit sans l'application</div>
+                    </div>
+                </div>
+
+                <p-table [value]="lignesDuParc()" dataKey="userId" [paginator]="true" [rows]="25" styleClass="p-datatable-sm" sortField="nom" [sortOrder]="1">
+                    <ng-template pTemplate="header">
+                        <tr>
+                            <th pSortableColumn="nom">Compte <p-sortIcon field="nom"></p-sortIcon></th>
+                            <th pSortableColumn="pointVente">Point de service <p-sortIcon field="pointVente"></p-sortIcon></th>
+                            <th>État</th>
+                            <th pSortableColumn="versionCode">Version installée <p-sortIcon field="versionCode"></p-sortIcon></th>
+                            <th>Téléphone</th>
+                            <th pSortableColumn="dernierContactAt">Dernière ouverture <p-sortIcon field="dernierContactAt"></p-sortIcon></th>
+                        </tr>
+                    </ng-template>
+                    <ng-template pTemplate="body" let-l>
+                        <tr>
+                            <td>
+                                <div class="font-semibold">{{ l.nom }}</div>
+                                <div class="text-xs text-gray-500">{{ l.role }}</div>
+                            </td>
+                            <td>{{ l.pointVente || '—' }}</td>
+                            <td><p-tag [value]="libelleEtat[l.etat]" [severity]="severiteEtat[l.etat]"></p-tag></td>
+                            <td>
+                                @if (l.versionNom) {
+                                    {{ l.versionNom }}
+                                    <span class="text-xs text-gray-500">{{ l.versionCode !== null ? 'code ' + l.versionCode : 'code inconnu' }}</span>
+                                } @else {
+                                    —
+                                }
+                            </td>
+                            <td>{{ l.modele || '—' }}</td>
+                            <td>{{ l.dernierContactAt ? (l.dernierContactAt | date: 'dd/MM/yyyy HH:mm') : '—' }}</td>
+                        </tr>
+                    </ng-template>
+                    <ng-template pTemplate="emptymessage">
+                        <tr>
+                            <td colspan="6" class="text-center text-gray-500 py-6">Aucun compte dans cette catégorie.</td>
+                        </tr>
+                    </ng-template>
+                </p-table>
+            </div>
+        }
+
+        <!-- Annonce d'une version -->
+        <p-dialog header="Annoncer la version aux agents" [(visible)]="annonceOuverte" [modal]="true" [style]="{ width: '34rem' }">
+            @if (parc(); as p) {
+                <div class="flex flex-col gap-4">
+                    <p class="m-0">
+                        Une notification part dans l'application des <strong>{{ p.aMettreAJour + p.bloquees }}</strong> compte(s) qui ne sont pas à jour. Elle reste lisible dans leur centre de notifications.
+                    </p>
+                    <div class="flex items-start gap-2">
+                        <p-checkbox [(ngModel)]="annonceSms" [binary]="true" inputId="annonceSms"></p-checkbox>
+                        <label for="annonceSms">
+                            Envoyer aussi un SMS aux agents de crédit qui ne sont pas à jour ou n'ont pas l'application
+                            <span class="block text-xs text-gray-500">Jusqu'à {{ smsPossibles() }} SMS facturés par l'opérateur. Utile pour une première installation.</span>
+                        </label>
+                    </div>
+                    @if (annoncee()?.annonceAt) {
+                        <div class="text-sm text-orange-600">Cette version a déjà été annoncée le {{ annoncee()?.annonceAt | date: 'dd/MM/yyyy HH:mm' }} : les mêmes personnes seront prévenues une seconde fois.</div>
+                    }
+                </div>
+            }
+            <ng-template pTemplate="footer">
+                <button pButton label="Annuler" class="p-button-text" (click)="annonceOuverte = false"></button>
+                <button pButton label="Annoncer" icon="pi pi-megaphone" (click)="annoncer()"></button>
+            </ng-template>
+        </p-dialog>
 
         <!-- Dépôt d'un APK -->
         <p-dialog header="Déposer une version" [(visible)]="depotOuvert" [modal]="true" [style]="{ width: '34rem' }" [closable]="!envoi()" [closeOnEscape]="!envoi()">
@@ -185,6 +290,22 @@ export class ApplicationMobileAdminComponent implements OnInit {
     envoi = signal(false);
     avancement = signal(0);
 
+    parc = signal<ParcMobile | null>(null);
+    filtre = signal<LigneDuParc['etat'] | null>(null);
+    // Une liste calculée, jamais fabriquée dans le gabarit : le tableau garde la même référence.
+    lignesDuParc = computed(() => {
+        const etat = this.filtre();
+        const lignes = this.parc()?.lignes ?? [];
+        return etat ? lignes.filter((l) => l.etat === etat) : lignes;
+    });
+    smsPossibles = computed(() => (this.parc()?.lignes ?? []).filter((l) => l.role === 'AGENT_CREDIT' && l.etat !== 'A_JOUR' && !!l.telephone).length);
+    readonly libelleEtat: Record<string, string> = { A_JOUR: 'À jour', A_METTRE_A_JOUR: 'À mettre à jour', BLOQUEE: 'Bloquée', NON_INSTALLEE: 'Non installée' };
+    readonly severiteEtat: Record<string, 'success' | 'warn' | 'danger' | 'secondary'> = { A_JOUR: 'success', A_METTRE_A_JOUR: 'warn', BLOQUEE: 'danger', NON_INSTALLEE: 'secondary' };
+
+    annonceOuverte = false;
+    annonceSms = false;
+    annoncee = signal<VersionMobile | null>(null);
+
     retoucheOuverte = false;
     private retouchee: VersionMobile | null = null;
     notes = '';
@@ -196,6 +317,7 @@ export class ApplicationMobileAdminComponent implements OnInit {
 
     charger(): void {
         this.chargement.set(true);
+        this.chargerParc();
         this.service
             .versions()
             .pipe(takeUntilDestroyed(this.destroyRef))
@@ -208,6 +330,47 @@ export class ApplicationMobileAdminComponent implements OnInit {
                     this.chargement.set(false);
                     this.signalerErreur(message);
                 }
+            });
+    }
+
+    /** Le parc se recharge avec les versions : une mise en ligne change l'état de chaque compte. */
+    private chargerParc(): void {
+        this.service
+            .parc()
+            .pipe(takeUntilDestroyed(this.destroyRef))
+            .subscribe({
+                next: (reponse) => this.parc.set(((reponse.data as any)?.parc ?? null) as ParcMobile | null),
+                // Le parc est un complément : son absence ne doit pas masquer les versions.
+                error: () => this.parc.set(null)
+            });
+    }
+
+    filtrer(etat: LigneDuParc['etat']): void {
+        this.filtre.set(this.filtre() === etat ? null : etat);
+    }
+
+    ouvrirAnnonce(version: VersionMobile): void {
+        this.annoncee.set(version);
+        this.annonceSms = false;
+        this.annonceOuverte = true;
+    }
+
+    annoncer(): void {
+        const version = this.annoncee();
+        if (!version) {
+            return;
+        }
+        this.annonceOuverte = false;
+        this.service
+            .annoncer(version.id, this.annonceSms)
+            .pipe(takeUntilDestroyed(this.destroyRef))
+            .subscribe({
+                next: (reponse) => {
+                    const annonce = (reponse.data as any)?.annonce ?? { notifications: 0, sms: 0 };
+                    this.messages.add({ severity: 'success', summary: 'Version annoncée', detail: `${annonce.notifications} notification(s), ${annonce.sms} SMS en cours d'envoi.`, life: 8000 });
+                    this.charger();
+                },
+                error: (message) => this.signalerErreur(message)
             });
     }
 

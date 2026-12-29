@@ -15,7 +15,8 @@ import { VersionMobile } from '@/interface/application-mobile';
  */
 @Injectable({ providedIn: 'root' })
 export class ApplicationMobileService {
-    private readonly base = `${environment.apiBaseUrl}/ecredit/application-mobile/versions`;
+    private readonly racine = `${environment.apiBaseUrl}/ecredit/application-mobile`;
+    private readonly base = `${this.racine}/versions`;
     private readonly publique = `${environment.apiBaseUrl}/ecredit/public/application-mobile`;
     private readonly http = inject(HttpClient);
 
@@ -45,6 +46,16 @@ export class ApplicationMobileService {
 
     retoucher(id: number, notes: string | null, obligatoire: boolean): Observable<IResponse> {
         return this.http.put<IResponse>(`${this.base}/${id}`, { notes, obligatoire }).pipe(catchError(this.handleError));
+    }
+
+    /** Qui a quelle version : le parc des téléphones, compte par compte. */
+    parc(): Observable<IResponse> {
+        return this.http.get<IResponse>(`${this.racine}/parc`).pipe(catchError(this.handleError));
+    }
+
+    /** Annonce la version en ligne à ceux qui ne sont pas à jour : notification, et SMS si demandé. */
+    annoncer(id: number, sms: boolean): Observable<IResponse> {
+        return this.http.post<IResponse>(`${this.base}/${id}/annonce`, { sms }).pipe(catchError(this.handleError));
     }
 
     supprimer(id: number): Observable<IResponse> {
