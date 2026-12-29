@@ -48,13 +48,15 @@ public final class MobileVersionDtos {
     }
 
     /** Ce que le téléphone dit de lui à chaque ouverture : la version réellement installée. */
-    public record InstallationDeclaree(String versionNom, Integer versionCode, String plateforme, String modele) {
+    public record InstallationDeclaree(String versionNom, Integer versionCode, String plateforme, String modele,
+                                       OffsetDateTime contenuAt) {
     }
 
     /**
      * Un compte dans le parc. {@code etat} : A_JOUR, A_METTRE_A_JOUR, BLOQUEE (sous la version
      * minimale exigée) ou NON_INSTALLEE (agent de crédit actif qui n'a jamais ouvert l'application).
      * {@code versionCode} vide avec une version nommée = application d'avant le suivi du parc.
+     * {@code contenuAt} : la date du code qui tourne, APK ou dernière mise à jour à chaud (V248).
      */
     public record LigneDuParc(
             Long userId,
@@ -66,6 +68,7 @@ public final class MobileVersionDtos {
             Integer versionCode,
             String modele,
             OffsetDateTime dernierContactAt,
+            OffsetDateTime contenuAt,
             String etat) {
     }
 

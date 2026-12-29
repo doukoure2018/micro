@@ -79,7 +79,7 @@ public class MobileParcService {
                     l.get("user_id") instanceof Number n ? n.longValue() : null,
                     (String) l.get("nom"), (String) l.get("role"), (String) l.get("point_vente"),
                     (String) l.get("phone"), (String) l.get("version_nom"), code, (String) l.get("modele"),
-                    instant(l.get("dernier_contact_at")), etat));
+                    instant(l.get("dernier_contact_at")), instant(l.get("contenu_at")), etat));
         }
         return new Parc(enLigne, minimum, aJour, aMettreAJour, bloquees, nonInstallees, lignes);
     }

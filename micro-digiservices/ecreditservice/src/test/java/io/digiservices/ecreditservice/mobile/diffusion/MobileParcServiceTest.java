@@ -119,10 +119,10 @@ class MobileParcServiceTest {
 
     @Test
     void uneDeclarationSansCodeEstIgnoree() {
-        service.declarer(1L, new InstallationDeclaree("1.0.0", null, "ANDROID", "A17"));
+        service.declarer(1L, new InstallationDeclaree("1.0.0", null, "ANDROID", "A17", null));
         verify(repository, never()).declarerInstallation(any(), any());
 
-        service.declarer(1L, new InstallationDeclaree("1.0.0", 4, "ANDROID", "A17"));
+        service.declarer(1L, new InstallationDeclaree("1.0.0", 4, "ANDROID", "A17", null));
         verify(repository).declarerInstallation(eq(1L), any());
     }
 

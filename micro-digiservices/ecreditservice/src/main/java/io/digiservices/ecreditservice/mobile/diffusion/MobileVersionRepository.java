@@ -125,17 +125,19 @@ public class MobileVersionRepository {
 
     public void declarerInstallation(Long userId, InstallationDeclaree i) {
         jdbcClient.sql("""
-                        INSERT INTO mobile_installation (user_id, version_nom, version_code, plateforme, modele)
-                        VALUES (:user, :nom, :code, :plateforme, :modele)
+                        INSERT INTO mobile_installation (user_id, version_nom, version_code, plateforme, modele, contenu_at)
+                        VALUES (:user, :nom, :code, :plateforme, :modele, :contenu)
                         ON CONFLICT (user_id) DO UPDATE
                            SET version_nom = EXCLUDED.version_nom,
                                version_code = EXCLUDED.version_code,
                                plateforme = EXCLUDED.plateforme,
                                modele = EXCLUDED.modele,
+                               contenu_at = EXCLUDED.contenu_at,
                                dernier_contact_at = CURRENT_TIMESTAMP
                         """)
                 .param("user", userId).param("nom", court(i.versionNom(), 40)).param("code", i.versionCode())
                 .param("plateforme", court(i.plateforme(), 16)).param("modele", court(i.modele(), 80))
+                .param("contenu", i.contenuAt(), java.sql.Types.TIMESTAMP_WITH_TIMEZONE)
                 .update();
     }
 
@@ -151,7 +153,7 @@ public class MobileVersionRepository {
                                TRIM(COALESCE(u.first_name,'') || ' ' || COALESCE(u.last_name,'')) AS nom,
                                r.name AS role, pv.libele AS point_vente, u.phone,
                                COALESCE(i.version_nom, a.version_app) AS version_nom,
-                               i.version_code,
+                               i.version_code, i.contenu_at,
                                COALESCE(i.modele, a.modele) AS modele,
                                COALESCE(i.dernier_contact_at, a.dernier_contact_at) AS dernier_contact_at,
                                (i.user_id IS NOT NULL OR a.user_id IS NOT NULL) AS installee
