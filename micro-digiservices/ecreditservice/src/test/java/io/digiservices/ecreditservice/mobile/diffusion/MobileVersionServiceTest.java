@@ -166,7 +166,7 @@ class MobileVersionServiceTest {
 
     private static VersionVue version(Long id, String statut, long taille) {
         return new VersionVue(id, statut, null, null, null, null, false, "app.apk", taille, null, 0,
-                "Essai", null, null, null);
+                "Essai", null, null, null, null, null, null, null);
     }
 
     private static ByteArrayInputStream flux(byte[] contenu, int de, int a) {

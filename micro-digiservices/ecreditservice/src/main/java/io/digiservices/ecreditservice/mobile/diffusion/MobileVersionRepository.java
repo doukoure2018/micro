@@ -1,11 +1,13 @@
 package io.digiservices.ecreditservice.mobile.diffusion;
 
+import io.digiservices.ecreditservice.mobile.diffusion.MobileVersionDtos.InstallationDeclaree;
 import io.digiservices.ecreditservice.mobile.diffusion.MobileVersionDtos.VersionVue;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 /** La table {@code mobile_version} (V246), et rien d'autre. */
@@ -16,7 +18,8 @@ public class MobileVersionRepository {
     private static final String COLONNES = """
             SELECT id, statut, version_nom, version_code, paquet, notes, obligatoire, nom_fichier,
                    taille, sha256, telechargements, depose_par, depose_at,
-                   mise_en_ligne_par, mise_en_ligne_at
+                   mise_en_ligne_par, mise_en_ligne_at,
+                   annonce_at, annonce_par, annonce_notifications, annonce_sms
               FROM mobile_version
             """;
 
@@ -97,5 +100,95 @@ public class MobileVersionRepository {
 
     public void supprimer(Long id) {
         jdbcClient.sql("DELETE FROM mobile_version WHERE id = :id").param("id", id).update();
+    }
+
+    // ------------------------------------------------------------------ le minimum exigé
+
+    /**
+     * Le plus grand code parmi les versions « obligatoires » qui ont été mises en ligne, sans
+     * dépasser la version servie : après un retour en arrière, on n'exige pas une version que
+     * la page ne propose plus. Vide s'il n'y a rien en ligne ou rien d'obligatoire.
+     */
+    public Optional<Integer> codeMinimum() {
+        return jdbcClient.sql("""
+                        SELECT MAX(v.version_code)
+                          FROM mobile_version v
+                         WHERE v.obligatoire AND v.mise_en_ligne_at IS NOT NULL
+                           AND v.version_code <= (SELECT e.version_code FROM mobile_version e
+                                                   WHERE e.statut = 'EN_LIGNE')
+                        """)
+                .query((rs, n) -> rs.getObject(1) instanceof Number nombre ? nombre.intValue() : null)
+                .list().stream().filter(java.util.Objects::nonNull).findFirst();
+    }
+
+    // ------------------------------------------------------------------ le parc
+
+    public void declarerInstallation(Long userId, InstallationDeclaree i) {
+        jdbcClient.sql("""
+                        INSERT INTO mobile_installation (user_id, version_nom, version_code, plateforme, modele)
+                        VALUES (:user, :nom, :code, :plateforme, :modele)
+                        ON CONFLICT (user_id) DO UPDATE
+                           SET version_nom = EXCLUDED.version_nom,
+                               version_code = EXCLUDED.version_code,
+                               plateforme = EXCLUDED.plateforme,
+                               modele = EXCLUDED.modele,
+                               dernier_contact_at = CURRENT_TIMESTAMP
+                        """)
+                .param("user", userId).param("nom", court(i.versionNom(), 40)).param("code", i.versionCode())
+                .param("plateforme", court(i.plateforme(), 16)).param("modele", court(i.modele(), 80))
+                .update();
+    }
+
+    /**
+     * Les comptes actifs qui ont l'application, plus les agents de crédit actifs qui ne l'ont
+     * pas. La version vient de {@code mobile_installation} ; à défaut, du dernier appareil
+     * déclaré pour les notifications (V209), qui ne connaît que le nom de la version : ce sont
+     * les applications installées avant ce suivi.
+     */
+    public List<Map<String, Object>> parc() {
+        return jdbcClient.sql("""
+                        SELECT u.user_id,
+                               TRIM(COALESCE(u.first_name,'') || ' ' || COALESCE(u.last_name,'')) AS nom,
+                               r.name AS role, pv.libele AS point_vente, u.phone,
+                               COALESCE(i.version_nom, a.version_app) AS version_nom,
+                               i.version_code,
+                               COALESCE(i.modele, a.modele) AS modele,
+                               COALESCE(i.dernier_contact_at, a.dernier_contact_at) AS dernier_contact_at,
+                               (i.user_id IS NOT NULL OR a.user_id IS NOT NULL) AS installee
+                          FROM users u
+                          JOIN user_roles ur ON ur.user_id = u.user_id
+                          JOIN roles r ON r.role_id = ur.role_id
+                          LEFT JOIN pointvente pv ON pv.id = u.pointvente_id
+                          LEFT JOIN mobile_installation i ON i.user_id = u.user_id
+                          LEFT JOIN LATERAL (
+                                SELECT am.user_id, am.version_app, am.modele, am.dernier_contact_at
+                                  FROM appareil_mobile am
+                                 WHERE am.user_id = u.user_id AND am.actif
+                                 ORDER BY am.dernier_contact_at DESC
+                                 LIMIT 1) a ON TRUE
+                         WHERE COALESCE(u.enabled, FALSE) AND COALESCE(u.account_non_locked, FALSE)
+                           AND (i.user_id IS NOT NULL OR a.user_id IS NOT NULL OR r.name = 'AGENT_CREDIT')
+                         ORDER BY nom
+                        """)
+                .query().listOfRows();
+    }
+
+    public void tracerAnnonce(Long id, String par, int notifications, int sms) {
+        jdbcClient.sql("""
+                        UPDATE mobile_version
+                           SET annonce_at = CURRENT_TIMESTAMP, annonce_par = :par,
+                               annonce_notifications = :notifications, annonce_sms = :sms
+                         WHERE id = :id
+                        """)
+                .param("id", id).param("par", par).param("notifications", notifications).param("sms", sms)
+                .update();
+    }
+
+    private static String court(String texte, int longueur) {
+        if (texte == null || texte.isBlank()) {
+            return null;
+        }
+        String propre = texte.strip();
+        return propre.length() > longueur ? propre.substring(0, longueur) : propre;
     }
 }

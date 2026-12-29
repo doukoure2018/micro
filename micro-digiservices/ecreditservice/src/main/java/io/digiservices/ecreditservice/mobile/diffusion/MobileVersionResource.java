@@ -4,6 +4,7 @@ import io.digiservices.clients.UserClient;
 import io.digiservices.clients.domain.User;
 import io.digiservices.ecreditservice.domain.Response;
 import io.digiservices.ecreditservice.exception.ApiException;
+import io.digiservices.ecreditservice.mobile.diffusion.MobileVersionDtos.AnnonceDemandee;
 import io.digiservices.ecreditservice.mobile.diffusion.MobileVersionDtos.DepotOuvert;
 import io.digiservices.ecreditservice.mobile.diffusion.MobileVersionDtos.Retouche;
 import jakarta.servlet.http.HttpServletRequest;
@@ -35,14 +36,15 @@ import static org.springframework.http.HttpStatus.OK;
  * <p>Le préfixe n'est pas {@code /ecredit/mobile} : celui-là est la voie des téléphones.</p>
  */
 @RestController
-@RequestMapping("/ecredit/application-mobile/versions")
+@RequestMapping("/ecredit/application-mobile")
 @RequiredArgsConstructor
 public class MobileVersionResource {
 
     private final MobileVersionService service;
     private final UserClient userClient;
+    private final MobileParcService parc;
 
-    @GetMapping
+    @GetMapping("/versions")
     public ResponseEntity<Response> lister(@NotNull Authentication authentication, HttpServletRequest request) {
         exigerAdministrateur(authentication);
         return ResponseEntity.ok(getResponse(request, Map.of("versions", service.lister()),
@@ -50,7 +52,7 @@ public class MobileVersionResource {
     }
 
     /** Ouvre un dépôt ; le fichier suit par morceaux. */
-    @PostMapping
+    @PostMapping("/versions")
     public ResponseEntity<Response> ouvrir(@NotNull Authentication authentication,
                                            @RequestBody DepotOuvert depot, HttpServletRequest request) {
         Long id = service.ouvrir(depot, nom(exigerAdministrateur(authentication)));
@@ -59,7 +61,7 @@ public class MobileVersionResource {
     }
 
     /** Un morceau du fichier, corps brut. La réponse dit toujours où en est le serveur. */
-    @PutMapping(value = "/{id}/morceaux", consumes = MediaType.APPLICATION_OCTET_STREAM_VALUE)
+    @PutMapping(value = "/versions/{id}/morceaux", consumes = MediaType.APPLICATION_OCTET_STREAM_VALUE)
     public ResponseEntity<Response> recevoir(@NotNull Authentication authentication,
                                              @PathVariable Long id, @RequestParam long position,
                                              HttpServletRequest request) throws IOException {
@@ -68,7 +70,7 @@ public class MobileVersionResource {
         return ResponseEntity.ok(getResponse(request, Map.of("recu", recu), "Morceau reçu", OK));
     }
 
-    @PostMapping("/{id}/cloture")
+    @PostMapping("/versions/{id}/cloture")
     public ResponseEntity<Response> clore(@NotNull Authentication authentication,
                                           @PathVariable Long id, HttpServletRequest request) {
         exigerAdministrateur(authentication);
@@ -76,7 +78,7 @@ public class MobileVersionResource {
                 "APK déposé et vérifié", OK));
     }
 
-    @PostMapping("/{id}/mise-en-ligne")
+    @PostMapping("/versions/{id}/mise-en-ligne")
     public ResponseEntity<Response> mettreEnLigne(@NotNull Authentication authentication,
                                                   @PathVariable Long id, HttpServletRequest request) {
         String par = nom(exigerAdministrateur(authentication));
@@ -84,7 +86,7 @@ public class MobileVersionResource {
                 "Version mise en ligne", OK));
     }
 
-    @PostMapping("/{id}/retrait")
+    @PostMapping("/versions/{id}/retrait")
     public ResponseEntity<Response> retirer(@NotNull Authentication authentication,
                                             @PathVariable Long id, HttpServletRequest request) {
         exigerAdministrateur(authentication);
@@ -92,7 +94,7 @@ public class MobileVersionResource {
         return ResponseEntity.ok(getResponse(request, Map.of("id", id), "Version retirée de la page publique", OK));
     }
 
-    @PutMapping("/{id}")
+    @PutMapping("/versions/{id}")
     public ResponseEntity<Response> retoucher(@NotNull Authentication authentication, @PathVariable Long id,
                                               @RequestBody Retouche retouche, HttpServletRequest request) {
         exigerAdministrateur(authentication);
@@ -100,12 +102,31 @@ public class MobileVersionResource {
                 "Version mise à jour", OK));
     }
 
-    @DeleteMapping("/{id}")
+    @DeleteMapping("/versions/{id}")
     public ResponseEntity<Response> supprimer(@NotNull Authentication authentication,
                                               @PathVariable Long id, HttpServletRequest request) {
         exigerAdministrateur(authentication);
         service.supprimer(id);
         return ResponseEntity.ok(getResponse(request, Map.of("id", id), "Version supprimée", OK));
+    }
+
+    /** Qui a quelle version : le parc des téléphones, compte par compte. */
+    @GetMapping("/parc")
+    public ResponseEntity<Response> parc(@NotNull Authentication authentication, HttpServletRequest request) {
+        exigerAdministrateur(authentication);
+        return ResponseEntity.ok(getResponse(request, Map.of("parc", parc.parc()),
+                "Parc de l'application mobile", OK));
+    }
+
+    /** Annonce la version en ligne : notification dans l'application, SMS en option. */
+    @PostMapping("/versions/{id}/annonce")
+    public ResponseEntity<Response> annoncer(@NotNull Authentication authentication, @PathVariable Long id,
+                                             @RequestBody(required = false) AnnonceDemandee demande,
+                                             HttpServletRequest request) {
+        String par = nom(exigerAdministrateur(authentication));
+        boolean avecSms = demande != null && Boolean.TRUE.equals(demande.sms());
+        return ResponseEntity.ok(getResponse(request, Map.of("annonce", parc.annoncer(id, avecSms, par)),
+                "Version annoncée", OK));
     }
 
     private User exigerAdministrateur(Authentication authentication) {

@@ -70,8 +70,9 @@ public class MobileVersionService {
     }
 
     public Optional<VersionPublique> publique() {
+        Integer minimum = repository.codeMinimum().orElse(null);
         return enLigne().map(v -> new VersionPublique(v.versionNom(), v.versionCode(), v.notes(),
-                v.obligatoire(), v.taille(), v.sha256(), v.miseEnLigneAt()));
+                v.obligatoire(), v.taille(), v.sha256(), v.miseEnLigneAt(), minimum));
     }
 
     public Path fichier(Long id) {
