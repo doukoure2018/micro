@@ -15,6 +15,34 @@ export interface VersionMobile {
     deposeAt: string;
     miseEnLignePar: string | null;
     miseEnLigneAt: string | null;
+    annonceAt: string | null;
+    annoncePar: string | null;
+    annonceNotifications: number | null;
+    annonceSms: number | null;
+}
+
+/** Un compte dans le parc des téléphones. */
+export interface LigneDuParc {
+    userId: number;
+    nom: string;
+    role: string;
+    pointVente: string | null;
+    telephone: string | null;
+    versionNom: string | null;
+    versionCode: number | null;
+    modele: string | null;
+    dernierContactAt: string | null;
+    etat: 'A_JOUR' | 'A_METTRE_A_JOUR' | 'BLOQUEE' | 'NON_INSTALLEE';
+}
+
+export interface ParcMobile {
+    codeEnLigne: number | null;
+    codeMinimum: number | null;
+    aJour: number;
+    aMettreAJour: number;
+    bloquees: number;
+    nonInstallees: number;
+    lignes: LigneDuParc[];
 }
 
 /** Ce que la page publique affiche. */
@@ -26,4 +54,5 @@ export interface VersionMobilePublique {
     taille: number;
     sha256: string;
     miseEnLigneAt: string;
+    codeMinimum: number | null;
 }
