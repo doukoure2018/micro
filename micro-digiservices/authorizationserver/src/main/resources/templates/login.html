@@ -1,56 +1,93 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org" lang="en" class="bg-gray-100">
+<html xmlns:th="http://www.thymeleaf.org" lang="fr" translate="no">
 <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-    <meta name="description" content="">
-    <meta name="author" content="">
-    <meta name="theme-color" content="#15803d">
-    <title>DIGI-CREDIT | Se Connecter</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="google" content="notranslate">
+    <meta name="theme-color" content="#0C2E1E">
+    <title>DIGI-CREDIT | Connexion</title>
     <link rel="icon" type="image/png" th:href="@{/images/digi-credit.png}">
     <script src="https://cdn.tailwindcss.com"></script>
 </head>
-<body class="min-h-screen">
+<body class="min-h-screen bg-white text-[#11211A] antialiased">
 
-<div class="min-h-screen flex items-center justify-center px-4 py-8 sm:px-6 lg:px-8">
-    <div class="w-full max-w-md">
-        <div class="flex flex-col items-center">
-            <img class="w-full max-w-xs h-auto" th:src="@{/images/digi-credit.png}" alt="DIGI-CREDIT — Crédit Rural de Guinée">
-            <h2 class="mt-5 sm:mt-6 text-xl font-semibold text-gray-800">Se Connecter</h2>
+<div class="min-h-screen flex flex-col lg:flex-row">
+
+    <!-- Panneau de marque : masque sur telephone, ou le formulaire doit venir tout de suite -->
+    <aside class="hidden lg:flex lg:w-[44%] xl:w-[40%] bg-[#0C2E1E] text-white p-14 flex-col justify-between gap-10">
+        <a th:href="${uiUrl} + '/'" class="self-start inline-flex items-center gap-2 py-2.5 text-[15px] font-medium text-[#C9DDD0] hover:text-white">
+            <svg class="w-[18px] h-[18px]" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg>
+            Retour à l'accueil
+        </a>
+        <div class="flex flex-col gap-[18px] max-w-[440px]">
+            <img class="w-[132px] h-[132px] rounded-[14px]" th:src="@{/images/crg.png}" alt="Crédit Rural de Guinée">
+            <p class="text-[13px] font-semibold uppercase tracking-[0.08em] text-[#F3C969]">Crédit Rural de Guinée</p>
+            <p class="text-4xl font-bold leading-[1.15] tracking-[-0.02em]">La plateforme numérique du réseau</p>
+            <p class="text-[17px] leading-[1.6] text-[#C9DDD0]">Un seul compte pour le crédit, le sociétariat, la caisse et l'application mobile.</p>
         </div>
-        <div class="mt-6 sm:mt-8">
-            <div class="w-full p-4 sm:p-6 rounded-lg border border-gray-200 bg-white shadow-sm">
-                <!-- Error Alert -->
-                <div th:if="${errorMessage != null}" class="flex items-center p-3 sm:p-4 mb-4 text-red-800 rounded-lg bg-red-50" id="alert" role="alert">
-                    <svg class="flex-shrink-0 w-4 h-4 mr-2" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" fill="currentColor" viewBox="0 0 20 20">
-                        <path d="M10 .5a9.5 9.5 0 1 0 9.5 9.5A9.51 9.51 0 0 0 10 .5ZM9.5 4a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3ZM12 15H8a1 1 0 0 1 0-2h1v-3H8a1 1 0 0 1 0-2h2a1 1 0 0 1 1 1v4h1a1 1 0 0 1 0 2Z"/>
-                    </svg>
-                    <div class="flex-1 text-sm font-medium" th:text="${errorMessage}">An error occurred. Please try again.</div>
-                    <button type="button" class="ms-auto -mx-1.5 -my-1.5 bg-red-50 text-red-500 rounded-lg focus:ring-2 focus:ring-red-400 p-1.5 hover:bg-red-200 inline-flex items-center justify-center h-8 w-8" onclick="this.parentElement.style.display='none'" aria-label="Close">
-                        <span class="sr-only">Fermer</span>
-                        <svg class="w-3 h-3" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 14 14">
-                            <path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m1 1 6 6m0 0 6 6M7 7l6-6M7 7l-6 6"/>
-                        </svg>
-                    </button>
-                </div>
-                <form method="post" th:action="@{/login}">
-                    <input type="hidden" name="flow_client" th:value="${flowClient}" />
-                    <div class="space-y-5 sm:space-y-6">
-                        <div>
-                            <label for="username" class="block mb-2 text-sm font-medium text-gray-800">Email Addresse</label>
-                            <input type="email" name="username" id="username" class="border border-gray-200 text-gray-900 text-base rounded-lg focus:ring-green-600 focus:border-green-600 block w-full p-3 sm:p-2.5" placeholder="name@email.com" autocomplete="email" inputmode="email" required />
-                        </div>
-                        <div>
-                            <label for="password" class="block mb-2 text-sm font-medium text-gray-800">Mot de passe</label>
-                            <input type="password" name="password" id="password" placeholder="••••••••" class="border border-gray-200 text-gray-800 text-base rounded-lg focus:ring-green-600 focus:border-green-600 block w-full p-3 sm:p-2.5" autocomplete="current-password" required />
-                        </div>
-                        <button type="submit" class="w-full text-white bg-green-700 hover:bg-green-800 active:bg-green-900 focus:ring-4 focus:outline-none focus:ring-green-300 font-medium rounded-lg text-sm px-5 py-3 sm:py-2.5 text-center">Se Connecter à son Compte</button>
-                    </div>
-                </form>
+        <p class="text-sm leading-[1.6] text-[#C9DDD0]">Accès réservé au personnel. Ne communiquez jamais votre mot de passe.</p>
+    </aside>
+
+    <!-- Formulaire -->
+    <main class="flex-1 flex items-center justify-center px-5 py-10 sm:px-8 lg:py-14">
+        <div class="w-full max-w-[400px] flex flex-col gap-[22px]">
+            <img class="h-10 w-auto self-start" th:src="@{/images/digi-credit.png}" alt="DIGI-CREDIT — Crédit Rural de Guinée">
+            <div class="flex flex-col gap-2">
+                <h1 class="text-[28px] font-bold tracking-[-0.01em]">Connexion</h1>
+                <p class="text-base text-[#51625A]">Entrez vos identifiants professionnels.</p>
             </div>
+
+            <!-- Message d'erreur -->
+            <div th:if="${errorMessage != null}" class="flex items-start gap-2.5 p-3.5 text-[#8A1C1C] rounded-lg bg-[#FDECEC] border border-[#F5C2C2]" id="alert" role="alert">
+                <svg class="flex-shrink-0 w-4 h-4 mt-0.5" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" fill="currentColor" viewBox="0 0 20 20">
+                    <path d="M10 .5a9.5 9.5 0 1 0 9.5 9.5A9.51 9.51 0 0 0 10 .5ZM9.5 4a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3ZM12 15H8a1 1 0 0 1 0-2h1v-3H8a1 1 0 0 1 0-2h2a1 1 0 0 1 1 1v4h1a1 1 0 0 1 0 2Z"/>
+                </svg>
+                <div class="flex-1 text-sm font-medium" th:text="${errorMessage}">Une erreur est survenue. Réessayez.</div>
+            </div>
+
+            <form method="post" th:action="@{/login}" class="flex flex-col gap-[22px]">
+                <input type="hidden" name="flow_client" th:value="${flowClient}" />
+                <div class="flex flex-col gap-2">
+                    <label for="username" class="text-[15px] font-semibold">Adresse e-mail</label>
+                    <input type="email" name="username" id="username" placeholder="nom@email.com" autocomplete="email" inputmode="email" required
+                           class="h-[50px] w-full border border-[#C9D2CB] rounded-lg px-3.5 text-base text-[#11211A] bg-white focus:outline-none focus:border-[#176B3A] focus:ring-2 focus:ring-[#176B3A]/30" />
+                </div>
+                <div class="flex flex-col gap-2">
+                    <label for="password" class="text-[15px] font-semibold">Mot de passe</label>
+                    <div class="relative">
+                        <input type="password" name="password" id="password" placeholder="Votre mot de passe" autocomplete="current-password" required
+                               class="h-[50px] w-full border border-[#C9D2CB] rounded-lg pl-3.5 pr-14 text-base text-[#11211A] bg-white focus:outline-none focus:border-[#176B3A] focus:ring-2 focus:ring-[#176B3A]/30" />
+                        <button type="button" id="voir" aria-label="Afficher le mot de passe" aria-pressed="false"
+                                class="absolute top-[3px] right-[3px] w-11 h-11 rounded-md flex items-center justify-center text-[#51625A] hover:text-[#176B3A] focus:outline-none focus:ring-2 focus:ring-[#176B3A]/40">
+                            <svg id="oeil" class="w-[22px] h-[22px]" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+                            <svg id="oeil-barre" class="w-[22px] h-[22px] hidden" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3l18 18"/><path d="M10.6 5.1A10.5 10.5 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4"/><path d="M6.3 6.3C3.6 8.1 2 12 2 12s3.6 7 10 7a10 10 0 0 0 4.2-.9"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>
+                        </button>
+                    </div>
+                    <a th:href="${uiUrl} + '/auth/forgotpassword'" class="self-end py-1.5 text-[15px] font-medium text-[#176B3A] hover:text-[#0F4F2A]">Mot de passe oublié ?</a>
+                </div>
+                <button type="submit" class="h-[52px] w-full rounded-lg bg-[#176B3A] hover:bg-[#0F4F2A] active:bg-[#0C3F22] text-white text-base font-semibold focus:outline-none focus:ring-4 focus:ring-[#176B3A]/30">Se connecter</button>
+            </form>
+
+            <p class="pt-[18px] border-t border-[#E2E7E1] text-sm leading-[1.6] text-[#51625A]">Compte bloqué ou première connexion ? Adressez-vous à la DSIG.</p>
+            <a th:href="${uiUrl} + '/'" class="lg:hidden self-start py-2 text-[15px] font-medium text-[#51625A]">← Retour à l'accueil</a>
         </div>
-    </div>
+    </main>
 </div>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/flowbite/2.3.0/flowbite.min.js"></script>
+
+<script>
+    // L'oeil : montre ou masque le mot de passe, sans rien envoyer.
+    (function () {
+        var champ = document.getElementById('password');
+        var bouton = document.getElementById('voir');
+        bouton.addEventListener('click', function () {
+            var visible = champ.type === 'password';
+            champ.type = visible ? 'text' : 'password';
+            bouton.setAttribute('aria-pressed', String(visible));
+            bouton.setAttribute('aria-label', visible ? 'Masquer le mot de passe' : 'Afficher le mot de passe');
+            document.getElementById('oeil').classList.toggle('hidden', visible);
+            document.getElementById('oeil-barre').classList.toggle('hidden', !visible);
+        });
+    })();
+</script>
 </body>
 </html>

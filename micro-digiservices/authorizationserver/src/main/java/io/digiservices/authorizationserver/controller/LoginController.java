@@ -11,6 +11,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import lombok.AllArgsConstructor;
+import org.springframework.core.env.Environment;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.DisabledException;
 import org.springframework.security.authentication.LockedException;
@@ -45,6 +46,7 @@ public class LoginController {
     private final AuthenticationFailureHandler authenticationFailureHandler = new SimpleUrlAuthenticationFailureHandler("/mfa?error");
     private final AuthenticationSuccessHandler authenticationSuccessHandler;
     private final UserService userService;
+    private final Environment environment;
 
     @GetMapping("/login")
     public String login(@RequestParam(value = "error", required = false) String error,
@@ -55,6 +57,8 @@ public class LoginController {
             model.addAttribute("errorMessage", errorMessage);
         }
         model.addAttribute("flowClient", flowClientPourCettePage(request, error != null));
+        // L'accueil et « Mot de passe oublie » sont des pages du front : la page de connexion y renvoie.
+        model.addAttribute("uiUrl", environment.getProperty("ui.app.url", ""));
         return "login";
     }
 
