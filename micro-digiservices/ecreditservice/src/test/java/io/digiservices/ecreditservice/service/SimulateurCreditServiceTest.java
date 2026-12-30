@@ -87,6 +87,33 @@ class SimulateurCreditServiceTest {
     }
 
     @Test
+    void typeEcheanceDuCatalogue_etAlerteDuDiffere() {
+        // Un produit dont le catalogue SAF porte le type d'échéance 2 s'ouvre en échéance constante
+        when(ebankingClient.getTypeCredito(anyString(), eq(58L))).thenReturn(type("CREDIT 58", 18L, 1L, "2", null, null));
+        SimulationCreditRequest r = requete(58L, "15000000", 12);
+        r.setMiseEnPlace(LocalDate.of(2026, 12, 11));
+        SimulationCreditDto s = service.simuler("agent", r);
+        assertEquals("ANNUITE", s.getMode());
+        assertEquals(new BigDecimal("1375059.58"), s.getLignes().get(0).getMontant());   // plan SAF 558/551746
+        assertTrue(s.getAlertes().isEmpty());
+
+        // Avec un différé, la règle n'est pas confirmée par un plan réel : l'écran le dit
+        SimulationCreditRequest differe = requete(58L, "15000000", 14);
+        differe.setDiffereMois(2);
+        SimulationCreditDto d = service.simuler("agent", differe);
+        assertEquals(1, d.getAlertes().size());
+        assertTrue(d.getAlertes().get(0).contains("différé"));
+
+        // Le mode choisi à l'écran l'emporte sur celui du produit, avec une alerte
+        SimulationCreditRequest terme = requete(2L, "4000000", 12);
+        terme.setMode("IN_FINE");
+        SimulationCreditDto t = service.simuler("agent", terme);
+        assertEquals(1, t.getLignes().size());
+        assertEquals(new BigDecimal("5440000.00"), t.getEcheanceMax());
+        assertTrue(t.getAlertes().stream().anyMatch(x -> x.startsWith("Mode de remboursement")));
+    }
+
+    @Test
     void capaciteEtExport() {
         SimulationCreditRequest r = requete(2L, null, 9);
         r.setDiffereMois(7);

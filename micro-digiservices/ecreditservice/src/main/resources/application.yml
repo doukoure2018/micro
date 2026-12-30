@@ -222,11 +222,12 @@ ecredit:
     cle: ${SAF_RETABLISSEMENT_CLE:}
   agri:
     api-key: ${ECREDIT_AGRI_API_KEY:}
-  # Simulateur de credit (lot 1, capital constant). La liste des types de credit SAF proposes se
+  # Simulateur de credit. La liste des types de credit SAF proposes se
   # regle sans relivrer : on n'y met qu'un produit dont les plans reels ont ete rejoues.
-  # Par defaut les huit types qui portent 90 % des credits ouverts depuis 2025.
+  # Par defaut les huit types qui portent 90 % des credits ouverts depuis 2025, et le type 5
+  # (stockage et embouche), principal porteur des credits rembourses a terme.
   simulateur:
-    types-credit: ${ECREDIT_SIMULATEUR_TYPES:3,33,2,10,6,8,58,28}
+    types-credit: ${ECREDIT_SIMULATEUR_TYPES:3,33,2,10,6,8,58,28,5}
     # CAS et CAS-R : regle de dates du 18/09/2026 (1re echeance a la fin du differe)
     types-agricoles: ${ECREDIT_SIMULATEUR_TYPES_AGRICOLES:2,10}
     cache-heures: 12

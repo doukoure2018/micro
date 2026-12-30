@@ -43,6 +43,8 @@ public class SimulationCreditDto {
     private boolean premiereEcheanceSaisie;
     /** Vrai quand la règle agricole du 18/09/2026 a fixé la première échéance et ses intérêts. */
     private boolean regleAgricole;
+    /** Jours de la première période qui précèdent une période ordinaire : le différé (0 sans différé). */
+    private long joursDiffere;
 
     // ---- Résultat
     private List<Ligne> lignes;
