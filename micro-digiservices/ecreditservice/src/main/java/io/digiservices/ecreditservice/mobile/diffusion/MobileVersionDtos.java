@@ -28,7 +28,8 @@ public final class MobileVersionDtos {
             OffsetDateTime annonceAt,
             String annoncePar,
             Integer annonceNotifications,
-            Integer annonceSms) {
+            Integer annonceSms,
+            String certificatSha256) {
     }
 
     /** Ce que la page publique affiche : rien qui nomme une personne. */
