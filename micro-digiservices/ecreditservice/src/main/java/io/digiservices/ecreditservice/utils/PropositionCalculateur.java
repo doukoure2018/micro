@@ -19,8 +19,6 @@ import java.text.Normalizer;
  */
 public final class PropositionCalculateur {
 
-    private static final BigDecimal CENT = new BigDecimal("100");
-
     private PropositionCalculateur() {
     }
 
@@ -66,8 +64,11 @@ public final class PropositionCalculateur {
     /** Premiere traite (capital / N + interet d'une periode sur la totalite du capital), arrondie au franc. */
     public static BigDecimal echeanceMax(BigDecimal montant, BigDecimal tauxMensuelPct, int moisParPeriode, int nombreEcheances) {
         BigDecimal capital = montant.divide(BigDecimal.valueOf(Math.max(nombreEcheances, 1)), 2, RoundingMode.HALF_UP);
-        BigDecimal taux = (tauxMensuelPct == null ? BigDecimal.ZERO : tauxMensuelPct).divide(CENT, 10, RoundingMode.HALF_UP);
-        BigDecimal interet = montant.multiply(taux).multiply(BigDecimal.valueOf(Math.max(moisParPeriode, 1)));
+        // Meme formule que l'echeancier des dossiers et que le simulateur de credit (30/12/2026) :
+        // interet d'une periode en 30/360 sur la totalite du capital, soit M x t x p.
+        BigDecimal tauxAnnuel = (tauxMensuelPct == null ? BigDecimal.ZERO : tauxMensuelPct).multiply(BigDecimal.valueOf(12));
+        BigDecimal interet = EcheancierCalculateur.interetProrata(montant, tauxAnnuel,
+                (long) Math.max(moisParPeriode, 1) * EcheancierCalculateur.JOURS_PAR_MOIS, EcheancierCalculateur.BASE_FORFAITAIRE);
         return capital.add(interet).setScale(0, RoundingMode.HALF_UP);
     }
 }

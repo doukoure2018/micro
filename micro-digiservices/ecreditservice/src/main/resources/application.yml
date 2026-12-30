@@ -222,6 +222,16 @@ ecredit:
     cle: ${SAF_RETABLISSEMENT_CLE:}
   agri:
     api-key: ${ECREDIT_AGRI_API_KEY:}
+  # Simulateur de credit (lot 1, capital constant). La liste des types de credit SAF proposes se
+  # regle sans relivrer : on n'y met qu'un produit dont les plans reels ont ete rejoues.
+  # Par defaut les huit types qui portent 90 % des credits ouverts depuis 2025.
+  simulateur:
+    types-credit: ${ECREDIT_SIMULATEUR_TYPES:3,33,2,10,6,8,58,28}
+    # CAS et CAS-R : regle de dates du 18/09/2026 (1re echeance a la fin du differe)
+    types-agricoles: ${ECREDIT_SIMULATEUR_TYPES_AGRICOLES:2,10}
+    cache-heures: 12
+    # Arrondi du montant propose par le calcul inverse (au millier de francs inferieur)
+    palier-montant: 1000
   # Cle presentee par l'OUTIL DE BUREAU pour pousser ses photos d'ecarts (V217), sur
   # /ecredit/rapprochement/photo/**. La tache planifiee du poste DSIG tourne a 7 h 45 sans
   # compte connecte : il n'y a aucun jeton d'utilisateur a porter. Defaut vide => fail-closed
