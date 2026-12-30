@@ -53,6 +53,19 @@ const ENVIRONNEMENTS: Record<'test' | 'prod', Environnement> = {
 export const config = ENVIRONNEMENTS[ENV] ?? ENVIRONNEMENTS.test;
 
 /**
+ * Ce qui est livre dans le code mais pas encore ouvert aux agents.
+ *
+ * Le simulateur de credit est sursis en production depuis le 30/12/2026 : la recette se fait
+ * d'abord sur le poste de travail. Son ecran reste dans le code, mais ses entrees (menu de
+ * l'agent, ecran d'equipe du directeur) ne s'affichent que sur le canal de test. Un lot ou un
+ * APK de production publie pour un autre sujet ne le montre donc a personne. Pour l'ouvrir
+ * aux agents : mettre `true`.
+ */
+export const FONCTIONS = {
+  simulateurCredit: !config.estProduction,
+} as const;
+
+/**
  * Le client OIDC public de l'application, enregistre cote serveur (PKCE obligatoire).
  *
  * La redirection n'est pas ecrite en dur : dans une construction native c'est le schema de

@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Link, useFocusEffect } from 'expo-router';
 import { api, ErreurReseau } from '@/api/client';
+import { FONCTIONS } from '@/config';
 import { jetonValide } from '@/auth/session';
 import type { AgentVu, EquipeVue } from '@/api/types';
 import { couleurs, dateCourte, espaces, heureCourte, texte } from '@/ui/theme';
@@ -97,12 +98,15 @@ export default function Equipe() {
         </>
       ) : null}
 
-      {/* Le directeur n'a pas le menu de l'agent : le simulateur lui est propose ici. */}
-      <Link href="/simulateur" asChild>
-        <Pressable style={s.lien}>
-          <Text style={s.lienTexte}>Simulateur de credit</Text>
-        </Pressable>
-      </Link>
+      {/* Le directeur n'a pas le menu de l'agent : le simulateur lui est propose ici, la ou
+          la fonction est ouverte (sursis en production depuis le 30/12/2026). */}
+      {FONCTIONS.simulateurCredit ? (
+        <Link href="/simulateur" asChild>
+          <Pressable style={s.lien}>
+            <Text style={s.lienTexte}>Simulateur de credit</Text>
+          </Pressable>
+        </Link>
+      ) : null}
 
       <Link href="/reclamations" asChild>
         <Pressable style={s.lien}>
