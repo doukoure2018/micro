@@ -93,7 +93,7 @@ interface Simulation {
 type Usage = 'REMBOURSER' | 'EMPRUNTER';
 
 /**
- * Simulateur de crédit (lot 1) : simulation libre pour l'agent d'accueil, l'agent de crédit, le
+ * Simulateur de crédit : simulation libre pour l'agent d'accueil, l'agent de crédit, le
  * DA, le DR et la DE. Aucune formule ici : chaque modification renvoie les paramètres au serveur,
  * qui calcule l'échéancier avec les règles de SAF. Rien n'est enregistré.
  */
@@ -111,7 +111,7 @@ type Usage = 'REMBOURSER' | 'EMPRUNTER';
                 <p-selectbutton [options]="usages" [(ngModel)]="usage" optionLabel="libelle" optionValue="code" [allowEmpty]="false" (onChange)="changerUsage()"></p-selectbutton>
             </div>
             <p class="text-sm text-gray-500 mb-4">
-                Simulation <strong>non contractuelle et hors frais</strong>, pour les crédits à capital constant. Les chiffres sont calculés avec les règles de SAF ; rien n'est enregistré, ni dans digi ni dans SAF.
+                Simulation <strong>non contractuelle et hors frais</strong>. Les chiffres sont calculés avec les règles de SAF ; rien n'est enregistré, ni dans digi ni dans SAF.
             </p>
 
             @if (depart(); as d) {
@@ -210,7 +210,7 @@ type Usage = 'REMBOURSER' | 'EMPRUNTER';
                             </div>
                             <div class="flex flex-col">
                                 <label class="text-xs text-gray-500 mb-1">Périodicité</label>
-                                <p-select [options]="periodicites()" [(ngModel)]="periodicite" optionLabel="libelle" optionValue="code" appendTo="body" styleClass="w-full" (onChange)="recalculer()"></p-select>
+                                <p-select [options]="periodicites()" [(ngModel)]="periodicite" optionLabel="libelle" optionValue="code" appendTo="body" styleClass="w-full" [disabled]="mode === 'IN_FINE'" (onChange)="recalculer()"></p-select>
                             </div>
                             <div class="flex flex-col">
                                 <label class="text-xs text-gray-500 mb-1">Durée totale (mois)</label>
@@ -218,7 +218,7 @@ type Usage = 'REMBOURSER' | 'EMPRUNTER';
                             </div>
                             <div class="flex flex-col">
                                 <label class="text-xs text-gray-500 mb-1">dont différé (mois)</label>
-                                <p-inputnumber [(ngModel)]="differeMois" [min]="0" [max]="119" [maxFractionDigits]="0" styleClass="w-full" inputStyleClass="w-full" (ngModelChange)="recalculer()"></p-inputnumber>
+                                <p-inputnumber [(ngModel)]="differeMois" [min]="0" [max]="119" [maxFractionDigits]="0" styleClass="w-full" inputStyleClass="w-full" [disabled]="mode === 'IN_FINE'" (ngModelChange)="recalculer()"></p-inputnumber>
                             </div>
                             <div class="flex flex-col">
                                 <label class="text-xs text-gray-500 mb-1">Mise en place</label>
@@ -240,8 +240,15 @@ type Usage = 'REMBOURSER' | 'EMPRUNTER';
                         </div>
 
                         <div class="flex flex-col mb-3">
-                            <label class="text-xs text-gray-500 mb-1">Mode d'intérêt</label>
-                            <p-select [options]="modes()" [(ngModel)]="mode" optionLabel="libelle" optionValue="code" appendTo="body" styleClass="w-full" (onChange)="recalculer()"></p-select>
+                            <label class="text-xs text-gray-500 mb-1">Mode de remboursement</label>
+                            <p-select [options]="modes()" [(ngModel)]="mode" optionLabel="libelle" optionValue="code" appendTo="body" styleClass="w-full" (onChange)="changerMode()"></p-select>
+                            @if (mode === 'IN_FINE') {
+                                <small class="text-gray-500 mt-1">Capital et intérêts sont payés ensemble, au terme de la durée : ni périodicité ni différé.</small>
+                            } @else if (mode === 'INTERETS_PERIODIQUES') {
+                                <small class="text-gray-500 mt-1">Chaque échéance ne paie que les intérêts ; le capital est remboursé avec la dernière.</small>
+                            } @else if (mode === 'ANNUITE') {
+                                <small class="text-gray-500 mt-1">Toutes les échéances sont égales : la part de capital grandit, celle des intérêts diminue.</small>
+                            }
                         </div>
                         <div class="flex flex-col mb-1">
                             <label class="text-xs text-gray-500 mb-1">Base de calcul</label>
@@ -382,7 +389,7 @@ type Usage = 'REMBOURSER' | 'EMPRUNTER';
                                         <strong>{{ e.libelleProduit || 'Saisie libre' }}</strong>
                                         <div class="text-xs text-gray-500">
                                             {{ e.dureeMois }} mois{{ e.differeMois > 0 ? ' dont ' + e.differeMois + ' de différé' : '' }} · {{ e.nombreEcheances }} éch. · {{ e.tauxAnnuel | number: '1.0-2' : 'fr-FR' }} % ·
-                                            {{ e.mode === 'LINEAIRE' ? 'linéaire' : e.baseLibelle }}
+                                            {{ e.modeLibelle }}{{ e.mode === 'LINEAIRE' ? '' : ' · ' + e.baseLibelle }}
                                         </div>
                                     </td>
                                     <td class="text-right">{{ e.montant | number: '1.0-0' : 'fr-FR' }}</td>
@@ -512,6 +519,14 @@ export class SimulateurCreditComponent implements OnInit {
 
     recalculer(): void {
         this.demandes.next();
+    }
+
+    /** Une seule échéance à terme : le différé n'a plus de sens, il est remis à zéro. */
+    changerMode(): void {
+        if (this.mode === 'IN_FINE') {
+            this.differeMois = 0;
+        }
+        this.recalculer();
     }
 
     // ------------------------------------------------------------------ lot 2 : lien avec les dossiers
@@ -678,6 +693,7 @@ export class SimulateurCreditComponent implements OnInit {
                 <tr><td>Type de crédit</td><td><b>${h(s.libelleProduit || 'Saisie libre')}</b></td><td>Montant</td><td><b>${n(s.montant)} GNF</b></td></tr>
                 <tr><td>Taux</td><td>${n(s.tauxAnnuel, 2)} % l'an (${n(s.tauxMensuel, 3)} % par mois)</td><td>Durée</td><td>${s.dureeMois} mois${s.differeMois > 0 ? ', dont ' + s.differeMois + ' de différé' : ''}</td></tr>
                 <tr><td>Périodicité</td><td>${h(s.periodiciteLibelle)} — ${s.nombreEcheances} échéance(s)</td><td>Mise en place</td><td>${j(s.miseEnPlace)}</td></tr>
+                <tr><td>Remboursement</td><td colspan="3">${h(s.modeLibelle)}${s.mode === 'LINEAIRE' ? '' : ' — ' + h(s.baseLibelle)}</td></tr>
                 <tr><td>Échéance la plus élevée</td><td><b>${n(s.echeanceMax)} GNF</b></td><td>Total des intérêts</td><td>${n(s.totalInterets)} GNF</td></tr>
                 <tr><td>Total à rembourser</td><td><b>${n(s.totalARembourser)} GNF</b></td><td>Coût du crédit</td><td>${n(s.coutPourcent, 2)} % du montant</td></tr>
             </table>
@@ -732,7 +748,7 @@ export class SimulateurCreditComponent implements OnInit {
             echeanceSupportable: this.usage === 'EMPRUNTER' ? this.echeanceSupportable : null,
             tauxAnnuel: this.tauxAnnuel,
             dureeMois: this.dureeMois,
-            differeMois: this.differeMois ?? 0,
+            differeMois: this.mode === 'IN_FINE' ? 0 : (this.differeMois ?? 0),
             periodicite: this.periodicite,
             miseEnPlace: this.iso(this.miseEnPlace),
             premiereEcheance: this.iso(this.premiereEcheance),
