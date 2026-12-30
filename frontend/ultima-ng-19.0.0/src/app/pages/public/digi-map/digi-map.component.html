@@ -1,107 +1,134 @@
-<div class="min-h-screen bg-gray-100 flex flex-col">
-    <!-- Barre supérieure -->
-    <header class="bg-gray-900 text-white shadow-lg">
-        <div class="max-w-screen-2xl mx-auto px-4 py-4 flex items-center justify-between flex-wrap gap-3">
-            <div class="flex items-center gap-3">
-                <i class="pi pi-map text-2xl text-cyan-400"></i>
-                <div>
-                    <div class="text-xl font-bold">DIGI-MAP</div>
-                    <div class="text-xs text-gray-400">Géolocalisation de nos points de services</div>
-                </div>
-            </div>
-            <a routerLink="/">
-                <button pButton type="button" label="Accueil" icon="pi pi-home"
-                    class="p-button-sm p-button-outlined p-button-secondary"></button>
+<div class="reseau min-h-screen lg:h-screen bg-white text-[#11211A] flex flex-col" style="font-family: Figtree, Lato, 'Helvetica Neue', sans-serif">
+    <!-- En-tête, aux couleurs de la page d'accueil -->
+    <header class="border-b border-[#E2E7E1]">
+        <div class="px-5 lg:px-8 min-h-[68px] flex flex-wrap items-center gap-x-5 gap-y-2 py-2">
+            <a routerLink="/" class="flex shrink-0">
+                <img src="/layout/images/logo/digi-credit.png" alt="Digi-Crédit — retour à l'accueil" class="h-[30px] w-auto block" />
             </a>
+            <span class="hidden sm:block w-px h-6 bg-[#E2E7E1]"></span>
+            <h1 class="text-[17px] font-semibold m-0">Carte du réseau</h1>
+            @if (total()) {
+                <span class="text-[15px] text-[#51625A]">{{ total() }} points en Guinée</span>
+            }
+            <a routerLink="/" class="ml-auto text-[15px] font-medium text-[#51625A] hover:text-[#176B3A] py-3">Accueil</a>
         </div>
     </header>
 
     <!-- Recherche + filtres -->
-    <div class="bg-white border-b border-gray-200 shadow-sm">
-        <div class="max-w-screen-2xl mx-auto px-4 py-3 flex flex-col gap-3">
-            <div class="flex flex-wrap items-center gap-3">
-                <span class="flex-1" style="min-width: 240px; position: relative;">
-                    <i class="pi pi-search" style="position:absolute; left:12px; top:50%; transform:translateY(-50%); color:#9ca3af;"></i>
-                    <input type="text" [(ngModel)]="searchTerm" (ngModelChange)="onFilterChange()"
-                        placeholder="Rechercher un point de service, un ABT, un partenaire, une agence…"
-                        class="w-full rounded-full border border-gray-300 py-2 pl-10 pr-4 text-sm focus:outline-none focus:ring-2 focus:ring-cyan-400" />
-                </span>
-                <p-dropdown [options]="delegationOptions" [(ngModel)]="selectedDelegation"
-                    (onChange)="onDelegationChange()" placeholder="Délégation" [style]="{ 'min-width': '200px' }"></p-dropdown>
-                <p-dropdown [options]="getCommuneOptions()" [(ngModel)]="selectedCommune" [filter]="true"
-                    (onChange)="onCommuneChange()" placeholder="Commune" [style]="{ 'min-width': '200px' }"></p-dropdown>
-                <span class="text-sm text-gray-600 whitespace-nowrap">
-                    <i class="pi pi-map-marker text-cyan-600 mr-1"></i>{{ filteredPoints().length }} résultat(s)
-                </span>
+    <div class="px-5 lg:px-8 py-4 border-b border-[#E2E7E1] flex flex-col gap-3.5">
+        <div class="flex flex-wrap gap-3">
+            <div class="relative flex-[999_1_320px] min-w-0">
+                <i class="pi pi-search absolute left-3.5 top-1/2 -translate-y-1/2 text-[#51625A]" aria-hidden="true"></i>
+                <input
+                    type="search"
+                    aria-label="Rechercher un point"
+                    [ngModel]="searchTerm()"
+                    (ngModelChange)="onSearch($event)"
+                    placeholder="Rechercher un point de service, un kiosque, une agence…"
+                    class="w-full h-[46px] rounded-lg border border-[#C9D2CB] pl-11 pr-3.5 text-[15px] focus:outline-none focus:border-[#176B3A] focus:ring-2 focus:ring-[#176B3A]/30"
+                />
             </div>
+            <p-dropdown
+                class="flex-[1_1_200px]"
+                [options]="delegationOptions()"
+                [ngModel]="selectedDelegation()"
+                (ngModelChange)="onDelegationChange($event)"
+                ariaLabel="Délégation"
+                placeholder="Délégation"
+                [style]="{ width: '100%', height: '46px', 'align-items': 'center' }"
+            ></p-dropdown>
+            <p-dropdown
+                class="flex-[1_1_200px]"
+                [options]="communeOptions()"
+                [ngModel]="selectedCommune()"
+                (ngModelChange)="onCommuneChange($event)"
+                [filter]="true"
+                ariaLabel="Commune"
+                placeholder="Commune"
+                [style]="{ width: '100%', height: '46px', 'align-items': 'center' }"
+            ></p-dropdown>
+            <button type="button" (click)="autourDeMoi()" class="h-[46px] inline-flex items-center gap-2 rounded-lg border border-[#C9D2CB] hover:border-[#176B3A] bg-white px-4 text-[15px] font-semibold">
+                <i class="pi pi-compass text-[#176B3A]" aria-hidden="true"></i>
+                Autour de moi
+            </button>
+        </div>
 
-            <!-- Légende cliquable (filtre par type) -->
-            <div class="flex flex-wrap items-center gap-2">
-                <span class="text-xs text-gray-500 uppercase mr-1">Type :</span>
-                @for (t of TYPES; track t) {
-                <button type="button" (click)="toggleType(t)"
-                    class="flex items-center gap-2 px-3 py-1 rounded-full border text-sm transition-all"
-                    [class.opacity-40]="!typeVisible[t]" [style.border-color]="TYPE_COLORS[t]">
-                    <span class="inline-block rounded-full" style="width:12px;height:12px" [style.background]="TYPE_COLORS[t]"></span>
-                    <span class="font-medium">{{ TYPE_LABELS[t] }}</span>
-                    <span class="text-gray-500">({{ countByType(t) }})</span>
+        @if (positionMessage(); as message) {
+            <p class="m-0 text-sm text-[#8A1C1C]" role="status">{{ message }}</p>
+        }
+
+        <!-- Types : chaque pastille masque ou montre un type -->
+        <div class="flex flex-wrap items-center gap-2">
+            @for (t of TYPES; track t) {
+                <button
+                    type="button"
+                    (click)="toggleType(t)"
+                    [attr.aria-pressed]="typeVisible()[t]"
+                    class="h-11 inline-flex items-center gap-2 rounded-full border border-[#C9D2CB] bg-white pl-3 pr-4 text-sm font-medium transition-opacity"
+                    [class.opacity-50]="!typeVisible()[t]"
+                    [class.line-through]="!typeVisible()[t]"
+                >
+                    <span class="inline-block w-3 h-3 rounded-full" [style.background]="TYPE_COLORS[t]"></span>
+                    {{ TYPE_LABELS[t] }}
+                    <span class="text-[#51625A]">{{ countByType()[t] || 0 }}</span>
                 </button>
-                }
-            </div>
+            }
         </div>
     </div>
 
-    <!-- Contenu : liste par zone + carte -->
-    <div class="flex-1 max-w-screen-2xl w-full mx-auto flex flex-col lg:flex-row gap-0 lg:gap-4 lg:px-4 lg:py-4">
+    <!-- Contenu : carte + liste par zone -->
+    <div class="flex-1 min-h-0 flex flex-col lg:flex-row">
         <!-- Liste des points groupés par zone (commune) -->
-        <aside class="w-full lg:w-96 bg-white lg:rounded-xl lg:shadow-md border-y lg:border border-gray-200 overflow-y-auto max-h-[45vh] lg:max-h-[70vh]">
-            <div class="sticky top-0 bg-gray-50 px-4 py-3 border-b border-gray-100 z-10">
-                <h3 class="m-0 text-sm font-semibold text-gray-700">
-                    <i class="pi pi-list mr-2 text-cyan-600"></i>Points de services par zone
-                </h3>
+        <aside class="order-2 lg:order-1 w-full lg:w-[380px] lg:shrink-0 border-t lg:border-t-0 lg:border-r border-[#E2E7E1] flex flex-col max-h-[60vh] lg:max-h-none min-h-0">
+            <div class="px-6 py-3.5 flex items-center justify-between border-b border-[#E2E7E1]">
+                <h2 class="m-0 text-[15px] font-semibold">{{ filteredPoints().length }} résultat(s)</h2>
+                <span class="text-sm text-[#51625A]">Classés par zone</span>
             </div>
 
-            @if (state().loading) {
-            <div class="p-6 text-center text-gray-400 text-sm"><i class="pi pi-spin pi-spinner mr-2"></i>Chargement…</div>
-            } @else if (!groupedByZone().length) {
-            <div class="p-6 text-center text-gray-400 text-sm">Aucun point pour ces filtres.</div>
-            } @else {
-            @for (g of groupedByZone(); track g.zone) {
-            <div>
-                <div class="px-4 py-2 bg-cyan-50 text-cyan-800 text-xs font-bold uppercase tracking-wide sticky top-[45px] z-[5]">
-                    {{ g.zone }} <span class="text-cyan-500">({{ g.points.length }})</span>
-                </div>
-                @for (p of g.points; track p.id) {
-                <div class="px-4 py-2 border-b border-gray-50 hover:bg-gray-50 flex items-center gap-2">
-                    <button type="button" (click)="locatePoint(p)" class="flex-1 min-w-0 text-left flex items-start gap-2">
-                        <span class="inline-block rounded-full mt-1 flex-shrink-0" style="width:10px;height:10px"
-                            [style.background]="TYPE_COLORS[p.type] || '#6b7280'"></span>
-                        <span class="flex-1 min-w-0">
-                            <span class="block font-medium text-sm text-gray-800 truncate">{{ p.nom }}</span>
-                            <span class="block text-xs text-gray-500">
-                                {{ TYPE_LABELS[p.type] || p.type }}@if (p.contact) { · {{ p.contact }} }
-                            </span>
-                        </span>
-                    </button>
-                    <button type="button" (click)="openItineraire(p, $event)" title="M'y rendre (itinéraire)"
-                        class="flex-shrink-0 flex items-center gap-1 text-xs text-cyan-700 hover:text-white hover:bg-cyan-600 border border-cyan-300 rounded-full px-2 py-1 transition-colors">
-                        <i class="pi pi-send"></i><span class="hidden sm:inline">Itinéraire</span>
-                    </button>
-                </div>
+            <div class="flex-1 min-h-0 overflow-y-auto">
+                @if (state().loading) {
+                    <div class="p-6 text-center text-[#51625A] text-sm"><i class="pi pi-spin pi-spinner mr-2"></i>Chargement…</div>
+                } @else if (!groupedByZone().length) {
+                    <div class="p-6 text-center text-[#51625A] text-sm">Aucun point pour ces filtres.</div>
+                } @else {
+                    @for (g of groupedByZone(); track g.zone) {
+                        <div class="sticky top-0 z-[5] px-6 py-2.5 bg-[#F6F8F4] text-[13px] font-semibold uppercase tracking-[0.06em] text-[#51625A] flex justify-between">
+                            <span>{{ g.zone }}</span>
+                            <span>{{ g.points.length }}</span>
+                        </div>
+                        @for (p of g.points; track p.id) {
+                            <div class="pl-6 pr-3.5 py-1.5 border-b border-[#EEF1ED] flex items-center gap-3 hover:bg-[#F6F8F4]" [class.bg-[#E8F2EB]]="selectedId() === p.id">
+                                <button type="button" (click)="locatePoint(p)" class="flex-1 min-w-0 min-h-[44px] text-left flex items-center gap-3">
+                                    <span class="inline-block w-2.5 h-2.5 rounded-full shrink-0" [style.background]="TYPE_COLORS[p.type] || '#6b7280'"></span>
+                                    <span class="flex-1 min-w-0">
+                                        <span class="block text-[15px] font-semibold truncate">{{ p.nom }}</span>
+                                        <span class="block text-[13px] text-[#51625A] truncate">
+                                            {{ TYPE_LABELS[p.type] || p.type }}
+                                            @if (p.contact) {
+                                                · {{ p.contact }}
+                                            }
+                                        </span>
+                                    </span>
+                                </button>
+                                <button type="button" (click)="openItineraire(p, $event)" class="h-11 shrink-0 rounded-lg px-2.5 text-sm font-semibold text-[#176B3A] hover:bg-[#E8F2EB]">Itinéraire</button>
+                            </div>
+                        }
+                    }
                 }
             </div>
-            }
-            }
         </aside>
 
         <!-- Carte -->
-        <div class="flex-1 bg-white lg:rounded-xl lg:shadow-md border border-gray-200 overflow-hidden relative">
+        <div class="order-1 lg:order-2 flex-1 min-w-0 relative h-[60vh] min-h-[420px] lg:h-auto">
             @if (state().loading) {
-            <div class="absolute inset-0 z-[500] flex items-center justify-center bg-white/60">
-                <p-progressSpinner [style]="{ width: '48px', height: '48px' }"></p-progressSpinner>
-            </div>
+                <div class="absolute inset-0 z-[500] flex items-center justify-center bg-white/60">
+                    <p-progressSpinner [style]="{ width: '48px', height: '48px' }"></p-progressSpinner>
+                </div>
             }
-            <div #mapContainer style="height: 60vh; min-height: 420px; width: 100%;"></div>
+            <div #mapContainer class="absolute inset-0"></div>
+            <p class="absolute left-4 bottom-6 z-[400] m-0 max-w-[70%] bg-white rounded-lg shadow-[0_2px_8px_rgba(17,33,26,0.18)] px-3.5 py-2.5 text-[13px] text-[#51625A] pointer-events-none">
+                Les cercles regroupent les points proches : zoomez pour les détailler.
+            </p>
         </div>
     </div>
 </div>

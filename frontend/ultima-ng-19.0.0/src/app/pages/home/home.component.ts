@@ -58,6 +58,70 @@ import { environment } from 'src/environments/environment';
             color: #176b3a;
         }
 
+        .landing .eyebrow-brun {
+            color: #7a4a12;
+        }
+
+        .landing .eyebrow-sable {
+            color: #f3c969;
+        }
+
+        /* ---- Animations : chaque element a son aspect final dans son propre style ---- */
+        @keyframes monte {
+            from {
+                opacity: 0;
+                transform: translateY(18px);
+            }
+        }
+
+        @keyframes flotte {
+            50% {
+                transform: translateY(-10px);
+            }
+        }
+
+        @keyframes pousse {
+            from {
+                transform: scaleX(0);
+            }
+        }
+
+        .landing .monte {
+            animation: monte 0.7s ease-out both;
+        }
+
+        .landing .flotte {
+            animation: flotte 6s ease-in-out infinite;
+        }
+
+        .landing .pousse {
+            transform-origin: left;
+            animation: pousse 1.1s 0.5s ease-out both;
+        }
+
+        .landing .carte {
+            transition:
+                transform 0.2s,
+                box-shadow 0.2s;
+        }
+
+        .landing .carte:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 10px 24px rgba(17, 33, 26, 0.1);
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .landing .monte,
+            .landing .flotte,
+            .landing .pousse {
+                animation: none;
+            }
+
+            .landing .carte {
+                transition: none;
+            }
+        }
+
         .landing .stat-figure {
             font-family: Archivo, Lato, 'Helvetica Neue', sans-serif;
             font-size: 2.5rem;
@@ -233,6 +297,24 @@ export class HomeComponent {
         const savedToken = this.storage.get(Key.TOKEN);
         console.log('✅ Token sauvegardé et vérifié:', savedToken ? 'Oui' : 'Non');
     };
+    /** Les tuiles de la section « Nos solutions » : un champ fixe, jamais un getter (re-rendu en boucle). */
+    readonly solutions = [
+        { nom: 'E-Crédit', desc: 'De la demande au déblocage.' },
+        { nom: 'E-Sociétariat', desc: 'Fiches des membres et corrections.' },
+        { nom: 'Réclamations & incidents', desc: 'Suivi jusqu’à la résolution.' },
+        { nom: 'Arrêtés de caisse', desc: 'Clôture quotidienne des caisses.' },
+        { nom: 'Rapprochement caisse', desc: 'Opérations pointées une à une.' },
+        { nom: 'Rapprochement solde', desc: 'Écarts entre les soldes.' },
+        { nom: 'Centrale des risques (BCRG)', desc: 'Déclarations réglementaires.' },
+        { nom: 'Présences & mouvements', desc: 'Pointage et déplacements.' },
+        { nom: 'Campagnes de messagerie', desc: 'SMS aux membres et aux agents.' },
+        { nom: 'Gestion du personnel', desc: 'Congés et avances sur salaire.' }
+    ];
+
+    allerA(id: string) {
+        document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
     scrollToSolutions() {
         document.getElementById('solutions')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }

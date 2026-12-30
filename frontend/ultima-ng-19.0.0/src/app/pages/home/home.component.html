@@ -8,7 +8,7 @@
     <div class="landing min-h-screen bg-white text-[#11211A] text-[17px] leading-relaxed">
         <!-- ============ EN-TETE ============ -->
         <header class="sticky top-0 z-30 bg-white border-b border-[#E2E7E1]">
-            <div class="max-w-[1200px] mx-auto px-5 sm:px-6 lg:px-10 min-h-[76px] flex items-center gap-5">
+            <div class="max-w-[1200px] mx-auto px-5 sm:px-6 lg:px-10 min-h-[72px] flex items-center gap-5">
                 <a [routerLink]="['/']" class="flex items-center shrink-0">
                     <img src="/layout/images/logo/digi-credit.png" alt="Digi-Crédit — Crédit Rural de Guinée" class="h-[34px] w-auto block" [attr.draggable]="false" />
                 </a>
@@ -20,52 +20,92 @@
 
                 <!-- Navigation -->
                 <nav class="ml-auto hidden lg:flex flex-wrap items-center gap-6 xl:gap-8">
-                    <a [routerLink]="['/']" class="text-[15px] font-medium text-[#11211A] py-2.5">Accueil</a>
-                    <button type="button" class="text-[15px] font-medium text-[#51625A] py-2.5 hover:text-[#176B3A]" (click)="openPersonnelDialog()">Souscrire · Avance sur salaire</button>
-                    <a [routerLink]="['/auth/forgotpassword']" class="text-[15px] font-medium text-[#51625A] py-2.5">Mot de passe oublié</a>
-                    <a [href]="getLoginUrl()" class="text-[15px] font-semibold text-white bg-[#176B3A] hover:bg-[#0F4F2A] rounded-md px-6 py-3">Se connecter</a>
+                    <button type="button" class="text-[15px] font-medium text-[#51625A] py-2.5 hover:text-[#176B3A]" (click)="allerA('solutions')">Solutions</button>
+                    <button type="button" class="text-[15px] font-medium text-[#51625A] py-2.5 hover:text-[#176B3A]" (click)="allerA('mobile')">Application mobile</button>
+                    <button type="button" class="text-[15px] font-medium text-[#51625A] py-2.5 hover:text-[#176B3A]" (click)="allerA('reseau')">Réseau</button>
+                    <button type="button" class="text-[15px] font-medium text-[#51625A] py-2.5 hover:text-[#176B3A]" (click)="openPersonnelDialog()">Avance sur salaire</button>
+                    <a [href]="getLoginUrl()" class="text-[15px] font-semibold text-white bg-[#176B3A] hover:bg-[#0F4F2A] rounded-lg px-[22px] py-3">Se connecter</a>
                 </nav>
             </div>
 
             <!-- Navigation mobile -->
             @if (mobileMenuOpen()) {
                 <nav class="lg:hidden border-t border-[#E2E7E1] bg-white px-5 py-3 flex flex-col">
-                    <a [routerLink]="['/']" class="text-[15px] font-medium text-[#11211A] py-3" (click)="closeMobileMenu()">Accueil</a>
-                    <button type="button" class="text-[15px] font-medium text-[#51625A] py-3 text-left" (click)="closeMobileMenu(); openPersonnelDialog()">Souscrire · Avance sur salaire</button>
-                    <a [routerLink]="['/auth/forgotpassword']" class="text-[15px] font-medium text-[#51625A] py-3" (click)="closeMobileMenu()">Mot de passe oublié</a>
-                    <a [href]="getLoginUrl()" class="mt-2 text-[15px] font-semibold text-white bg-[#176B3A] rounded-md px-6 py-3 text-center">Se connecter</a>
+                    <button type="button" class="text-[15px] font-medium text-[#51625A] py-3 text-left" (click)="closeMobileMenu(); allerA('solutions')">Solutions</button>
+                    <button type="button" class="text-[15px] font-medium text-[#51625A] py-3 text-left" (click)="closeMobileMenu(); allerA('mobile')">Application mobile</button>
+                    <button type="button" class="text-[15px] font-medium text-[#51625A] py-3 text-left" (click)="closeMobileMenu(); allerA('reseau')">Réseau</button>
+                    <button type="button" class="text-[15px] font-medium text-[#51625A] py-3 text-left" (click)="closeMobileMenu(); openPersonnelDialog()">Avance sur salaire</button>
+                    <a [href]="getLoginUrl()" class="mt-2 text-[15px] font-semibold text-white bg-[#176B3A] rounded-lg px-6 py-3 text-center">Se connecter</a>
                 </nav>
             }
         </header>
 
         <!-- ============ HERO ============ -->
-        <section id="top" class="border-b border-[#E2E7E1]">
-            <div class="max-w-[1200px] mx-auto px-5 sm:px-6 lg:px-10 pt-14 lg:pt-24 pb-12 lg:pb-20">
-                <p class="inline-flex items-center gap-2.5 text-[13px] font-semibold uppercase tracking-[0.08em] text-[#176B3A] mb-7">
-                    <span class="inline-block w-1.5 h-1.5 rounded-full bg-[#176B3A]"></span>
-                    Institution de microfinance — République de Guinée
-                </p>
+        <section id="top" class="bg-[#FBF6E9] border-b border-[#EADFC4]">
+            <div class="max-w-[1200px] mx-auto px-5 sm:px-6 lg:px-10 py-12 lg:py-[72px] flex flex-wrap items-center gap-x-16 gap-y-12">
+                <div class="monte flex-[999_1_480px] min-w-0 flex flex-col gap-[22px]">
+                    <p class="eyebrow">Institution de microfinance — République de Guinée</p>
+                    <h1 class="text-[2rem] lg:text-[2.875rem] font-bold leading-[1.1] tracking-[-0.02em]">La microfinance au service du monde rural</h1>
+                    <p class="text-lg leading-[1.6] text-[#51625A] max-w-[560px]">Depuis plus de trente ans, le Crédit Rural de Guinée accompagne agriculteurs et commerçants. Digi-Crédit est sa plateforme numérique, développée en interne.</p>
+                    <div class="flex flex-wrap gap-3 mt-1.5">
+                        <a [href]="getLoginUrl()" class="text-base font-semibold text-white bg-[#176B3A] hover:bg-[#0F4F2A] rounded-lg px-[26px] py-[15px]">Se connecter</a>
+                        <button type="button" (click)="allerA('solutions')" class="text-base font-semibold text-[#3D2609] bg-[#F3C969] hover:bg-[#EDBB4A] rounded-lg px-[26px] py-[15px]">Découvrir nos solutions</button>
+                    </div>
+                </div>
 
-                <h1 class="text-[2rem] lg:text-[3.25rem] font-bold leading-[1.1] tracking-[-0.02em] max-w-[960px] mb-7">Crédit Rural de Guinée, la microfinance au service du monde rural</h1>
-
-                <p class="text-[19px] leading-relaxed text-[#51625A] max-w-[720px] mb-10">
-                    Pionnier de la microfinance en Guinée, le CRG accompagne depuis plus de trois décennies les agriculteurs, commerçants et populations rurales avec des services d'épargne et de crédit de proximité. Aujourd'hui, l'institution
-                    accélère sa transformation digitale avec une plateforme entièrement développée en interne — de la demande de crédit jusqu'à l'intelligence artificielle.
-                </p>
-
-                <div class="flex flex-wrap items-center gap-3.5">
-                    <button type="button" (click)="scrollToSolutions()" class="inline-flex items-center gap-2.5 text-base font-semibold text-white bg-[#176B3A] hover:bg-[#0F4F2A] rounded-md px-7 py-4">
-                        Découvrir nos solutions
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                            <path d="M6 9l6 6 6-6"></path>
-                        </svg>
+                <div class="monte flex-[1_1_400px] min-w-0 bg-white border border-[#EADFC4] rounded-[14px] px-6 py-2" style="animation-delay: 0.15s">
+                    <p class="pt-[18px] pb-2.5 text-[13px] font-semibold uppercase tracking-[0.06em] text-[#5C6B63]">Accès rapides</p>
+                    <a [href]="getLoginUrl()" class="w-full flex items-center gap-4 py-4 border-t border-[#E2E7E1] text-left text-[#11211A] hover:text-[#176B3A]">
+                        <span class="w-11 h-11 rounded-[10px] bg-[#E8F2EB] text-[#176B3A] flex items-center justify-center shrink-0">
+                            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <circle cx="12" cy="8" r="4"></circle>
+                                <path d="M4 20c1.5-4 4.5-5 8-5s6.5 1 8 5"></path>
+                            </svg>
+                        </span>
+                        <span class="flex-1 min-w-0">
+                            <span class="block text-base font-semibold">Espace du personnel</span>
+                            <span class="block text-sm text-[#51625A] mt-0.5">Crédit, sociétariat, caisse, rapports</span>
+                        </span>
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#5C6B63" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg>
+                    </a>
+                    <a [routerLink]="['/application-mobile']" class="w-full flex items-center gap-4 py-4 border-t border-[#E2E7E1] text-left text-[#11211A] hover:text-[#176B3A]">
+                        <span class="w-11 h-11 rounded-[10px] bg-[#FBEFCF] text-[#7A4A12] flex items-center justify-center shrink-0">
+                            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <rect x="7" y="2.5" width="10" height="19" rx="2.5"></rect>
+                                <path d="M11 18h2"></path>
+                            </svg>
+                        </span>
+                        <span class="flex-1 min-w-0">
+                            <span class="block text-base font-semibold">Application mobile Android</span>
+                            <span class="block text-sm text-[#51625A] mt-0.5">Télécharger la dernière version</span>
+                        </span>
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#5C6B63" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg>
+                    </a>
+                    <button type="button" (click)="openPersonnelDialog()" class="w-full flex items-center gap-4 py-4 border-t border-[#E2E7E1] text-left text-[#11211A] hover:text-[#176B3A]">
+                        <span class="w-11 h-11 rounded-[10px] bg-[#E8F2EB] text-[#176B3A] flex items-center justify-center shrink-0">
+                            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <rect x="3" y="6" width="18" height="12" rx="2"></rect>
+                                <circle cx="12" cy="12" r="2.5"></circle>
+                            </svg>
+                        </span>
+                        <span class="flex-1 min-w-0">
+                            <span class="block text-base font-semibold">Avance sur salaire</span>
+                            <span class="block text-sm text-[#51625A] mt-0.5">Souscrire en ligne, réservé au personnel</span>
+                        </span>
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#5C6B63" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg>
                     </button>
-                    <a [routerLink]="['/digi-map']" class="inline-flex items-center gap-2.5 text-base font-semibold text-[#11211A] border border-[#C9D2CB] hover:border-[#176B3A] rounded-md px-7 py-[15px]">
-                        Notre réseau sur la carte
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                            <path d="M12 21s7-6.2 7-11a7 7 0 1 0-14 0c0 4.8 7 11 7 11z"></path>
-                            <circle cx="12" cy="10" r="2.6"></circle>
-                        </svg>
+                    <a [routerLink]="['/digi-map']" class="w-full flex items-center gap-4 py-4 border-t border-[#E2E7E1] text-left text-[#11211A] hover:text-[#176B3A]">
+                        <span class="w-11 h-11 rounded-[10px] bg-[#FBEFCF] text-[#7A4A12] flex items-center justify-center shrink-0">
+                            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M12 21s7-6.2 7-11a7 7 0 1 0-14 0c0 4.8 7 11 7 11z"></path>
+                                <circle cx="12" cy="10" r="2.6"></circle>
+                            </svg>
+                        </span>
+                        <span class="flex-1 min-w-0">
+                            <span class="block text-base font-semibold">Trouver un point de service</span>
+                            <span class="block text-sm text-[#51625A] mt-0.5">Carte du réseau et itinéraire</span>
+                        </span>
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#5C6B63" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg>
                     </a>
                 </div>
             </div>
@@ -73,580 +113,217 @@
 
         <!-- ============ CHIFFRES CLES ============ -->
         <section class="border-b border-[#E2E7E1]">
-            <div class="max-w-[1200px] mx-auto px-5 sm:px-6 lg:px-10 flex flex-wrap">
-                <div class="flex-1 basis-[200px] py-9 pr-8">
+            <div class="max-w-[1200px] mx-auto px-5 sm:px-6 lg:px-10 py-9 grid grid-cols-2 lg:grid-cols-4 gap-x-10 gap-y-7">
+                <div class="border-t-[3px] border-[#F3C969] pt-4">
                     <p class="stat-figure mb-1.5">+30 ans</p>
                     <p class="text-[15px] text-[#51625A]">Au service du monde rural</p>
                 </div>
-                <div class="flex-1 basis-[200px] py-9 px-8 border-l border-[#E2E7E1]">
+                <div class="border-t-[3px] border-[#F3C969] pt-4">
                     <p class="stat-figure mb-1.5">185</p>
                     <p class="text-[15px] text-[#51625A]">Points de service</p>
                 </div>
-                <div class="flex-1 basis-[200px] py-9 px-8 border-l border-[#E2E7E1]">
+                <div class="border-t-[3px] border-[#F3C969] pt-4">
                     <p class="stat-figure mb-1.5">11</p>
                     <p class="text-[15px] text-[#51625A]">Solutions digitales internes</p>
                 </div>
-                <div class="flex-1 basis-[200px] py-9 px-8 border-l border-[#E2E7E1]">
+                <div class="border-t-[3px] border-[#F3C969] pt-4">
                     <p class="stat-figure mb-1.5">100%</p>
                     <p class="text-[15px] text-[#51625A]">Couverture nationale</p>
                 </div>
             </div>
         </section>
 
-        <!-- ============ QUI SOMMES-NOUS ============ -->
-        <section>
-            <div class="max-w-[1200px] mx-auto px-5 sm:px-6 lg:px-10 py-16 lg:py-24 flex flex-wrap gap-10 lg:gap-20">
-                <div class="flex-1 basis-[420px] min-w-0">
-                    <p class="eyebrow mb-[18px]">Qui sommes-nous</p>
-                    <h2 class="section-title mb-6">Une institution enracinée dans le monde rural guinéen</h2>
-                    <p class="text-[#51625A] mb-[18px]">
-                        Le Crédit Rural de Guinée (CRG) est l'une des premières institutions de microfinance du pays. Sa mission : rendre les services financiers accessibles aux populations exclues du système bancaire classique — agriculteurs,
-                        éleveurs, artisans, commerçants et groupements villageois.
-                    </p>
-                    <p class="text-[#51625A]">
-                        Son réseau est organisé en trois niveaux — <strong class="text-[#11211A] font-semibold">délégations régionales</strong>, <strong class="text-[#11211A] font-semibold">agences</strong> et
-                        <strong class="text-[#11211A] font-semibold">points de vente</strong> — qui assurent une présence de proximité sur l'ensemble du territoire, des grandes villes aux zones rurales les plus reculées.
-                    </p>
-                </div>
-
-                <div class="flex-1 basis-[420px] min-w-0 grid grid-cols-1 sm:grid-cols-2 gap-px bg-[#E2E7E1] border border-[#E2E7E1]">
-                    <div class="bg-white p-7">
-                        <svg class="mb-4" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#176B3A" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                            <path d="M3 8a2 2 0 0 1 2-2h12"></path>
-                            <rect x="3" y="8" width="18" height="11" rx="2"></rect>
-                            <circle cx="16.5" cy="13.5" r="1.2"></circle>
-                        </svg>
-                        <h3 class="text-[17px] font-semibold mb-2">Épargne &amp; crédit</h3>
-                        <p class="text-[15px] text-[#51625A]">Produits adaptés aux cycles agricoles et aux petites activités.</p>
-                    </div>
-                    <div class="bg-white p-7">
-                        <svg class="mb-4" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#176B3A" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                            <rect x="9" y="3" width="6" height="5" rx="1"></rect>
-                            <rect x="2" y="16" width="6" height="5" rx="1"></rect>
-                            <rect x="16" y="16" width="6" height="5" rx="1"></rect>
-                            <path d="M12 8v4M5 16v-2h14v2"></path>
-                        </svg>
-                        <h3 class="text-[17px] font-semibold mb-2">Réseau à 3 niveaux</h3>
-                        <p class="text-[15px] text-[#51625A]">Délégations, agences et points de vente au plus près des clients.</p>
-                    </div>
-                    <div class="bg-white p-7">
-                        <svg class="mb-4" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#176B3A" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                            <path d="M20 12a8 8 0 0 1-13.6 5.7M4 12a8 8 0 0 1 13.6-5.7"></path>
-                            <path d="M18 3v4h-4M6 21v-4h4"></path>
-                        </svg>
-                        <h3 class="text-[17px] font-semibold mb-2">Transformation digitale</h3>
-                        <p class="text-[15px] text-[#51625A]">Des processus métiers digitalisés par nos équipes internes.</p>
-                    </div>
-                    <div class="bg-white p-7">
-                        <svg class="mb-4" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#176B3A" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                            <circle cx="12" cy="12" r="9"></circle>
-                            <path d="M3 12h18M12 3c2.5 2.6 2.5 15.4 0 18M12 3c-2.5 2.6-2.5 15.4 0 18"></path>
-                        </svg>
-                        <h3 class="text-[17px] font-semibold mb-2">Partenariats</h3>
-                        <p class="text-[15px] text-[#51625A]">Des alliances technologiques comme KUMY pour le financement agricole.</p>
-                    </div>
-                </div>
-            </div>
-        </section>
-
         <!-- ============ NOS SOLUTIONS INTERNES ============ -->
-        <section id="solutions" class="bg-[#F6F8F4] border-y border-[#E2E7E1]">
-            <div class="max-w-[1200px] mx-auto px-5 sm:px-6 lg:px-10 py-16 lg:py-24">
-                <p class="eyebrow mb-[18px]">Nos solutions développées en interne</p>
-                <h2 class="section-title max-w-[760px] mb-5">Une plateforme de microservices construite par le CRG</h2>
-                <p class="text-[#51625A] max-w-[760px] mb-12">
-                    Chaque métier de l'institution est progressivement digitalisé par nos équipes, sur une architecture moderne, sécurisée et évolutive. La même démarche couvre nos obligations réglementaires, à commencer par la déclaration à la
-                    centrale des risques de la Banque Centrale.
-                </p>
-
-                <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
-                    <!-- E-CREDIT -->
-                    <article class="service-card">
-                        <svg class="mb-5" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#176B3A" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                            <rect x="2.5" y="5" width="19" height="14" rx="2"></rect>
-                            <path d="M2.5 10h19M6 15h4"></path>
-                        </svg>
-                        <h3 class="text-[19px] font-semibold mb-3">E-Crédit</h3>
-                        <p class="text-[15px] text-[#51625A]">
-                            Le cœur du dispositif : tout le circuit de crédit est digitalisé, de la saisie de la demande par l'agent de crédit jusqu'à la décision finale — analyse du dossier et du bilan, scoring du demandeur, validation par l'agence,
-                            la délégation régionale puis la direction, et passage en comité de crédit pour les grands montants. Chaque dossier est tracé à chaque étape, et chaque agence pilote son portefeuille de crédit : encours, échéances à venir,
-                            impayés et indicateurs de risque PAR30 / PAR90.
-                        </p>
-                    </article>
-
-                    <!-- E-SOCIETARIAT -->
-                    <article class="service-card">
-                        <svg class="mb-5" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#176B3A" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                            <circle cx="9" cy="8" r="3.2"></circle>
-                            <path d="M3 20c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5"></path>
-                            <path d="M16 5.2a3.2 3.2 0 0 1 0 6M18 14.8c1.9.7 3 2.5 3 5.2"></path>
-                        </svg>
-                        <h3 class="text-[19px] font-semibold mb-3">E-Sociétariat</h3>
-                        <p class="text-[15px] text-[#51625A]">
-                            Assainissement et fiabilisation de la base des sociétaires du réseau : identification des membres, mise à jour de leurs informations et suivi des parts sociales, pour un sociétariat propre et conforme.
-                        </p>
-                    </article>
-
-                    <!-- RECLAMATIONS -->
-                    <article class="service-card">
-                        <svg class="mb-5" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#176B3A" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                            <path d="M4 14v-2a8 8 0 0 1 16 0v2"></path>
-                            <rect x="2.5" y="13.5" width="4.5" height="6.5" rx="1.6"></rect>
-                            <rect x="17" y="13.5" width="4.5" height="6.5" rx="1.6"></rect>
-                        </svg>
-                        <h3 class="text-[19px] font-semibold mb-3">Réclamations &amp; incidents</h3>
-                        <p class="text-[15px] text-[#51625A]">Enregistrement centralisé des réclamations clients et des incidents survenus en agence, avec traçabilité complète et suivi de la résolution jusqu'à la clôture.</p>
-                    </article>
-
-                    <!-- ARRETE DE CAISSE -->
-                    <article class="service-card">
-                        <svg class="mb-5" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#176B3A" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                            <rect x="4" y="3" width="16" height="18" rx="2"></rect>
-                            <path d="M8 7h8M8 11h3M13 11h3M8 15h3M13 15h3"></path>
-                        </svg>
-                        <h3 class="text-[19px] font-semibold mb-3">Arrêtés de caisse</h3>
-                        <p class="text-[15px] text-[#51625A]">Remontée digitalisée des arrêtés de caisse quotidiens des agences et points de vente vers le siège : fin des transmissions manuelles, consolidation plus rapide et plus fiable.</p>
-                    </article>
-
-                    <!-- RAPPROCHEMENT CAISSE -->
-                    <article class="service-card">
-                        <svg class="mb-5" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#176B3A" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                            <path d="M3 8h15l-3.5-3.5M21 16H6l3.5 3.5"></path>
-                        </svg>
-                        <h3 class="text-[19px] font-semibold mb-3">Rapprochement caisse</h3>
-                        <p class="text-[15px] text-[#51625A]">Contrôle automatisé des opérations de caisse du réseau : les écarts sont détectés et expliqués rapidement, au lieu de rapprochements manuels longs et sujets aux erreurs.</p>
-                    </article>
-
-                    <!-- RAPPROCHEMENT SOLDE -->
-                    <article class="service-card">
-                        <svg class="mb-5" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#176B3A" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                            <path d="M4 4v16h16"></path>
-                            <path d="M7 15l4-4.5 3 2.5 5-6"></path>
-                        </svg>
-                        <h3 class="text-[19px] font-semibold mb-3">Rapprochement solde</h3>
-                        <p class="text-[15px] text-[#51625A]">
-                            Application sécurisée réservée aux équipes de contrôle : elle compare automatiquement les soldes entre le système bancaire et la plateforme monétique, met en évidence les écarts et facilite leur justification.
-                        </p>
-                    </article>
-
-                    <!-- CENTRALE DES RISQUES -->
-                    <article class="service-card">
-                        <svg class="mb-5" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#176B3A" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                            <path d="M12 3l7 3v6c0 4.2-2.9 7.6-7 9-4.1-1.4-7-4.8-7-9V6l7-3z"></path>
-                            <path d="M9.2 12.2l2 2 3.6-3.8"></path>
-                        </svg>
-                        <h3 class="text-[19px] font-semibold mb-3">Centrale des risques (BCRG)</h3>
-                        <p class="text-[15px] text-[#51625A] mb-5">
-                            Le CRG déclare ses risques à la centrale des risques de la Banque Centrale de la République de Guinée. Une interface sécurisée extrait directement du système d'information les clients, les engagements et les encours, puis
-                            les transmet à la plateforme de déclaration de la BCRG au format attendu — sans ressaisie, avec le suivi de ce qui a déjà été déclaré et de ce qui a changé depuis.
-                        </p>
-                        <div class="flex flex-wrap gap-2">
-                            <span class="chip">Clients</span>
-                            <span class="chip">Engagements</span>
-                            <span class="chip">Encours mensuels</span>
-                        </div>
-                    </article>
-
-                    <!-- PRESENCES ET MOUVEMENTS -->
-                    <article class="service-card">
-                        <svg class="mb-5" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#176B3A" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                            <circle cx="12" cy="12" r="8.5"></circle>
-                            <path d="M12 7.2V12l3.2 2"></path>
-                        </svg>
-                        <h3 class="text-[19px] font-semibold mb-3">Présences &amp; mouvements</h3>
-                        <p class="text-[15px] text-[#51625A]">
-                            Les entrées et sorties du personnel sont relevées automatiquement par les lecteurs de badge et consolidées en temps réel : présences du jour, retards, sorties pendant les heures de service, demandes et prévisions de
-                            congés. La direction des ressources humaines dispose de tableaux de bord, d'alertes et d'exports pour l'ensemble des sites.
-                        </p>
-                    </article>
-
-                    <!-- CAMPAGNES DE MESSAGERIE -->
-                    <article class="service-card">
-                        <svg class="mb-5" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#176B3A" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                            <path d="M4 5h16v11H9l-5 4V5z"></path>
-                            <path d="M8 9h8M8 12.5h5"></path>
-                        </svg>
-                        <h3 class="text-[19px] font-semibold mb-3">Campagnes de messagerie</h3>
-                        <p class="text-[15px] text-[#51625A]">
-                            Utilisée au quotidien par le service digital : la plateforme diffuse des campagnes SMS à plusieurs dizaines de milliers de destinataires à partir de répertoires tenus dans l'outil — information des clients, rappels
-                            d'échéance, communication interne — avec le suivi des envois campagne par campagne.
-                        </p>
-                    </article>
+        <section id="solutions" class="scroll-mt-20">
+            <div class="max-w-[1200px] mx-auto px-5 sm:px-6 lg:px-10 py-16 lg:py-20 flex flex-col gap-10">
+                <div class="flex flex-col gap-3.5 max-w-[720px]">
+                    <p class="eyebrow">Nos solutions</p>
+                    <h2 class="section-title">Une plateforme construite par le CRG</h2>
+                    <p class="text-[17px] leading-[1.6] text-[#51625A]">Chaque métier a son outil, tous reliés à la même base et au même compte.</p>
                 </div>
-
-                <!-- GESTION DU PERSONNEL (carte large) -->
-                <article class="service-card mt-5 flex flex-wrap items-center gap-7">
-                    <div class="flex-1 basis-[420px] min-w-0">
-                        <div class="flex items-center gap-3 mb-3">
-                            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#176B3A" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                <circle cx="10" cy="8" r="3.4"></circle>
-                                <path d="M3.5 20c0-3.4 2.9-5.6 6.5-5.6 1.3 0 2.5.3 3.5.8"></path>
-                                <path d="M18 14v6M15 17h6"></path>
-                            </svg>
-                            <h3 class="text-[19px] font-semibold">Gestion du personnel</h3>
-                        </div>
-                        <p class="text-[15px] text-[#51625A]">
-                            Le personnel du CRG souscrit en ligne à l'avance sur salaire et l'institution gère ses tâcherons de façon dématérialisée. La souscription est accessible depuis le menu « Souscrire · Avance sur salaire ».
-                        </p>
-                    </div>
-                    <button type="button" (click)="openPersonnelDialog()" class="inline-flex items-center gap-2.5 text-base font-semibold text-white bg-[#176B3A] hover:bg-[#0F4F2A] rounded-md px-7 py-[15px] whitespace-nowrap">
-                        Souscrire
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                            <path d="M5 12h13M13 6l6 6-6 6"></path>
-                        </svg>
-                    </button>
-                </article>
+                <div class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3 sm:gap-4">
+                    @for (s of solutions; track s.nom; let i = $index) {
+                        <article class="carte bg-white border border-[#E2E7E1] rounded-xl p-5 flex flex-col gap-2">
+                            <span class="self-start text-[13px] font-bold text-[#7A4A12] bg-[#FBEFCF] rounded-md px-2 py-[3px]">{{ i + 1 < 10 ? '0' + (i + 1) : i + 1 }}</span>
+                            <h3 class="text-base font-semibold leading-[1.3]">{{ s.nom }}</h3>
+                            <p class="text-sm leading-normal text-[#51625A]">{{ s.desc }}</p>
+                        </article>
+                    }
+                </div>
             </div>
         </section>
 
         <!-- ============ APPLICATION MOBILE ============ -->
-        <!-- Les deux telephones sont dessines en HTML avec des chiffres d'illustration : aucune
-             capture d'ecran reelle (noms de membres, montants) ne doit paraitre sur la page publique. -->
-        <section id="mobile" class="border-b border-[#E2E7E1]">
-            <div class="max-w-[1200px] mx-auto px-5 sm:px-6 lg:px-10 py-16 lg:py-24">
-                <div class="grid grid-cols-1 lg:grid-cols-[1.05fr_0.95fr] gap-12 lg:gap-16 items-center">
-                    <div>
-                        <p class="eyebrow inline-flex items-center gap-2.5 mb-[18px]">
-                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                <rect x="6" y="2" width="12" height="20" rx="2.5"></rect>
-                                <path d="M11 18h2"></path>
-                            </svg>
-                            Application mobile
-                        </p>
-                        <h2 class="section-title mb-5">Le portefeuille à risque de chaque agent, dans sa poche</h2>
-                        <p class="text-[#51625A] mb-9 max-w-[560px]">
-                            Un crédit se sauve dans les premiers jours de retard, et c'est sur le terrain que cela se joue. Avec l'application mobile Digi-CRG, chaque agent de crédit ouvre sa journée sur l'état exact de son
-                            portefeuille : ce qui est à jour, ce qui glisse, et qui visiter en premier — même là où le réseau ne passe pas.
-                        </p>
-                        <p class="mb-9 -mt-3">
-                            <a [routerLink]="['/application-mobile']" class="inline-flex items-center gap-2.5 text-[15px] font-semibold text-white bg-[#176B3A] hover:bg-[#0F4F2A] rounded-md px-6 py-3">
-                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                    <path d="M12 4v11"></path>
-                                    <path d="M7 11l5 5 5-5"></path>
-                                    <path d="M5 20h14"></path>
-                                </svg>
-                                Télécharger l'application Android
-                            </a>
-                        </p>
-
-                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-9 gap-y-7">
-                            <div class="border-t-2 border-[#176B3A] pt-4">
-                                <h3 class="text-[17px] font-semibold mb-2">Son risque, chiffré chaque matin</h3>
-                                <p class="text-[15px] text-[#51625A]">Portefeuille à jour, PAR 30, balance âgée tranche par tranche et évolution sur une semaine : l'agent voit les mêmes indicateurs que sa direction, sur son seul portefeuille.</p>
-                            </div>
-                            <div class="border-t-2 border-[#176B3A] pt-4">
-                                <h3 class="text-[17px] font-semibold mb-2">La tournée du jour, déjà triée</h3>
-                                <p class="text-[15px] text-[#51625A]">Les crédits à suivre sont classés par urgence : nouveaux retards, impayés anciens, échéances qui approchent. Un appui pour appeler le membre ou sa caution.</p>
-                            </div>
-                            <div class="border-t-2 border-[#176B3A] pt-4">
-                                <h3 class="text-[17px] font-semibold mb-2">Utilisable sans réseau</h3>
-                                <p class="text-[15px] text-[#51625A]">Le portefeuille est copié sur le téléphone. Visites de recouvrement et promesses de paiement se saisissent hors connexion et partent dès que le réseau revient.</p>
-                            </div>
-                            <div class="border-t-2 border-[#176B3A] pt-4">
-                                <h3 class="text-[17px] font-semibold mb-2">Un accès simple et protégé</h3>
-                                <p class="text-[15px] text-[#51625A]">Une connexion, puis un code PIN personnel au quotidien. Chaque agent ne voit que ses crédits, et un compte bloqué perd l'accès aussitôt.</p>
-                            </div>
-                        </div>
-
-                        <!-- Les alertes -->
-                        <div class="mt-10 border border-[#CFE1D5] rounded-xl bg-[#F2F7F3] p-6 lg:p-7">
-                            <h3 class="text-[17px] font-semibold mb-4 flex items-center gap-2.5">
-                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#176B3A" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                    <path d="M6 9a6 6 0 1 1 12 0c0 6 2.5 7 2.5 7h-17S6 15 6 9z"></path>
-                                    <path d="M10 20a2 2 0 0 0 4 0"></path>
-                                </svg>
-                                Des alertes qui arrivent avant le retard
-                            </h3>
-                            <ul class="grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-3 text-[15px] text-[#51625A] list-none p-0 m-0">
-                                <li class="flex gap-2.5"><span class="mt-[9px] w-1.5 h-1.5 rounded-full bg-[#176B3A] shrink-0"></span><span><strong class="text-[#11211A] font-semibold">Nouveau retard</strong> : l'agent est prévenu dès qu'un crédit de son portefeuille bascule.</span></li>
-                                <li class="flex gap-2.5"><span class="mt-[9px] w-1.5 h-1.5 rounded-full bg-[#176B3A] shrink-0"></span><span><strong class="text-[#11211A] font-semibold">Promesse de paiement</strong> : un rappel deux jours avant la date annoncée par le membre.</span></li>
-                                <li class="flex gap-2.5"><span class="mt-[9px] w-1.5 h-1.5 rounded-full bg-[#176B3A] shrink-0"></span><span><strong class="text-[#11211A] font-semibold">Promesse non tenue</strong> : le crédit remonte en tête de la liste à visiter.</span></li>
-                                <li class="flex gap-2.5"><span class="mt-[9px] w-1.5 h-1.5 rounded-full bg-[#176B3A] shrink-0"></span><span><strong class="text-[#11211A] font-semibold">Dossier à reprendre</strong> : une demande renvoyée pour correction est signalée aussitôt.</span></li>
-                            </ul>
-                            <p class="mt-5 pt-4 border-t border-[#CFE1D5] text-[14px] text-[#51625A]">Par discrétion, aucune notification n'affiche le nom d'un membre ni un montant : le détail ne s'ouvre qu'après le code PIN.</p>
-                        </div>
+        <!-- Le telephone est dessine en HTML avec des chiffres d'illustration : aucune capture
+             d'ecran reelle (noms de membres, montants) ne doit paraitre sur la page publique. -->
+        <section id="mobile" class="scroll-mt-20 bg-[#FBF6E9] border-y border-[#EADFC4]">
+            <div class="max-w-[1200px] mx-auto px-5 sm:px-6 lg:px-10 py-16 lg:py-20 flex flex-wrap items-center gap-x-[72px] gap-y-14">
+                <div class="flex-[999_1_480px] min-w-0 flex flex-col gap-4">
+                    <p class="eyebrow eyebrow-brun">Application mobile</p>
+                    <h2 class="section-title">Le portefeuille de chaque agent, dans sa poche</h2>
+                    <p class="text-[17px] leading-[1.6] text-[#51625A] max-w-[560px]">Chaque agent de crédit ouvre sa journée sur l'état exact de son portefeuille : ce qui est à jour, ce qui glisse, et qui visiter en premier.</p>
+                    <ul class="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <li class="bg-white border border-[#EADFC4] rounded-xl px-[18px] py-4 text-[15px] leading-normal">
+                            <strong class="block font-semibold">Son risque, chiffré chaque matin</strong>
+                            <span class="text-[#51625A]">PAR 30, balance âgée et évolution sur une semaine.</span>
+                        </li>
+                        <li class="bg-white border border-[#EADFC4] rounded-xl px-[18px] py-4 text-[15px] leading-normal">
+                            <strong class="block font-semibold">La tournée du jour, déjà triée</strong>
+                            <span class="text-[#51625A]">Nouveaux retards, impayés anciens, échéances proches.</span>
+                        </li>
+                        <li class="bg-white border border-[#EADFC4] rounded-xl px-[18px] py-4 text-[15px] leading-normal">
+                            <strong class="block font-semibold">Utilisable sans réseau</strong>
+                            <span class="text-[#51625A]">Les saisies partent dès que le réseau revient.</span>
+                        </li>
+                        <li class="bg-white border border-[#EADFC4] rounded-xl px-[18px] py-4 text-[15px] leading-normal">
+                            <strong class="block font-semibold">Un accès simple et protégé</strong>
+                            <span class="text-[#51625A]">Un code PIN personnel ; chacun ne voit que ses crédits.</span>
+                        </li>
+                    </ul>
+                    <div class="mt-3">
+                        <a [routerLink]="['/application-mobile']" class="inline-block text-base font-semibold text-white bg-[#176B3A] hover:bg-[#0F4F2A] rounded-lg px-[26px] py-[15px]">Télécharger l'application Android</a>
                     </div>
+                </div>
 
-                    <!-- Deux telephones : l'accueil de l'agent et son portefeuille a risque -->
-                    <div aria-hidden="true">
-                        <div class="flex items-start justify-center gap-4 sm:gap-6">
-                            <!-- Telephone 1 : accueil -->
-                            <div class="w-[46%] max-w-[250px] rounded-[30px] bg-[#11211A] p-[7px] shadow-[0_24px_48px_-20px_rgba(12,46,30,0.45)] lg:mt-10">
-                                <div class="rounded-[24px] overflow-hidden bg-[#F2F4F0]">
-                                <div class="bg-[#1F6B45] text-white px-3.5 pt-7 pb-2.5 flex items-center gap-3">
-                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg>
-                                    <span class="text-[13px] font-semibold flex-1">Aujourd'hui</span>
-                                    <span class="relative">
-                                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9a6 6 0 1 1 12 0c0 6 2.5 7 2.5 7h-17S6 15 6 9z"></path><path d="M10 20a2 2 0 0 0 4 0"></path></svg>
-                                        <span class="absolute -top-1.5 -right-2 min-w-[14px] h-[14px] px-[3px] rounded-full bg-[#A52A1D] border border-[#1F6B45] text-white text-[8px] font-bold flex items-center justify-center">3</span>
-                                    </span>
+                <div class="flex-[1_1_320px] min-w-0 flex flex-col items-center gap-[18px]" aria-hidden="true">
+                    <div class="flotte w-[300px] max-w-full bg-[#11211A] rounded-[40px] p-2.5 shadow-[0_24px_48px_rgba(61,38,9,0.22)]">
+                        <div class="bg-[#F6F8F4] rounded-[30px] overflow-hidden flex flex-col">
+                            <div class="bg-[#176B3A] text-white px-[18px] pt-[22px] pb-4 flex items-end justify-between">
+                                <div>
+                                    <span class="block text-xs text-[#D5EBDC]">Bonjour · lundi 21 décembre</span>
+                                    <span class="block text-xl font-bold mt-0.5">Aujourd'hui</span>
                                 </div>
-                                    <div class="p-2.5 space-y-2">
+                                <span class="min-w-[26px] h-[26px] rounded-full bg-[#F3C969] text-[#3D2609] text-[13px] font-bold flex items-center justify-center">3</span>
+                            </div>
+                            <div class="p-3.5 flex flex-col gap-3">
+                                <div class="bg-white rounded-xl p-3.5 flex flex-col gap-3">
+                                    <span class="text-[11px] font-bold uppercase tracking-[0.06em] text-[#51625A]">Mon portefeuille à risque</span>
+                                    <div class="grid grid-cols-3 gap-2">
+                                        <div><span class="block text-xs text-[#51625A]">PAJ</span><span class="block text-lg font-bold text-[#176B3A]">78,0 %</span></div>
+                                        <div><span class="block text-xs text-[#51625A]">PAR 30</span><span class="block text-lg font-bold text-[#9A3412]">13,0 %</span></div>
                                         <div>
-                                            <div class="text-[9px] text-[#6B7A72]">Bonjour · lundi 21 décembre</div>
-                                            <div class="text-[13px] font-bold text-[#11211A] leading-tight">Agent de crédit</div>
-                                            <div class="text-[9px] text-[#6B7A72]">Point de service</div>
+                                            <span class="block text-xs text-[#51625A]">En retard</span><span class="block text-lg font-bold">14 <span class="text-xs font-medium text-[#51625A]">sur 64</span></span>
                                         </div>
-                                        <div class="rounded-lg bg-[#E3F0E8] px-2 py-1.5 text-[9px] text-[#1F6B45] flex justify-between"><span>Données de ce matin, 08:40</span><span class="font-semibold">à jour</span></div>
-                                        <div class="rounded-xl bg-white border border-[#E2E7E1] p-2.5">
-                                            <div class="text-[8px] font-bold tracking-[0.1em] text-[#6B7A72] mb-1.5">MON PORTEFEUILLE À RISQUE</div>
-                                            <div class="grid grid-cols-3 gap-1.5">
-                                                <div class="rounded-md bg-[#E3F0E8] px-1.5 py-1.5"><div class="text-[8px] font-semibold text-[#1F6B45]">PAJ</div><div class="text-[13px] font-bold text-[#1F6B45] leading-tight">78,0 %</div><div class="text-[7px] text-[#51625A]">50 crédits</div></div>
-                                                <div class="rounded-md bg-[#F8E4E1] px-1.5 py-1.5"><div class="text-[8px] font-semibold text-[#A52A1D]">PAR 30</div><div class="text-[13px] font-bold text-[#A52A1D] leading-tight">13,0 %</div><div class="text-[7px] text-[#51625A]">8 crédits</div></div>
-                                                <div class="rounded-md bg-[#F7ECD2] px-1.5 py-1.5"><div class="text-[8px] font-semibold text-[#8A5A00]">En retard</div><div class="text-[13px] font-bold text-[#8A5A00] leading-tight">14</div><div class="text-[7px] text-[#51625A]">sur 64</div></div>
-                                            </div>
-                                            <div class="mt-2 h-[7px] rounded-full overflow-hidden flex">
-                                                <span style="width: 78%; background: #1F6B45"></span><span style="width: 9%; background: #9CC44A"></span><span style="width: 6.5%; background: #E0A400"></span><span style="width: 1.5%; background: #E8711A"></span><span style="width: 2%; background: #E04A3A"></span><span style="width: 2%; background: #B3261E"></span><span style="width: 1%; background: #5E1410"></span>
-                                            </div>
-                                            <div class="mt-1.5 text-[8px] text-[#1F6B45] font-semibold">PAR 30 : −1,2 point depuis la semaine dernière</div>
+                                    </div>
+                                    <div class="flex flex-col gap-[7px]">
+                                        <div class="flex items-center gap-2 text-xs">
+                                            <span class="w-[62px] text-[#51625A]">À jour</span>
+                                            <span class="flex-1 h-2 rounded bg-[#EEF1ED] overflow-hidden block"><span class="pousse block h-2 rounded" style="width: 78%; background: #176b3a"></span></span>
+                                            <span class="w-11 text-right font-semibold">78,0 %</span>
                                         </div>
-                                        <div class="text-[10px] font-bold text-[#11211A] pt-0.5">À faire aujourd'hui</div>
-                                        <div class="rounded-xl bg-white border border-[#E2E7E1] divide-y divide-[#EEF1EC]">
-                                            <div class="px-2.5 py-1.5 flex items-center gap-2"><div class="flex-1"><div class="h-[6px] w-[62%] rounded bg-[#D5DCD6]"></div><div class="text-[8px] text-[#6B7A72] mt-1">Nouveau retard · à visiter</div></div><span class="text-[8px] font-semibold text-[#8A5A00] bg-[#F7ECD2] rounded-full px-1.5 py-0.5">3 j</span></div>
-                                            <div class="px-2.5 py-1.5 flex items-center gap-2"><div class="flex-1"><div class="h-[6px] w-[48%] rounded bg-[#D5DCD6]"></div><div class="text-[8px] text-[#6B7A72] mt-1">Promesse de paiement</div></div><span class="text-[8px] font-semibold text-[#2A4F9E] bg-[#E2E8F6] rounded-full px-1.5 py-0.5">demain</span></div>
-                                            <div class="px-2.5 py-1.5 flex items-center gap-2"><div class="flex-1"><div class="h-[6px] w-[55%] rounded bg-[#D5DCD6]"></div><div class="text-[8px] text-[#6B7A72] mt-1">Impayé ancien</div></div><span class="text-[8px] font-semibold text-[#A52A1D] bg-[#F8E4E1] rounded-full px-1.5 py-0.5">47 j</span></div>
+                                        <div class="flex items-center gap-2 text-xs">
+                                            <span class="w-[62px] text-[#51625A]">1 à 29 j</span>
+                                            <span class="flex-1 h-2 rounded bg-[#EEF1ED] overflow-hidden block"><span class="pousse block h-2 rounded" style="width: 22%; background: #f3c969"></span></span>
+                                            <span class="w-11 text-right font-semibold">9,0 %</span>
+                                        </div>
+                                        <div class="flex items-center gap-2 text-xs">
+                                            <span class="w-[62px] text-[#51625A]">30 à 89 j</span>
+                                            <span class="flex-1 h-2 rounded bg-[#EEF1ED] overflow-hidden block"><span class="pousse block h-2 rounded" style="width: 16%; background: #c9812a"></span></span>
+                                            <span class="w-11 text-right font-semibold">6,5 %</span>
+                                        </div>
+                                        <div class="flex items-center gap-2 text-xs">
+                                            <span class="w-[62px] text-[#51625A]">90 j et +</span>
+                                            <span class="flex-1 h-2 rounded bg-[#EEF1ED] overflow-hidden block"><span class="pousse block h-2 rounded" style="width: 16%; background: #9a3412"></span></span>
+                                            <span class="w-11 text-right font-semibold">6,5 %</span>
                                         </div>
                                     </div>
                                 </div>
-                            </div>
-
-                            <!-- Telephone 2 : balance agee et PAR cumule -->
-                            <div class="w-[46%] max-w-[250px] rounded-[30px] bg-[#11211A] p-[7px] shadow-[0_24px_48px_-20px_rgba(12,46,30,0.45)]">
-                                <div class="rounded-[24px] overflow-hidden bg-[#F2F4F0]">
-                                <div class="bg-[#1F6B45] text-white px-3.5 pt-7 pb-2.5 flex items-center gap-3">
-                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"></path></svg>
-                                    <span class="text-[13px] font-semibold flex-1 whitespace-nowrap">Portefeuille à risque</span>
-                                    <span class="w-4"></span>
+                                <span class="text-[13px] font-bold px-0.5">À faire aujourd'hui</span>
+                                <div class="monte flex items-center gap-2.5 bg-white rounded-[10px] px-3 py-2.5 text-[13px]" style="animation-delay: 0.9s">
+                                    <span class="w-2 h-2 rounded-full shrink-0" style="background: #9a3412"></span>
+                                    <span class="flex-1 font-semibold">Nouveau retard · à visiter</span>
+                                    <span class="text-[#51625A]">3 j</span>
                                 </div>
-                                    <div class="p-2.5 space-y-2">
-                                        <div class="rounded-xl bg-white border border-[#E2E7E1] p-2.5">
-                                            <div class="text-[8px] font-bold tracking-[0.1em] text-[#6B7A72]">ENCOURS SUIVI</div>
-                                            <div class="text-[15px] font-bold text-[#11211A] leading-tight">412 500 000 <span class="text-[9px] font-semibold text-[#6B7A72]">GNF</span></div>
-                                            <div class="text-[8px] text-[#6B7A72]">64 crédits vivants</div>
-                                        </div>
-                                        <div class="rounded-xl bg-white border border-[#E2E7E1] px-2.5 py-2">
-                                            <div class="text-[8px] font-bold tracking-[0.1em] text-[#6B7A72] mb-0.5">BALANCE ÂGÉE</div>
-                                    <div class="py-[7px] border-b border-[#EEF1EC] last:border-b-0">
-                                        <div class="flex items-baseline justify-between gap-2">
-                                            <span class="text-[11px] font-semibold" style="color: #1F6B45">À jour</span>
-                                            <span class="text-[10px] text-[#6B7A72]">50 crédits</span>
-                                            <span class="ml-auto text-[11px] font-semibold text-[#11211A]">78,0 %</span>
-                                        </div>
-                                        <div class="mt-1 h-[5px] rounded-full bg-[#EEF1EC] overflow-hidden"><div class="h-full rounded-full" style="width: 78%; background: #1F6B45"></div></div>
-                                    </div>
-                                    <div class="py-[7px] border-b border-[#EEF1EC] last:border-b-0">
-                                        <div class="flex items-baseline justify-between gap-2">
-                                            <span class="text-[11px] font-semibold" style="color: #4F7F2A">1 à 29 j</span>
-                                            <span class="text-[10px] text-[#6B7A72]">6 crédits</span>
-                                            <span class="ml-auto text-[11px] font-semibold text-[#11211A]">9,0 %</span>
-                                        </div>
-                                        <div class="mt-1 h-[5px] rounded-full bg-[#EEF1EC] overflow-hidden"><div class="h-full rounded-full" style="width: 9%; background: #9CC44A"></div></div>
-                                    </div>
-                                    <div class="py-[7px] border-b border-[#EEF1EC] last:border-b-0">
-                                        <div class="flex items-baseline justify-between gap-2">
-                                            <span class="text-[11px] font-semibold" style="color: #8A5A00">30 à 89 j</span>
-                                            <span class="text-[10px] text-[#6B7A72]">4 crédits</span>
-                                            <span class="ml-auto text-[11px] font-semibold text-[#11211A]">6,5 %</span>
-                                        </div>
-                                        <div class="mt-1 h-[5px] rounded-full bg-[#EEF1EC] overflow-hidden"><div class="h-full rounded-full" style="width: 6.5%; background: #E0A400"></div></div>
-                                    </div>
-                                    <div class="py-[7px] border-b border-[#EEF1EC] last:border-b-0">
-                                        <div class="flex items-baseline justify-between gap-2">
-                                            <span class="text-[11px] font-semibold" style="color: #A8480A">90 à 119 j</span>
-                                            <span class="text-[10px] text-[#6B7A72]">1 crédit</span>
-                                            <span class="ml-auto text-[11px] font-semibold text-[#11211A]">1,5 %</span>
-                                        </div>
-                                        <div class="mt-1 h-[5px] rounded-full bg-[#EEF1EC] overflow-hidden"><div class="h-full rounded-full" style="width: 1.5%; background: #E8711A"></div></div>
-                                    </div>
-                                    <div class="py-[7px] border-b border-[#EEF1EC] last:border-b-0">
-                                        <div class="flex items-baseline justify-between gap-2">
-                                            <span class="text-[11px] font-semibold" style="color: #A52A1D">120 à 179 j</span>
-                                            <span class="text-[10px] text-[#6B7A72]">1 crédit</span>
-                                            <span class="ml-auto text-[11px] font-semibold text-[#11211A]">2,0 %</span>
-                                        </div>
-                                        <div class="mt-1 h-[5px] rounded-full bg-[#EEF1EC] overflow-hidden"><div class="h-full rounded-full" style="width: 2%; background: #E04A3A"></div></div>
-                                    </div>
-                                    <div class="py-[7px] border-b border-[#EEF1EC] last:border-b-0">
-                                        <div class="flex items-baseline justify-between gap-2">
-                                            <span class="text-[11px] font-semibold" style="color: #A52A1D">180 à 711 j</span>
-                                            <span class="text-[10px] text-[#6B7A72]">1 crédit</span>
-                                            <span class="ml-auto text-[11px] font-semibold text-[#11211A]">2,0 %</span>
-                                        </div>
-                                        <div class="mt-1 h-[5px] rounded-full bg-[#EEF1EC] overflow-hidden"><div class="h-full rounded-full" style="width: 2%; background: #B3261E"></div></div>
-                                    </div>
-                                    <div class="py-[7px] border-b border-[#EEF1EC] last:border-b-0">
-                                        <div class="flex items-baseline justify-between gap-2">
-                                            <span class="text-[11px] font-semibold" style="color: #5E1410">712 j et plus</span>
-                                            <span class="text-[10px] text-[#6B7A72]">1 crédit</span>
-                                            <span class="ml-auto text-[11px] font-semibold text-[#11211A]">1,0 %</span>
-                                        </div>
-                                        <div class="mt-1 h-[5px] rounded-full bg-[#EEF1EC] overflow-hidden"><div class="h-full rounded-full" style="width: 1%; background: #5E1410"></div></div>
-                                    </div>
-                                        </div>
-                                        <div class="rounded-xl bg-white border border-[#E2E7E1] px-2.5 py-2">
-                                            <div class="text-[8px] font-bold tracking-[0.1em] text-[#6B7A72] mb-1">PAR CUMULÉ</div>
-                                            <div class="grid grid-cols-4 gap-1 text-center">
-                                                <div><div class="text-[8px] text-[#6B7A72]">PAR 30</div><div class="text-[11px] font-bold text-[#A52A1D]">13,0 %</div></div>
-                                                <div><div class="text-[8px] text-[#6B7A72]">PAR 90</div><div class="text-[11px] font-bold text-[#A52A1D]">6,5 %</div></div>
-                                                <div><div class="text-[8px] text-[#6B7A72]">PAR 180</div><div class="text-[11px] font-bold text-[#A52A1D]">3,0 %</div></div>
-                                                <div><div class="text-[8px] text-[#6B7A72]">PAR 712</div><div class="text-[11px] font-bold text-[#5E1410]">1,0 %</div></div>
-                                            </div>
-                                        </div>
-                                    </div>
+                                <div class="monte flex items-center gap-2.5 bg-white rounded-[10px] px-3 py-2.5 text-[13px]" style="animation-delay: 1.1s">
+                                    <span class="w-2 h-2 rounded-full shrink-0" style="background: #c9812a"></span>
+                                    <span class="flex-1 font-semibold">Promesse de paiement</span>
+                                    <span class="text-[#51625A]">demain</span>
+                                </div>
+                                <div class="monte flex items-center gap-2.5 bg-white rounded-[10px] px-3 py-2.5 text-[13px]" style="animation-delay: 1.3s">
+                                    <span class="w-2 h-2 rounded-full shrink-0" style="background: #7a4a12"></span>
+                                    <span class="flex-1 font-semibold">Impayé ancien</span>
+                                    <span class="text-[#51625A]">47 j</span>
+                                </div>
+                                <div class="monte bg-[#11211A] text-white rounded-xl px-[13px] py-[11px] text-xs leading-[1.45] mt-0.5" style="animation-delay: 1.9s">
+                                    <strong class="block text-[13px]">Digi-CRG</strong>Un crédit de votre portefeuille vient de passer en retard.
                                 </div>
                             </div>
                         </div>
-                        <p class="mt-6 text-center text-[13px] text-[#7A8880]">Écrans de l'application Digi-CRG — chiffres d'illustration.</p>
                     </div>
+                    <p class="text-[13px] text-[#51625A]">Écran de l'application — chiffres d'illustration.</p>
                 </div>
             </div>
         </section>
 
-        <!-- ============ INTELLIGENCE ARTIFICIELLE ============ -->
+        <!-- ============ IA ET PARTENARIAT KUMY ============ -->
         <section id="ia">
-            <div class="max-w-[1200px] mx-auto px-5 sm:px-6 lg:px-10 py-16 lg:py-24">
-                <div class="border border-[#CFE1D5] rounded-2xl bg-[#F2F7F3] p-8 lg:p-14">
-                    <p class="eyebrow inline-flex items-center gap-2.5 mb-[18px]">
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                            <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"></path>
-                        </svg>
-                        Intelligence artificielle
-                    </p>
-                    <h2 class="section-title max-w-[820px] mb-5">L'intelligence artificielle au travail, dans les écrans métier</h2>
-                    <p class="text-[#51625A] max-w-[820px] mb-11">
-                        Le CRG va au bout de sa transformation digitale : l'intelligence artificielle est intégrée directement dans les outils que les agents utilisent chaque jour. Elle prépare le travail, l'humain décide — aucune validation, aucun
-                        rejet, aucun courrier ne part sans la décision explicite d'un agent, d'un responsable ou de la direction, et tout ce qu'elle produit est journalisé.
-                    </p>
-
-                    <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-9">
-                        <div class="border-t-2 border-[#176B3A] pt-5">
-                            <h3 class="text-[17px] font-semibold mb-2.5">Analyse des dossiers de crédit</h3>
-                            <p class="text-[15px] text-[#51625A]">Sur chaque dossier, un résumé, les points de vigilance chiffrés, les questions à poser au client et un projet d'avis que l'agent reprend ou corrige.</p>
-                        </div>
-                        <div class="border-t-2 border-[#176B3A] pt-5">
-                            <h3 class="text-[17px] font-semibold mb-2.5">Lecture des pièces jointes</h3>
-                            <p class="text-[15px] text-[#51625A]">Pièces d'identité et titres de garantie sont lus automatiquement et comparés à la saisie : les écarts sont signalés avant la transmission du dossier.</p>
-                        </div>
-                        <div class="border-t-2 border-[#176B3A] pt-5">
-                            <h3 class="text-[17px] font-semibold mb-2.5">Assistant « Demander à digi »</h3>
-                            <p class="text-[15px] text-[#51625A]">Chaque agent interroge ses dossiers, son portefeuille et les procédures en langage courant, strictement dans les limites de son périmètre.</p>
-                        </div>
-                        <div class="border-t-2 border-[#176B3A] pt-5">
-                            <h3 class="text-[17px] font-semibold mb-2.5">Priorisation des relances</h3>
-                            <p class="text-[15px] text-[#51625A]">Les dossiers qui glissent vers l'impayé sont expliqués, classés par urgence et accompagnés d'un message de relance prêt à être validé.</p>
-                        </div>
-                    </div>
-
-                    <p class="mt-10 pt-6 border-t border-[#CFE1D5] text-[15px] text-[#51625A]">
-                        La même technologie assiste les comités de crédit, la lecture des retours de la centrale des risques et le suivi des présences — toujours sous le contrôle des équipes, et avec le minimum de données nécessaires à chaque tâche.
-                    </p>
+            <div class="max-w-[1200px] mx-auto px-5 sm:px-6 lg:px-10 py-16 lg:py-20 grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <div class="bg-[#FBF6E9] border border-[#EADFC4] rounded-[14px] p-7 lg:p-9 flex flex-col gap-4">
+                    <p class="eyebrow eyebrow-brun">Intelligence artificielle</p>
+                    <h2 class="text-[1.625rem] font-bold leading-[1.2] tracking-[-0.01em]">L'IA au travail, dans les écrans métier</h2>
+                    <p class="text-base leading-[1.6] text-[#51625A]">Elle prépare le travail, l'humain décide : rien n'est validé, rejeté ou envoyé sans la décision d'un agent, et tout ce qu'elle produit est journalisé.</p>
+                    <ul class="mt-1.5 flex flex-col gap-3.5">
+                        <li class="border-t border-[#EADFC4] pt-3.5">
+                            <strong class="block text-base font-semibold text-[#11211A]">Analyse des dossiers de crédit</strong>
+                            <span class="block text-[15px] leading-[1.55] text-[#51625A] mt-1">Un résumé, les points de vigilance chiffrés et un projet d'avis que l'agent reprend ou corrige.</span>
+                        </li>
+                        <li class="border-t border-[#EADFC4] pt-3.5">
+                            <strong class="block text-base font-semibold text-[#11211A]">Lecture des pièces jointes</strong>
+                            <span class="block text-[15px] leading-[1.55] text-[#51625A] mt-1">Pièces d'identité et titres de garantie comparés à la saisie ; les écarts sont signalés.</span>
+                        </li>
+                        <li class="border-t border-[#EADFC4] pt-3.5">
+                            <strong class="block text-base font-semibold text-[#11211A]">Assistant « Demander à digi »</strong>
+                            <span class="block text-[15px] leading-[1.55] text-[#51625A] mt-1">Chaque agent interroge ses dossiers et les procédures en langage courant, dans son périmètre.</span>
+                        </li>
+                        <li class="border-t border-[#EADFC4] pt-3.5">
+                            <strong class="block text-base font-semibold text-[#11211A]">Priorisation des relances</strong>
+                            <span class="block text-[15px] leading-[1.55] text-[#51625A] mt-1">Les dossiers qui glissent vers l'impayé, classés par urgence, avec un message prêt à valider.</span>
+                        </li>
+                    </ul>
+                </div>
+                <div class="bg-[#0C2E1E] rounded-[14px] p-7 lg:p-9 flex flex-col gap-4">
+                    <p class="eyebrow eyebrow-sable">Partenariat technologique</p>
+                    <h2 class="text-[1.625rem] font-bold leading-[1.2] tracking-[-0.01em] text-white">CRG × KUMY, le scoring au service du crédit agricole</h2>
+                    <p class="text-base leading-[1.6] text-[#C9DDD0]">La connaissance du terrain du CRG, alliée à AgriScore, la plateforme d'évaluation du risque agricole de KUMY, pour financer mieux et plus vite les agriculteurs guinéens.</p>
+                    <ul class="mt-1.5 flex flex-col gap-3.5">
+                        <li class="border-t border-[#24503A] pt-3.5">
+                            <strong class="block text-base font-semibold text-white">Authentification unique</strong>
+                            <span class="block text-[15px] leading-[1.55] text-[#C9DDD0] mt-1">Les agents ouvrent AgriScore avec leurs identifiants CRG, via notre propre serveur d'authentification.</span>
+                        </li>
+                        <li class="border-t border-[#24503A] pt-3.5">
+                            <strong class="block text-base font-semibold text-white">Données partagées en sécurité</strong>
+                            <span class="block text-[15px] leading-[1.55] text-[#C9DDD0] mt-1">Une API dédiée expose agriculteurs, coopératives, crédits et échéanciers pour alimenter le scoring.</span>
+                        </li>
+                        <li class="border-t border-[#24503A] pt-3.5">
+                            <strong class="block text-base font-semibold text-white">Organisation alignée</strong>
+                            <span class="block text-[15px] leading-[1.55] text-[#C9DDD0] mt-1">Délégation, agence, point de vente : chaque agent retrouve dans AgriScore son périmètre et son portefeuille.</span>
+                        </li>
+                    </ul>
                 </div>
             </div>
         </section>
 
-        <!-- ============ PARTENARIAT KUMY ============ -->
-        <section class="bg-[#0C2E1E] text-white">
-            <div class="max-w-[1200px] mx-auto px-5 sm:px-6 lg:px-10 py-16 lg:py-24">
-                <p class="text-xs font-semibold uppercase tracking-[0.14em] text-[#7FD6A4] mb-[18px]">Partenariat technologique</p>
-                <h2 class="section-title text-white max-w-[860px] mb-5">CRG × KUMY — le scoring au service du crédit agricole</h2>
-                <p class="text-[#C6DCCF] max-w-[800px] mb-14">
-                    Le CRG collabore avec <strong class="text-white font-semibold">KUMY</strong> autour de sa plateforme <strong class="text-white font-semibold">AgriScore</strong>, dédiée à l'évaluation du risque agricole. Cette alliance combine la
-                    connaissance du terrain du CRG avec les outils d'analyse de KUMY pour financer mieux, et plus vite, les agriculteurs guinéens.
-                </p>
-
-                <div class="grid grid-cols-1 md:grid-cols-3 gap-10">
-                    <div class="border-t border-white/20 pt-6">
-                        <svg class="mb-[18px]" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#7FD6A4" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                            <circle cx="8" cy="12" r="4"></circle>
-                            <path d="M12 12h9M18 12v3.5M15.5 12v2.5"></path>
-                        </svg>
-                        <h3 class="text-[18px] font-semibold text-white mb-2.5">Authentification unique</h3>
-                        <p class="text-[15px] text-[#C6DCCF]">Les agents du CRG accèdent à AgriScore avec leurs identifiants CRG, grâce à une fédération d'identité sécurisée portée par notre propre serveur d'authentification.</p>
-                    </div>
-                    <div class="border-t border-white/20 pt-6">
-                        <svg class="mb-[18px]" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#7FD6A4" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                            <ellipse cx="12" cy="6" rx="7.5" ry="3"></ellipse>
-                            <path d="M4.5 6v12c0 1.7 3.4 3 7.5 3s7.5-1.3 7.5-3V6"></path>
-                            <path d="M4.5 12c0 1.7 3.4 3 7.5 3s7.5-1.3 7.5-3"></path>
-                        </svg>
-                        <h3 class="text-[18px] font-semibold text-white mb-2.5">Données partagées en sécurité</h3>
-                        <p class="text-[15px] text-[#C6DCCF]">Une API dédiée expose le portefeuille agricole du CRG — agriculteurs, coopératives, crédits et échéanciers de remboursement — pour alimenter le scoring d'AgriScore.</p>
-                    </div>
-                    <div class="border-t border-white/20 pt-6">
-                        <svg class="mb-[18px]" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#7FD6A4" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                            <rect x="9" y="3" width="6" height="5" rx="1"></rect>
-                            <rect x="2" y="16" width="6" height="5" rx="1"></rect>
-                            <rect x="16" y="16" width="6" height="5" rx="1"></rect>
-                            <path d="M12 8v4M5 16v-2h14v2"></path>
-                        </svg>
-                        <h3 class="text-[18px] font-semibold text-white mb-2.5">Organisation alignée</h3>
-                        <p class="text-[15px] text-[#C6DCCF]">La hiérarchie du CRG — délégation, agence, point de vente — structure les habilitations dans AgriScore : chaque agent y retrouve son périmètre et son portefeuille.</p>
-                    </div>
+        <!-- ============ RESEAU ============ -->
+        <section id="reseau" class="scroll-mt-20 bg-[#0C2E1E]">
+            <div class="max-w-[1200px] mx-auto px-5 sm:px-6 lg:px-10 py-14 lg:py-[72px] flex flex-wrap items-center gap-x-16 gap-y-8">
+                <div class="flex-[999_1_460px] min-w-0 flex flex-col gap-3.5">
+                    <p class="eyebrow eyebrow-sable">Notre réseau</p>
+                    <h2 class="section-title text-white">Un maillage unique du territoire guinéen</h2>
+                    <p class="text-[17px] leading-[1.6] text-[#C9DDD0] max-w-[540px]">Points de service, kiosques, agents bancaires et guichets : trouvez le plus proche et lancez l'itinéraire.</p>
                 </div>
-            </div>
-        </section>
-
-        <!-- ============ POSITION STRATEGIQUE ============ -->
-        <section id="reseau">
-            <div class="max-w-[1200px] mx-auto px-5 sm:px-6 lg:px-10 py-16 lg:py-24 flex flex-wrap items-center gap-10 lg:gap-20">
-                <div class="grow-[999] basis-[520px] min-w-0">
-                    <p class="eyebrow mb-[18px]">Notre position stratégique</p>
-                    <h2 class="section-title mb-6">Un maillage unique du territoire guinéen</h2>
-                    <p class="text-[#51625A] mb-[18px]">
-                        Avec ses délégations régionales, ses agences et ses points de vente, le CRG dispose de l'un des réseaux de proximité les plus denses du pays. Cette présence, jusque dans les zones rurales les plus enclavées, est notre
-                        principal atout stratégique : là où les banques classiques sont absentes, le CRG est présent.
-                    </p>
-                    <p class="text-[#51625A] mb-9">
-                        Chaque point de service est géolocalisé sur <strong class="text-[#11211A] font-semibold">Digi-Map</strong>, notre carte interactive : explorez le réseau, trouvez le point de vente le plus proche et ouvrez l'itinéraire
-                        directement dans Google Maps.
-                    </p>
-                    <div class="flex flex-wrap items-center gap-3.5">
-                        <a [routerLink]="['/digi-map']" class="inline-flex items-center gap-2.5 text-base font-semibold text-white bg-[#176B3A] hover:bg-[#0F4F2A] rounded-md px-7 py-4">
-                            Explorer Digi-Map
-                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                <path d="M9 5L3 7v12l6-2 6 2 6-2V5l-6 2-6-2z"></path>
-                                <path d="M9 5v12M15 7v12"></path>
-                            </svg>
-                        </a>
-                        <a
-                            href="https://www.google.com/maps/search/Cr%C3%A9dit+Rural+de+Guin%C3%A9e"
-                            target="_blank"
-                            rel="noopener"
-                            class="inline-flex items-center gap-2.5 text-base font-semibold text-[#11211A] border border-[#C9D2CB] hover:border-[#176B3A] rounded-md px-7 py-[15px]"
-                        >
-                            Ouvrir dans Google Maps
-                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                <path d="M14 4h6v6"></path>
-                                <path d="M20 4l-8.5 8.5"></path>
-                                <path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"></path>
-                            </svg>
-                        </a>
-                    </div>
-                </div>
-
-                <div class="flex-1 basis-[320px] min-w-0">
-                    <div class="border border-[#E2E7E1] rounded-xl bg-[#F6F8F4] px-8 py-12 text-center">
-                        <svg class="mx-auto mb-5" width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#176B3A" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                            <path d="M12 21s7-6.2 7-11a7 7 0 1 0-14 0c0 4.8 7 11 7 11z"></path>
-                            <circle cx="12" cy="10" r="2.6"></circle>
-                        </svg>
-                        <p class="stat-figure text-[30px] mb-2">185 points de service</p>
-                        <p class="text-[15px] text-[#51625A]">géolocalisés sur l'ensemble du territoire national</p>
-                    </div>
-                </div>
+                <a [routerLink]="['/digi-map']" class="text-base font-semibold text-[#3D2609] bg-[#F3C969] hover:bg-[#EDBB4A] rounded-lg px-[26px] py-[15px]">Ouvrir la carte du réseau</a>
             </div>
         </section>
 
         <!-- ============ FOOTER ============ -->
         <footer class="border-t border-[#E2E7E1]">
-            <div class="max-w-[1200px] mx-auto px-5 sm:px-6 lg:px-10 py-8 flex flex-wrap items-center justify-between gap-5">
-                <img src="/layout/images/logo/digi-credit.png" alt="Digi-Crédit" class="h-7 w-auto" [attr.draggable]="false" />
-                <p class="text-sm text-[#51625A]">&copy; {{ currentYear }} Crédit Rural de Guinée — Tous droits réservés</p>
-                <p class="inline-flex items-center gap-2 text-sm text-[#51625A]">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#176B3A" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                        <path d="M12 3l7 3v6c0 4.2-2.9 7.6-7 9-4.1-1.4-7-4.8-7-9V6l7-3z"></path>
-                    </svg>
-                    Plateforme sécurisée
+            <div class="max-w-[1200px] mx-auto px-5 sm:px-6 lg:px-10 py-8 flex flex-wrap items-center gap-x-8 gap-y-4 text-sm text-[#51625A]">
+                <img src="/layout/images/logo/crg.png" alt="Crédit Rural de Guinée — Ensemble travaillons pour notre réussite" class="h-[72px] w-[72px] block" [attr.draggable]="false" />
+                <p>&copy; {{ currentYear }} Crédit Rural de Guinée — Tous droits réservés</p>
+                <p class="lg:ml-auto flex flex-wrap gap-x-6 gap-y-2">
+                    <a [href]="getLoginUrl()" class="text-[#51625A] hover:text-[#176B3A]">Se connecter</a>
+                    <a [routerLink]="['/digi-map']" class="text-[#51625A] hover:text-[#176B3A]">Carte du réseau</a>
+                    <a [routerLink]="['/application-mobile']" class="text-[#51625A] hover:text-[#176B3A]">Application mobile</a>
                 </p>
             </div>
         </footer>
