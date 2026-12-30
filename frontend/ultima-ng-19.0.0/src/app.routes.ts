@@ -66,6 +66,9 @@ export const appRoutes: Routes = [
     },
     { path: '', loadComponent: () => import('@/pages/home/home.component').then((c) => c.HomeComponent) },
     { path: 'auth', loadChildren: () => import('@/pages/auth/auth.routes') },
+    // En production, tout chargement direct sous /auth va au serveur d'autorisation : la page de
+    // connexion a donc besoin d'une adresse hors de /auth pour ouvrir « Mot de passe oublié ».
+    { path: 'mot-de-passe-oublie', loadComponent: () => import('@/pages/auth/forgotpassword/forgotpassword.component').then((c) => c.ForgotpasswordComponent) },
     {
         path: 'remontee-arrete-caisse',
         loadComponent: () => import('@/pages/public/remontee-arrete-caisse/remontee-arrete-caisse.component').then((c) => c.RemonteeArreteCaisseComponent)

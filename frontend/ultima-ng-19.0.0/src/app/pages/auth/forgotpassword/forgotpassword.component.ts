@@ -65,6 +65,7 @@ export class ForgotpasswordComponent {
     };
 
     backToLogin() {
-        this.router.navigate(['/auth/login']);
+        // La connexion se lance depuis l'accueil (bouton « Se connecter »).
+        this.router.navigate(['/']);
     }
 }
