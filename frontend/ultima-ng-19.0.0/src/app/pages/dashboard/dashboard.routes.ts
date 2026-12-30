@@ -77,6 +77,13 @@ export default [
         loadComponent: () => import('./reseau/credits-octroyes/credits-octroyes.component').then((c) => c.CreditsOctroyesComponent)
     },
     {
+        // Simulateur de credit (lot 1) : simulation libre, sans dossier ni ecriture. Le serveur
+        // refuse les profils autres que l'accueil, l'agent de credit, le DA, le DR et la DE.
+        path: 'simulateur-credit',
+        data: { breadcrumb: 'Simulateur de crédit' },
+        loadComponent: () => import('./credit/simulateur-credit/simulateur-credit.component').then((c) => c.SimulateurCreditComponent)
+    },
+    {
         path: 'credits-a-valider-dg',
         data: { breadcrumb: 'Crédits à valider (DG)' },
         loadComponent: () => import('./admin/dg/credits-a-valider-dg/credits-a-valider-dg.component').then((c) => c.CreditsAValiderDgComponent)

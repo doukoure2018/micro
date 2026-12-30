@@ -1,4 +1,5 @@
 import { IResponse } from '@/interface/response';
+import { DepartSimulation } from '@/interface/simulation-credit';
 import { IUser } from '@/interface/user';
 import { PrintService, PrintAnalyseData } from '@/service/PrintService';
 import { UserService } from '@/service/user.service';
@@ -367,6 +368,44 @@ export class ResumeAnalyseFinanciereComponent {
                     this.messageService.add({ severity: 'error', summary: 'Erreur', detail: err || "Impossible d'enregistrer la proposition", life: 6000 });
                 }
             });
+    }
+
+    /**
+     * Simulateur de crédit, lot 2 : compare la proposition en cours de saisie (même non enregistrée)
+     * aux modalités sollicitées, avec l'échéancier complet. Rien n'est enregistré par le simulateur.
+     */
+    simulerProposition(): void {
+        const syn = this.state().synthese;
+        if (!this.demandeId || !syn) {
+            return;
+        }
+        const p = this.proposition;
+        const depart: DepartSimulation = {
+            demandeId: this.demandeId,
+            libelle: `dossier n° ${this.demandeId}`,
+            retour: this.router.url,
+            typeCredit: null,
+            miseEnPlace: null,
+            variantes: [
+                {
+                    libelle: "Proposition de l'agent",
+                    montant: p.montantPropose || null,
+                    dureeMois: p.dureeProposee || null,
+                    differeMois: 0,
+                    periodicite: p.periodiciteProposee,
+                    tauxMensuel: p.tauxInteretPropose ?? null
+                },
+                {
+                    libelle: 'Modalités sollicitées',
+                    montant: syn.montantDemande ?? null,
+                    dureeMois: syn.dureeDemande ?? null,
+                    differeMois: 0,
+                    periodicite: syn.periodiciteRemboursement ?? null,
+                    tauxMensuel: syn.tauxInteret ?? null
+                }
+            ]
+        };
+        this.router.navigate(['/dashboards/simulateur-credit'], { state: { depart } });
     }
 
     reprendreDemande(): void {
