@@ -5,6 +5,7 @@ import { Agence } from '@/interface/agence';
 import { Delegation } from '@/interface/delegation';
 import { DemandeFonctionnaire, DemandeIndividuel, GarantiePropose, NATURE_CREDIT_FONCTIONNAIRE, TYPE_CONTRAT_OPTIONS_FONCTIONNAIRE, demandeFonctionnaireVide, quotiteCessibleFonctionnaire } from '@/interface/demande-individuel.interface';
 import { PointVente } from '@/interface/point.vente';
+import { RepriseSimulation, etatNavigation, libellePeriodiciteDemande } from '@/interface/simulation-credit';
 import { TypeCreditDto } from '@/interface/typeCredit.model';
 import { Activite, CreditActiviteData, SousActivite, SousSousActivite, TypeCredit } from '@/service/credit-activite.model';
 import { UserService } from '@/service/user.service';
@@ -319,6 +320,35 @@ export class DemandeIndComponent implements OnInit {
         this.isAccueilMode = this.activatedRoute.snapshot.data['mode'] === 'accueil';
         this.loadInitialData();
         this.initializeOptions();
+        this.reprendreSimulation();
+    }
+
+    /** Modalités arrivées du simulateur de crédit (« Créer la demande ») : affichées dans un bandeau. */
+    simulationReprise: RepriseSimulation | null = null;
+
+    /**
+     * Simulateur de crédit, lot 2 : les modalités simulées pré-remplissent la demande et restent
+     * toutes modifiables. Le dossier porte un taux mensuel, le simulateur un taux annuel. Le type
+     * de crédit n'est repris que s'il figure dans la liste du formulaire.
+     */
+    private reprendreSimulation(): void {
+        const sim = etatNavigation<RepriseSimulation>('simulation');
+        if (!sim || !sim.montant || !sim.dureeMois) {
+            return;
+        }
+        this.simulationReprise = sim;
+        this.formData.montantDemande = sim.montant;
+        this.formData.dureeDemande = sim.dureeMois;
+        this.formData.nombreEcheance = sim.nombreEcheances;
+        this.formData.periodeDiffere = sim.differeMois || 0;
+        this.formData.periodiciteRemboursement = libellePeriodiciteDemande(sim.periodicite) as typeof this.formData.periodiciteRemboursement;
+        this.formData.tauxInteret = Math.round((sim.tauxAnnuel / 12) * 10000) / 10000;
+        this.formData.echeance = Math.round(sim.echeanceMax);
+        const type = sim.typeCredit != null ? this.typesCredit.find((tc) => tc.tip_CREDITO === sim.typeCredit) : undefined;
+        if (type) {
+            this.selectedTypeCredit = type;
+            this.formData.tipCredito = type.tip_CREDITO;
+        }
     }
 
     /**
@@ -1346,6 +1376,8 @@ export class DemandeIndComponent implements OnInit {
 
     private resetForm(): void {
         this.formData = this.getInitialFormData();
+        // La simulation reprise ne vaut que pour une demande : la suivante repart d'un formulaire vide
+        this.simulationReprise = null;
         this.fonctionnaire = this.getInitialFonctionnaire();
         this.resetActiviteSelections();
         this.selectedAgence = null;

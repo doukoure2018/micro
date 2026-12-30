@@ -2,6 +2,7 @@ import { AnalyseChargesFonctionnaire, AnalyseCreditAgricole, DemandeFonctionnair
 import { NiveauValidationFinale, libelleNiveauValidation, niveauValidationFinale } from '@/interface/validation-seuils';
 import { RenouvellementDossier } from '@/interface/pre-saisie';
 import { EcheancierPrevisionnelComponent } from '@/pages/dashboard/credit/echeancier-previsionnel/echeancier-previsionnel.component';
+import { DepartSimulation, peutSimulerCredit } from '@/interface/simulation-credit';
 import { CreditActiviteData } from '@/service/credit-activite.model';
 import { registerLocaleData } from '@angular/common';
 import localeFr from '@angular/common/locales/fr';
@@ -422,6 +423,42 @@ export class DetailComponent {
         if (v === null || v === undefined || v === '') return '—';
         if (typeof v === 'number') return v.toLocaleString('fr-FR');
         return String(v);
+    }
+
+    // ==================== Simulateur de crédit (lot 2) ====================
+
+    /** Le bouton n'apparaît que pour les profils que le serveur admet au simulateur. */
+    peutSimuler(): boolean {
+        return peutSimulerCredit(this.state().user?.role, this.state().user?.service);
+    }
+
+    /**
+     * « Simuler une variante » : ouvre le simulateur avec les modalités sollicitées du dossier.
+     * Seules des valeurs déjà affichées ici voyagent ; le dossier n'est ni relu ni modifié.
+     */
+    simulerVariante(): void {
+        const d = this.state().demandeIndividuel;
+        if (!d?.demandeIndividuelId) {
+            return;
+        }
+        const depart: DepartSimulation = {
+            demandeId: d.demandeIndividuelId,
+            libelle: `dossier n° ${d.demandeIndividuelId} — ${[d.nom, d.prenom].filter(Boolean).join(' ')}`.trim(),
+            retour: this.router.url,
+            typeCredit: d.tipCredito ?? null,
+            miseEnPlace: d.dateOctroiPrevue ? String(d.dateOctroiPrevue).substring(0, 10) : null,
+            variantes: [
+                {
+                    libelle: 'Modalités sollicitées',
+                    montant: d.montantDemande ?? null,
+                    dureeMois: d.dureeDemande ?? null,
+                    differeMois: this.state().echeancier?.moratoireMois ?? d.periodeDiffere ?? 0,
+                    periodicite: d.periodiciteRemboursement ?? null,
+                    tauxMensuel: d.tauxInteret ?? null
+                }
+            ]
+        };
+        this.router.navigate(['/dashboards/simulateur-credit'], { state: { depart } });
     }
 
     /**

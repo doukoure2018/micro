@@ -367,6 +367,11 @@ export class AppMenu {
         if (this.estManager('DI')) {
             dossiers.push({ label: 'Inspection des crédits validés DR', icon: 'pi pi-fw pi-search-plus', routerLink: ['/dashboards/inspection-credits'] });
         }
+        // Simulateur de credit (30/12/2026) : ceux qui parlent de credit avec un membre ou decident
+        // d'un dossier ; la DSIG pour l'assistance. Le serveur applique la meme liste.
+        if (['AGENT_ACCUEIL', 'AGENT_CREDIT', 'DA', 'RA', 'DR', 'SUPER_ADMIN'].includes(role) || this.estManager('DE') || this.estManager('DSIG')) {
+            dossiers.push({ label: 'Simulateur de crédit', icon: 'pi pi-fw pi-calculator', routerLink: ['/dashboards/simulateur-credit'] });
+        }
         famille('Dossiers de crédit', 'pi pi-fw pi-folder', dossiers);
 
         // ---- 2. Pilotage du réseau : ce qui a été accordé, les suivis, les rapports ----

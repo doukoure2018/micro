@@ -624,6 +624,16 @@
                 }
             </div>
 
+            @if (simulationReprise; as sim) {
+            <div class="px-3 py-2 mb-3 border-round surface-100 text-sm" style="border: 1px solid var(--blue-200);">
+                <i class="pi pi-calculator mr-2"></i>Modalités reprises du simulateur de crédit :
+                <strong>{{ sim.montant | number:'1.0-0':'fr-FR' }} GNF</strong> sur {{ sim.dureeMois }} mois@if (sim.differeMois > 0) {, dont {{ sim.differeMois }} de différé},
+                {{ sim.nombreEcheances }} échéance(s), {{ sim.tauxAnnuel | number:'1.0-2':'fr-FR' }} % l'an, échéance la plus élevée
+                <strong>{{ sim.echeanceMax | number:'1.0-0':'fr-FR' }} GNF</strong>@if (sim.libelleProduit) { ({{ sim.libelleProduit }})}.
+                Elles restent modifiables.
+            </div>
+            }
+
             <table class="form-table">
                 <tbody>
                     <!-- Objet du prêt, Montant demandé, Durée du prêt -->

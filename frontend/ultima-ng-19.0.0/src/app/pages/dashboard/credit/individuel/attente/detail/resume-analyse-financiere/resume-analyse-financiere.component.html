@@ -83,6 +83,7 @@
                     }
                 </div>
                 <div class="flex gap-2">
+                    <p-button label="Simuler l'échéancier" icon="pi pi-calculator" severity="secondary" outlined (onClick)="simulerProposition()"></p-button>
                     <p-button label="Reprendre la demande" icon="pi pi-undo" severity="secondary" outlined (onClick)="reprendreDemande()"
                         [disabled]="savingProposition() || !state().synthese?.propositionSaisie"></p-button>
                     <p-button label="Enregistrer la proposition" icon="pi pi-save" (onClick)="enregistrerProposition()" [loading]="savingProposition()"></p-button>

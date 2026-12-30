@@ -2465,6 +2465,21 @@ export class UserService {
     getEcheancierDemande$ = (demandeId: number) =>
         <Observable<IResponse>>this.http.get<IResponse>(`${this.server}/ecredit/echeancier/demande/${demandeId}`).pipe(catchError(this.handleError));
 
+    // ==================== SIMULATEUR DE CREDIT (lot 1, capital constant) ====================
+
+    /** Produits ouverts au simulateur et listes de choix (périodicités, bases, modes). */
+    getSimulateurReferentiel$ = () => <Observable<IResponse>>this.http.get<IResponse>(`${this.server}/ecredit/simulateur/referentiel`).pipe(catchError(this.handleError));
+
+    /** Combien le membre remboursera : échéancier calculé par le serveur. */
+    simulerCredit$ = (simulation: Record<string, unknown>) =>
+        <Observable<IResponse>>this.http.post<IResponse>(`${this.server}/ecredit/simulateur/echeancier`, simulation).pipe(catchError(this.handleError));
+
+    /** Combien le membre peut emprunter, d'après ce qu'il peut payer par échéance. */
+    simulerCapaciteCredit$ = (simulation: Record<string, unknown>) =>
+        <Observable<IResponse>>this.http.post<IResponse>(`${this.server}/ecredit/simulateur/capacite`, simulation).pipe(catchError(this.handleError));
+
+    exportSimulationCredit$ = (simulation: Record<string, unknown>) => this.http.post(`${this.server}/ecredit/simulateur/export`, simulation, { responseType: 'blob', observe: 'response' });
+
     // ==================== CREDIT FONCTIONNAIRE (analyse charges & quotite) ====================
 
     getAnalyseChargesFonctionnaire$ = (demandeId: number) =>
