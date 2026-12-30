@@ -29,9 +29,33 @@ import java.util.List;
 public final class EcheancierCalculateur {
 
     private static final BigDecimal CENT = new BigDecimal("100");
-    private static final int JOURS_PAR_MOIS = 30;
+    public static final int JOURS_PAR_MOIS = 30;
 
     private EcheancierCalculateur() {
+    }
+
+    /** Base annuelle de la convention forfaitaire 30/360 (calendrier 2 de SAF). */
+    public static final int BASE_FORFAITAIRE = 360;
+
+    /**
+     * La formule d'intérêt de SAF, commune à l'échéancier des dossiers et au simulateur de crédit :
+     * intérêt simple sur le capital restant, au prorata des jours de la période.
+     *
+     * <pre>  I = K x T / 100 x J / B  </pre>
+     * Une seule division, en fin de calcul, pour ne pas arrondir le taux avant de l'appliquer.
+     *
+     * @param capitalRestant K, capital restant dû avant l'échéance
+     * @param tauxAnnuelPct  T, taux annuel en % (36 = 36 % l'an)
+     * @param jours          J, jours de la période (forfaitaires ou réels selon la base)
+     * @param baseAnnuelle   B, 360 ou 365
+     */
+    public static BigDecimal interetProrata(BigDecimal capitalRestant, BigDecimal tauxAnnuelPct,
+                                            long jours, int baseAnnuelle) {
+        if (capitalRestant == null || tauxAnnuelPct == null || jours <= 0) {
+            return BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        }
+        return capitalRestant.multiply(tauxAnnuelPct).multiply(BigDecimal.valueOf(jours))
+                .divide(BigDecimal.valueOf(100L * baseAnnuelle), 2, RoundingMode.HALF_UP);
     }
 
     /**
@@ -79,6 +103,8 @@ public final class EcheancierCalculateur {
         }
         int n = nombreEcheances;
         int g = moratoireMois == null ? 0 : moratoireMois;
+        BigDecimal tauxAnnuel = (tauxMensuelPct == null ? BigDecimal.ZERO : tauxMensuelPct)
+                .multiply(BigDecimal.valueOf(12));
 
         BigDecimal capitalParEcheance = montant.divide(BigDecimal.valueOf(n), 2, RoundingMode.HALF_UP);
         BigDecimal capitalRestant = montant.setScale(2, RoundingMode.HALF_UP);
@@ -89,8 +115,9 @@ public final class EcheancierCalculateur {
         for (int k = 1; k <= n; k++) {
             int moisInteret = (k == 1) ? g + 1 : 1;
             int moisDepuisOctroi = g + k - 1;
-            BigDecimal interet = capitalRestant.multiply(taux).multiply(BigDecimal.valueOf(moisInteret))
-                    .setScale(2, RoundingMode.HALF_UP);
+            // Même formule que le simulateur de crédit : K x T x J / B, en 30/360 et taux annuel = 12 x t
+            BigDecimal interet = interetProrata(capitalRestant, tauxAnnuel,
+                    (long) moisInteret * JOURS_PAR_MOIS, BASE_FORFAITAIRE);
             // La dernière échéance solde le capital (absorbe le reliquat d'arrondi)
             BigDecimal capital = (k == n) ? capitalRestant : capitalParEcheance;
             BigDecimal montantLigne = capital.add(interet);
