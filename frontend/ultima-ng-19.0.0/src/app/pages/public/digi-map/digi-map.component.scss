@@ -1,18 +1,84 @@
 :host ::ng-deep {
-    .reseau-pin {
+    .reseau-pin,
+    .reseau-groupe {
         background: transparent;
         border: none;
     }
     .reseau-pin span {
         display: block;
-        width: 20px;
-        height: 20px;
-        border-radius: 50% 50% 50% 0;
-        transform: rotate(-45deg);
-        border: 2px solid #fff;
-        box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+        width: 22px;
+        height: 22px;
+        box-sizing: border-box;
+        border-radius: 50%;
+        border: 3px solid #fff;
+        box-shadow: 0 1px 4px rgba(17, 33, 26, 0.45);
+    }
+    .reseau-groupe span {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        box-sizing: border-box;
+        border-radius: 50%;
+        background: #176b3a;
+        color: #fff;
+        border: 3px solid #fff;
+        box-shadow: 0 2px 8px rgba(17, 33, 26, 0.3);
+        font: 700 14px/1 Figtree, Lato, 'Helvetica Neue', sans-serif;
+    }
+    .leaflet-popup-content-wrapper {
+        border-radius: 12px;
+        box-shadow: 0 8px 28px rgba(17, 33, 26, 0.18);
     }
     .leaflet-popup-content {
-        margin: 10px 12px;
+        margin: 16px;
+    }
+    .reseau-fiche {
+        min-width: 220px;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        font-family: Figtree, Lato, 'Helvetica Neue', sans-serif;
+        color: #11211a;
+
+        strong {
+            font-size: 17px;
+            font-weight: 700;
+        }
+        p {
+            margin: 0;
+            font-size: 13px;
+            line-height: 1.5;
+            color: #51625a;
+        }
+    }
+    .reseau-fiche-type {
+        align-self: flex-start;
+        font-size: 12px;
+        font-weight: 700;
+        background: #f6f8f4;
+        border-radius: 6px;
+        padding: 3px 8px;
+    }
+    .reseau-fiche-actions {
+        display: flex;
+        gap: 8px;
+        margin-top: 4px;
+
+        a {
+            flex: 1;
+            text-align: center;
+            font-size: 14px;
+            font-weight: 600;
+            border-radius: 8px;
+            padding: 11px 0;
+            text-decoration: none;
+            color: #11211a;
+            border: 1px solid #c9d2cb;
+        }
+        a.plein {
+            color: #fff;
+            background: #176b3a;
+            border-color: #176b3a;
+        }
     }
 }

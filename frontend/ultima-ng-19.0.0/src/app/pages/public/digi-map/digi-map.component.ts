@@ -2,11 +2,10 @@ import { IResponse } from '@/interface/response';
 import { UserService } from '@/service/user.service';
 import { CommonModule } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
-import { AfterViewInit, Component, DestroyRef, ElementRef, inject, OnDestroy, signal, ViewChild } from '@angular/core';
+import { AfterViewInit, Component, computed, DestroyRef, ElementRef, inject, OnDestroy, signal, ViewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { ButtonModule } from 'primeng/button';
 import { DropdownModule } from 'primeng/dropdown';
 import { ProgressSpinnerModule } from 'primeng/progressspinner';
 import * as L from 'leaflet';
@@ -33,20 +32,21 @@ interface CommuneFeature {
 @Component({
     selector: 'app-digi-map',
     standalone: true,
-    imports: [CommonModule, FormsModule, RouterLink, ButtonModule, DropdownModule, ProgressSpinnerModule],
+    imports: [CommonModule, FormsModule, RouterLink, DropdownModule, ProgressSpinnerModule],
     templateUrl: './digi-map.component.html',
     styleUrl: './digi-map.component.scss'
 })
 export class DigiMapComponent implements AfterViewInit, OnDestroy {
     @ViewChild('mapContainer', { static: true }) mapContainer!: ElementRef<HTMLDivElement>;
 
-    readonly TYPES = ['ABT', 'PS', 'KIOSQUE', 'GUICHET', 'PART'];
+    readonly TYPES = ['PS', 'KIOSQUE', 'ABT', 'GUICHET', 'PART'];
+    // Couleurs qui se distinguent aussi par leur clarte, pas seulement par leur teinte.
     readonly TYPE_COLORS: Record<string, string> = {
-        PS: '#22c55e',
-        KIOSQUE: '#3b82f6',
-        ABT: '#f59e0b',
-        GUICHET: '#ef4444',
-        PART: '#8b5cf6'
+        PS: '#176B3A',
+        KIOSQUE: '#2563EB',
+        ABT: '#D97706',
+        GUICHET: '#B42318',
+        PART: '#7C3AED'
     };
     readonly TYPE_LABELS: Record<string, string> = {
         PS: 'Point de service',
@@ -56,20 +56,88 @@ export class DigiMapComponent implements AfterViewInit, OnDestroy {
         PART: 'Partenaire'
     };
 
-    delegationOptions: { label: string; value: string | null }[] = [{ label: 'Toutes les délégations', value: null }];
+    /** En dessous de ce zoom, les points proches sont regroupes en cercles chiffres. */
+    private static readonly ZOOM_DETAIL = 12;
+    private static readonly MAILLE_PX = 64;
 
-    // Filtres
-    searchTerm = '';
-    selectedDelegation: string | null = null;
-    selectedCommune: string | null = null;
-    typeVisible: Record<string, boolean> = { ABT: true, PS: true, KIOSQUE: true, GUICHET: true, PART: true };
+    // Filtres : des signaux, et des listes calculees (jamais de tableau cree dans un binding).
+    searchTerm = signal('');
+    selectedDelegation = signal<string | null>(null);
+    selectedCommune = signal<string | null>(null);
+    typeVisible = signal<Record<string, boolean>>({ ABT: true, PS: true, KIOSQUE: true, GUICHET: true, PART: true });
+    selectedId = signal<number | null>(null);
+    /** Message de la geolocalisation (refus, indisponible). */
+    positionMessage = signal<string | null>(null);
 
     state = signal<{ points: ReseauPoint[]; loading: boolean }>({ points: [], loading: true });
+
+    /** Points places sur la carte (coordonnees connues). */
+    total = computed(() => this.state().points.filter((p) => p.latitude != null && p.longitude != null).length);
+
+    delegationOptions = computed(() => {
+        const delegations = Array.from(new Set(this.state().points.map((p) => p.delegation).filter(Boolean))).sort();
+        return [{ label: 'Toutes les délégations', value: null as string | null }, ...delegations.map((d) => ({ label: d, value: d as string | null }))];
+    });
+
+    /** Communes presentes (dans la delegation choisie), pour le selecteur de zone. */
+    communeOptions = computed(() => {
+        const delegation = this.selectedDelegation();
+        const communes = Array.from(
+            new Set(
+                this.state()
+                    .points.filter((p) => (!delegation || p.delegation === delegation) && p.commune)
+                    .map((p) => p.commune as string)
+            )
+        ).sort();
+        return [{ label: 'Toutes les communes', value: null as string | null }, ...communes.map((c) => ({ label: c, value: c as string | null }))];
+    });
+
+    filteredPoints = computed(() => {
+        const term = this.searchTerm().trim().toLowerCase();
+        const delegation = this.selectedDelegation();
+        const commune = this.selectedCommune();
+        const visibles = this.typeVisible();
+        return this.state().points.filter((p) => {
+            if (delegation && p.delegation !== delegation) return false;
+            if (commune && p.commune !== commune) return false;
+            if (visibles[p.type] === false) return false;
+            if (p.latitude == null || p.longitude == null) return false;
+            if (term) {
+                const hay = `${p.nom} ${p.agence} ${p.pointVente || ''} ${p.type} ${p.delegation} ${p.commune || ''} ${p.contact || ''}`.toLowerCase();
+                if (!hay.includes(term)) return false;
+            }
+            return true;
+        });
+    });
+
+    groupedByZone = computed(() => {
+        const groups: Record<string, ReseauPoint[]> = {};
+        this.filteredPoints().forEach((p) => {
+            const z = p.commune || 'Hors commune';
+            (groups[z] = groups[z] || []).push(p);
+        });
+        return Object.keys(groups)
+            .sort()
+            .map((zone) => ({ zone, points: groups[zone].sort((a, b) => a.nom.localeCompare(b.nom)) }));
+    });
+
+    /** Decompte par type, dans la delegation et la commune choisies. */
+    countByType = computed(() => {
+        const delegation = this.selectedDelegation();
+        const commune = this.selectedCommune();
+        const n: Record<string, number> = {};
+        this.state().points.forEach((p) => {
+            if (p.latitude == null || p.longitude == null) return;
+            if ((!delegation || p.delegation === delegation) && (!commune || p.commune === commune)) n[p.type] = (n[p.type] || 0) + 1;
+        });
+        return n;
+    });
 
     private map!: L.Map;
     private markersLayer = L.layerGroup();
     private communeLayer = L.layerGroup();
     private markerById: Record<number, L.Marker> = {};
+    private positionMarker?: L.CircleMarker;
     private communeFeatures: CommuneFeature[] = [];
 
     private userService = inject(UserService);
@@ -101,6 +169,8 @@ export class DigiMapComponent implements AfterViewInit, OnDestroy {
         }).addTo(this.map);
         this.communeLayer.addTo(this.map); // sous les marqueurs
         this.markersLayer.addTo(this.map);
+        // Le regroupement depend du zoom : on redessine a chaque changement, sans recadrer.
+        this.map.on('zoomend', () => this.renderMarkers(false));
         setTimeout(() => this.map.invalidateSize(), 200);
     }
 
@@ -128,8 +198,6 @@ export class DigiMapComponent implements AfterViewInit, OnDestroy {
             .subscribe({
                 next: (response: IResponse) => {
                     const points: ReseauPoint[] = (response.data as any)?.points || [];
-                    const delegations = Array.from(new Set(points.map((p) => p.delegation).filter(Boolean))).sort();
-                    this.delegationOptions = [{ label: 'Toutes les délégations', value: null }, ...delegations.map((d) => ({ label: d, value: d }))];
                     this.state.update((s) => ({ ...s, points, loading: false }));
                     this.assignCommunesIfReady();
                     this.renderMarkers();
@@ -197,75 +265,64 @@ export class DigiMapComponent implements AfterViewInit, OnDestroy {
     }
 
     // ── Filtres / liste ──────────────────────────────────────────────────────────
-    filteredPoints(): ReseauPoint[] {
-        const term = this.searchTerm.trim().toLowerCase();
-        return this.state().points.filter((p) => {
-            if (this.selectedDelegation && p.delegation !== this.selectedDelegation) return false;
-            if (this.selectedCommune && p.commune !== this.selectedCommune) return false;
-            if (this.typeVisible[p.type] === false) return false;
-            if (p.latitude == null || p.longitude == null) return false;
-            if (term) {
-                const hay = `${p.nom} ${p.agence} ${p.pointVente || ''} ${p.type} ${p.delegation} ${p.commune || ''} ${p.contact || ''}`.toLowerCase();
-                if (!hay.includes(term)) return false;
-            }
-            return true;
-        });
+    onSearch(term: string): void {
+        this.searchTerm.set(term);
+        this.renderMarkers();
     }
 
-    /** Communes présentes (dans la délégation choisie), pour le sélecteur de zone. */
-    getCommuneOptions(): { label: string; value: string | null }[] {
-        const communes = Array.from(
-            new Set(
-                this.state()
-                    .points.filter((p) => (!this.selectedDelegation || p.delegation === this.selectedDelegation) && p.commune)
-                    .map((p) => p.commune as string)
-            )
-        ).sort();
-        return [{ label: 'Toutes les communes', value: null }, ...communes.map((c) => ({ label: c, value: c }))];
-    }
-
-    groupedByZone(): { zone: string; points: ReseauPoint[] }[] {
-        const groups: Record<string, ReseauPoint[]> = {};
-        this.filteredPoints().forEach((p) => {
-            const z = p.commune || 'Hors commune';
-            (groups[z] = groups[z] || []).push(p);
-        });
-        return Object.keys(groups)
-            .sort()
-            .map((zone) => ({ zone, points: groups[zone].sort((a, b) => a.nom.localeCompare(b.nom)) }));
-    }
-
-    countByType(type: string): number {
-        return this.state().points.filter(
-            (p) => p.type === type && (!this.selectedDelegation || p.delegation === this.selectedDelegation) && (!this.selectedCommune || p.commune === this.selectedCommune)
-        ).length;
-    }
-
-    onDelegationChange(): void {
-        this.selectedCommune = null;
+    onDelegationChange(delegation: string | null): void {
+        this.selectedDelegation.set(delegation);
+        this.selectedCommune.set(null);
         this.drawCommuneBoundary(null);
         this.renderMarkers();
     }
 
-    onCommuneChange(): void {
-        this.drawCommuneBoundary(this.selectedCommune);
-        this.renderMarkers();
-    }
-
-    onFilterChange(): void {
+    onCommuneChange(commune: string | null): void {
+        this.selectedCommune.set(commune);
+        this.drawCommuneBoundary(commune);
         this.renderMarkers();
     }
 
     toggleType(type: string): void {
-        this.typeVisible[type] = !this.typeVisible[type];
+        this.typeVisible.update((v) => ({ ...v, [type]: !v[type] }));
         this.renderMarkers();
     }
 
     locatePoint(p: ReseauPoint): void {
         if (p.latitude == null || p.longitude == null || !this.map) return;
-        this.map.setView([p.latitude, p.longitude], 15, { animate: true });
+        this.selectedId.set(p.id ?? null);
+        this.map.setView([p.latitude, p.longitude], 15, { animate: false });
+        this.renderMarkers(false);
         const m = p.id != null ? this.markerById[p.id] : undefined;
         if (m) m.openPopup();
+    }
+
+    /** Centre la carte sur la position de l'appareil ; rien n'est envoye au serveur. */
+    autourDeMoi(): void {
+        this.positionMessage.set(null);
+        if (!navigator.geolocation) {
+            this.positionMessage.set('La localisation n’est pas disponible sur cet appareil.');
+            return;
+        }
+        navigator.geolocation.getCurrentPosition(
+            (position) => {
+                const ici: L.LatLngExpression = [position.coords.latitude, position.coords.longitude];
+                this.positionMarker?.remove();
+                this.positionMarker = L.circleMarker(ici, { radius: 8, color: '#ffffff', weight: 3, fillColor: '#2563EB', fillOpacity: 1 })
+                    .bindTooltip('Vous êtes ici')
+                    .addTo(this.map);
+                this.map.setView(ici, 13, { animate: false });
+                this.renderMarkers(false);
+            },
+            () => this.positionMessage.set('Position indisponible : autorisez la localisation dans votre navigateur.'),
+            { enableHighAccuracy: true, timeout: 10000 }
+        );
+    }
+
+    /** Premier numero de telephone lisible dans le contact, pour le lien « Appeler ». */
+    private telephone(contact?: string): string | null {
+        const m = (contact || '').match(/\+?\d[\d .-]{7,}\d/);
+        return m ? m[0].replace(/[ .-]/g, '') : null;
     }
 
     /** URL Google Maps en mode itinéraire : origine = position de l'appareil, destination = point. */
@@ -288,26 +345,65 @@ export class DigiMapComponent implements AfterViewInit, OnDestroy {
             .filter((c) => c.name === name)
             .forEach((c) => {
                 L.geoJSON({ type: 'Feature', geometry: c.geom } as any, {
-                    style: { color: '#0891b2', weight: 2, fillColor: '#22d3ee', fillOpacity: 0.12 }
+                    style: { color: '#176B3A', weight: 2, fillColor: '#F3C969', fillOpacity: 0.18 }
                 }).addTo(this.communeLayer);
             });
     }
 
-    private renderMarkers(): void {
+    /**
+     * Dessine les points filtres. Sous le zoom de detail, ceux qui tombent dans la meme maille de
+     * l'ecran sont regroupes en un cercle chiffre : 450 epingles a l'echelle du pays sont illisibles.
+     */
+    private renderMarkers(recadrer = true): void {
         if (!this.map) return;
+        const pts = this.filteredPoints();
+        if (recadrer && pts.length) {
+            const bounds = L.latLngBounds(pts.map((p) => L.latLng(p.latitude!, p.longitude!)));
+            this.map.fitBounds(bounds.pad(0.2), { maxZoom: 14, animate: false });
+        }
         this.markersLayer.clearLayers();
         this.markerById = {};
-        const pts = this.filteredPoints();
-        pts.forEach((p) => {
-            const marker = L.marker([p.latitude!, p.longitude!], { icon: this.markerIcon(p.type) });
-            marker.bindPopup(this.popupHtml(p));
-            marker.addTo(this.markersLayer);
-            if (p.id != null) this.markerById[p.id] = marker;
-        });
-        if (pts.length) {
-            const bounds = L.latLngBounds(pts.map((p) => L.latLng(p.latitude!, p.longitude!)));
-            this.map.fitBounds(bounds.pad(0.2), { maxZoom: 14 });
+        const zoom = this.map.getZoom();
+        if (zoom >= DigiMapComponent.ZOOM_DETAIL) {
+            pts.forEach((p) => this.poserLePoint(p));
+            return;
         }
+        const mailles = new Map<string, ReseauPoint[]>();
+        pts.forEach((p) => {
+            const px = this.map.project([p.latitude!, p.longitude!], zoom);
+            const cle = `${Math.floor(px.x / DigiMapComponent.MAILLE_PX)}:${Math.floor(px.y / DigiMapComponent.MAILLE_PX)}`;
+            const groupe = mailles.get(cle);
+            if (groupe) groupe.push(p);
+            else mailles.set(cle, [p]);
+        });
+        mailles.forEach((groupe) => {
+            if (groupe.length === 1) {
+                this.poserLePoint(groupe[0]);
+                return;
+            }
+            const bounds = L.latLngBounds(groupe.map((p) => L.latLng(p.latitude!, p.longitude!)));
+            const taille = groupe.length >= 30 ? 46 : groupe.length >= 10 ? 40 : 34;
+            L.marker(bounds.getCenter(), {
+                icon: L.divIcon({
+                    className: 'reseau-groupe',
+                    html: `<span style="width:${taille}px;height:${taille}px">${groupe.length}</span>`,
+                    iconSize: [taille, taille],
+                    iconAnchor: [taille / 2, taille / 2]
+                }),
+                title: `${groupe.length} points : zoomer`,
+                keyboard: true
+            })
+                .on('click', () => this.map.fitBounds(bounds.pad(0.3), { maxZoom: 15 }))
+                .addTo(this.markersLayer);
+        });
+    }
+
+    private poserLePoint(p: ReseauPoint): void {
+        const marker = L.marker([p.latitude!, p.longitude!], { icon: this.markerIcon(p.type), title: p.nom });
+        marker.bindPopup(this.popupHtml(p));
+        marker.on('popupopen', () => this.selectedId.set(p.id ?? null));
+        marker.addTo(this.markersLayer);
+        if (p.id != null) this.markerById[p.id] = marker;
     }
 
     private markerIcon(type: string): L.DivIcon {
@@ -316,28 +412,24 @@ export class DigiMapComponent implements AfterViewInit, OnDestroy {
             className: 'reseau-pin',
             html: `<span style="background:${color}"></span>`,
             iconSize: [22, 22],
-            iconAnchor: [11, 22],
-            popupAnchor: [0, -20]
+            iconAnchor: [11, 11],
+            popupAnchor: [0, -12]
         });
     }
 
     private popupHtml(p: ReseauPoint): string {
         const color = this.TYPE_COLORS[p.type] || '#6b7280';
+        const tel = this.telephone(p.contact);
+        const lieu = [p.agence ? `Agence de ${this.escape(p.agence)}` : '', p.delegation ? `Délégation de ${this.escape(p.delegation)}` : ''].filter(Boolean).join(' · ');
         return `
-            <div style="min-width:180px">
-              <div style="font-weight:700;margin-bottom:4px">${this.escape(p.nom)}</div>
-              <div style="display:inline-block;background:${color};color:#fff;font-size:11px;padding:1px 8px;border-radius:10px;margin-bottom:6px">${this.escape(this.TYPE_LABELS[p.type] || p.type)}</div>
-              <div style="font-size:12px;color:#444">
-                ${p.commune ? `<div><b>Commune :</b> ${this.escape(p.commune)}</div>` : ''}
-                <div><b>Délégation :</b> ${this.escape(p.delegation)}</div>
-                <div><b>Agence :</b> ${this.escape(p.agence)}</div>
-                ${p.pointVente ? `<div><b>Point de vente :</b> ${this.escape(p.pointVente)}</div>` : ''}
-                ${p.contact ? `<div><b>Contact :</b> ${this.escape(p.contact)}</div>` : ''}
+            <div class="reseau-fiche">
+              <span class="reseau-fiche-type" style="color:${color}">${this.escape(this.TYPE_LABELS[p.type] || p.type)}</span>
+              <strong>${this.escape(p.nom)}</strong>
+              <p>${lieu}${p.commune ? `<br>Commune : ${this.escape(p.commune)}` : ''}${p.contact ? `<br>${this.escape(p.contact)}` : ''}</p>
+              <div class="reseau-fiche-actions">
+                <a class="plein" href="${this.itineraireUrl(p)}" target="_blank" rel="noopener">Itinéraire</a>
+                ${tel ? `<a href="tel:${tel}">Appeler</a>` : ''}
               </div>
-              <a href="${this.itineraireUrl(p)}" target="_blank" rel="noopener"
-                 style="display:inline-flex;align-items:center;gap:6px;margin-top:8px;background:#0891b2;color:#fff;font-size:12px;font-weight:600;padding:5px 12px;border-radius:6px;text-decoration:none">
-                &#10148; M'y rendre
-              </a>
             </div>`;
     }
 
