@@ -185,6 +185,7 @@ export default function Ossature() {
         <Stack.Screen name="equipe" options={{ title: 'Mon equipe',
           headerRight: () => <BoutonDeconnexion /> }} />
         <Stack.Screen name="dossiers" options={{ title: 'Mes dossiers' }} />
+        <Stack.Screen name="simulateur" options={{ title: 'Simulateur de credit' }} />
         <Stack.Screen name="reclamations" options={{ title: 'Reclamations' }} />
         <Stack.Screen name="notifications" options={{ title: 'Notifications' }} />
         <Stack.Screen name="agri/index" options={{ title: 'Collecte agricole' }} />

@@ -318,3 +318,63 @@ export type MembresDuPortefeuille = {
   parClasse: Record<'A' | 'B' | 'C' | 'D' | 'E' | 'N', number>;
   degrades: number;
 };
+
+// ------------------------------------------------------------------ simulateur de credit
+
+/** Un produit SAF ouvert au simulateur, avec ses valeurs habituelles (miroir de ProduitSimulateurDto). */
+export type ProduitSimulateur = {
+  code: number;
+  libelle: string;
+  tauxAnnuel: number | null;
+  base: string;
+  mode: string;
+  montantMin: number | null;
+  montantMax: number | null;
+  dureeMaxJours: number | null;
+  agricole: boolean;
+};
+
+export type ChoixSimulateur = { code: string; libelle: string; mois?: number };
+
+export type ReferentielSimulateur = {
+  produits: ProduitSimulateur[];
+  catalogueDisponible: boolean;
+  periodicites: ChoixSimulateur[];
+  bases: ChoixSimulateur[];
+  modes: ChoixSimulateur[];
+};
+
+export type LigneSimulation = {
+  numero: number;
+  dateEcheance: string;
+  jours: number;
+  capital: number;
+  interet: number;
+  montant: number;
+  capitalRestantApres: number;
+};
+
+/** L'echeancier calcule par le serveur (miroir de SimulationCreditDto) : rien n'est calcule ici. */
+export type SimulationCredit = {
+  libelleProduit: string | null;
+  montant: number;
+  tauxAnnuel: number;
+  dureeMois: number;
+  differeMois: number;
+  periodiciteLibelle: string;
+  nombreEcheances: number;
+  baseLibelle: string;
+  modeLibelle: string;
+  regleAgricole: boolean;
+  lignes: LigneSimulation[];
+  totalCapital: number;
+  totalInterets: number;
+  totalARembourser: number;
+  echeanceMax: number;
+  numeroEcheanceMax: number;
+  coutPourcent: number;
+  datePremiereEcheance: string;
+  dateDerniereEcheance: string;
+  echeanceSupportable: number | null;
+  alertes: string[];
+};

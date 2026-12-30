@@ -15,7 +15,7 @@ import { useDeconnexion } from '@/ui/BoutonDeconnexion';
 import { CIBLE_MIN, couleurs, espaces, texte } from '@/ui/theme';
 
 type Chemin = '/portefeuille' | '/dossiers' | '/risque' | '/reclamations' | '/synchronisation'
-  | '/notifications' | '/agri';
+  | '/notifications' | '/agri' | '/simulateur';
 
 type Entree = {
   chemin: Chemin;
@@ -138,6 +138,9 @@ function construire(c: {
       compte: c.dossiers ?? 0, teinte: couleurs.bleu },
     { chemin: '/risque', icone: 'pie-chart-outline', libelle: 'Mon risque',
       compte: 0, teinte: couleurs.rouge },
+    // Le simulateur se calcule en ligne : il n'a pas de compteur, et dit lui-meme « pas de reseau ».
+    { chemin: '/simulateur', icone: 'calculator-outline', libelle: 'Simulateur de credit',
+      compte: 0, teinte: couleurs.vertFonce },
     { chemin: '/reclamations', icone: 'megaphone-outline', libelle: 'Signaler',
       compte: c.reclamations ?? 0, teinte: couleurs.ambre },
     { chemin: '/synchronisation', icone: 'cloud-upload-outline', libelle: 'Synchroniser',

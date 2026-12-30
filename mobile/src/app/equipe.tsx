@@ -97,6 +97,13 @@ export default function Equipe() {
         </>
       ) : null}
 
+      {/* Le directeur n'a pas le menu de l'agent : le simulateur lui est propose ici. */}
+      <Link href="/simulateur" asChild>
+        <Pressable style={s.lien}>
+          <Text style={s.lienTexte}>Simulateur de credit</Text>
+        </Pressable>
+      </Link>
+
       <Link href="/reclamations" asChild>
         <Pressable style={s.lien}>
           <Text style={s.lienTexte}>Signaler un probleme</Text>
