@@ -8,6 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { compterReclamationsEnAttente, dossiersLocaux, portefeuilleLocal } from '@/db/visites';
 import { compterAgriEnAttente } from '@/db/agri';
 import { compterNonLues } from '@/db/notifications';
+import { FONCTIONS } from '@/config';
 import { estOuverte } from '@/db/base';
 import { etatDeLaFile } from '@/sync/moteur';
 import { estAgricole } from '@/portefeuille/produits';
@@ -138,9 +139,6 @@ function construire(c: {
       compte: c.dossiers ?? 0, teinte: couleurs.bleu },
     { chemin: '/risque', icone: 'pie-chart-outline', libelle: 'Mon risque',
       compte: 0, teinte: couleurs.rouge },
-    // Le simulateur se calcule en ligne : il n'a pas de compteur, et dit lui-meme « pas de reseau ».
-    { chemin: '/simulateur', icone: 'calculator-outline', libelle: 'Simulateur de credit',
-      compte: 0, teinte: couleurs.vertFonce },
     { chemin: '/reclamations', icone: 'megaphone-outline', libelle: 'Signaler',
       compte: c.reclamations ?? 0, teinte: couleurs.ambre },
     { chemin: '/synchronisation', icone: 'cloud-upload-outline', libelle: 'Synchroniser',
@@ -148,6 +146,12 @@ function construire(c: {
     { chemin: '/notifications', icone: 'notifications-outline', libelle: 'Notifications',
       compte: c.notifications ?? 0, teinte: couleurs.vertFonce },
   ];
+  // Sursis en production (30/12/2026) : l'entree n'existe que la ou la fonction est ouverte.
+  // Le simulateur se calcule en ligne : il n'a pas de compteur, et dit lui-meme « pas de reseau ».
+  if (FONCTIONS.simulateurCredit) {
+    liste.splice(3, 0, { chemin: '/simulateur', icone: 'calculator-outline',
+      libelle: 'Simulateur de credit', compte: 0, teinte: couleurs.vertFonce });
+  }
   if (c.agri !== undefined && c.agri !== null) {
     liste.splice(3, 0, { chemin: '/agri', icone: 'leaf-outline', libelle: 'Collecte agricole',
       compte: c.agri, teinte: '#4F7F2A' });
