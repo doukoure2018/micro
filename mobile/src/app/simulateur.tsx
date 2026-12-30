@@ -92,7 +92,7 @@ export default function Simulateur() {
         echeanceSupportable: usage === 'EMPRUNTER' ? valeur : null,
         tauxAnnuel,
         dureeMois,
-        differeMois: nombre(differe) ?? 0,
+        differeMois: mode === 'IN_FINE' ? 0 : nombre(differe) ?? 0,
         periodicite,
         miseEnPlace: aujourdHui(),
         premiereEcheance: null,
@@ -165,17 +165,22 @@ export default function Simulateur() {
                  repere={nombre(taux) !== null ? `soit ${arrondi(nombre(taux)! / 12)} % par mois` : undefined} />
           <Champ libelle="Duree totale (mois)" valeur={duree} surSaisie={setDuree} />
         </View>
-        <Champ libelle="dont differe (mois)" valeur={differe} surSaisie={setDiffere} />
+        {/* Une seule echeance a terme : ni differe ni periodicite n'ont de sens. */}
+        {mode !== 'IN_FINE' ? (
+          <>
+            <Champ libelle="dont differe (mois)" valeur={differe} surSaisie={setDiffere} />
 
-        <Text style={s.etiquette}>Periodicite</Text>
-        <View style={s.puces}>
-          {(ref?.periodicites ?? []).map((p) => (
-            <Puce key={p.code} libelle={p.libelle} actif={periodicite === p.code}
-                  surAppui={() => setPeriodicite(p.code)} />
-          ))}
-        </View>
+            <Text style={s.etiquette}>Periodicite</Text>
+            <View style={s.puces}>
+              {(ref?.periodicites ?? []).map((p) => (
+                <Puce key={p.code} libelle={p.libelle} actif={periodicite === p.code}
+                      surAppui={() => setPeriodicite(p.code)} />
+              ))}
+            </View>
+          </>
+        ) : null}
 
-        <Text style={s.etiquette}>Interets</Text>
+        <Text style={s.etiquette}>Remboursement</Text>
         <View style={s.puces}>
           {(ref?.modes ?? []).map((m) => (
             <Puce key={m.code} libelle={m.libelle} actif={mode === m.code}
