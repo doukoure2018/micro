@@ -103,6 +103,11 @@ import { IResponse } from '@/interface/response';
                         <td class="max-w-[22rem]">
                             <div class="text-sm whitespace-pre-line">{{ v.notes || '—' }}</div>
                             <div class="text-xs text-gray-400 truncate" [pTooltip]="'Empreinte SHA-256 : ' + v.sha256" tooltipPosition="bottom">{{ v.nomFichier }}</div>
+                            @if (v.certificatSha256) {
+                                <div class="text-xs" [class.text-gray-400]="!cleDifferente(v)" [class.text-red-600]="cleDifferente(v)" [pTooltip]="'Certificat de signature (SHA-256) : ' + v.certificatSha256" tooltipPosition="bottom">
+                                    clé de signature {{ v.certificatSha256.slice(0, 8) }}…{{ cleDifferente(v) ? ' — autre clé que la version en ligne' : '' }}
+                                </div>
+                            }
                         </td>
                         <td class="text-right">{{ v.telechargements }}</td>
                         <td class="text-right whitespace-nowrap">
@@ -463,6 +468,12 @@ export class ApplicationMobileAdminComponent implements OnInit {
         }
         this.retoucheOuverte = false;
         this.executer(this.service.retoucher(this.retouchee.id, this.notes.trim() || null, this.obligatoire), 'Notes enregistrées');
+    }
+
+    /** Signée par une autre clé que la version en ligne : elle ne s'installerait pas par-dessus. */
+    cleDifferente(version: VersionMobile): boolean {
+        const reference = this.enLigne()?.certificatSha256;
+        return !!reference && !!version.certificatSha256 && version.certificatSha256 !== reference;
     }
 
     enMo(octets: number): string {
