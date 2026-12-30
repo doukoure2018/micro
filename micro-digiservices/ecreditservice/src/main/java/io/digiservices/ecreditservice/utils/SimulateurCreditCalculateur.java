@@ -4,6 +4,7 @@ import io.digiservices.ecreditservice.dto.SimulationCreditDto;
 import io.digiservices.ecreditservice.exception.ValidationException;
 
 import java.math.BigDecimal;
+import java.math.MathContext;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
@@ -11,21 +12,26 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Moteur du simulateur de crédit (lot 1) : crédits à CAPITAL CONSTANT, tels que SAF les calcule.
+ * Moteur du simulateur de crédit : les cinq types d'échéance de SAF, tels que SAF les calcule.
  *
  * <p>Règles lues sur des plans réels de {@code PR.PR_PLAN_PAGOS} (30/12/2026) :</p>
  * <pre>
- *   capital par échéance = M / N, le reliquat d'arrondi va sur la dernière
- *   type d'échéance 1 (dégressif) : I = K x T/100 x J/B   (K = capital restant dû)
+ *   intérêt d'une période : I = K x T/100 x J/B   (K = capital restant dû)
  *       calendrier 2 : J = 30 jours par mois, B = 360
  *       calendrier 1 : J = jours réels entre deux échéances, B = 365 (même en année bissextile)
- *   type d'échéance 7 (linéaire)  : I = M x T/100 x mois/12, quel que soit le calendrier
+ *   type 1 (dégressif) : capital = M / N, le reliquat d'arrondi va sur la dernière échéance
+ *   type 7 (linéaire)  : capital = M / N ; I = M x T/100 x mois/12, quel que soit le calendrier
+ *   type 2 (échéance constante) : A tel que le capital soit soldé à la dernière échéance,
+ *       résolu sur les jours réels du calendrier du crédit (en 30/360 : l'annuité classique)
+ *   type 5 : intérêts payés à chaque échéance, capital remboursé en une fois à la dernière
+ *   type 4 : une seule échéance à terme, capital et intérêts de toute la durée ensemble
  *   différé : la première période court de la mise en place à la première échéance,
  *             ses intérêts sont payés avec elle et ne sont jamais ajoutés au capital
  * </pre>
  * La formule d'intérêt est celle d'{@link EcheancierCalculateur#interetProrata} : l'échéancier
- * d'un dossier et la simulation donnent les mêmes chiffres. Les annuités constantes (type 2) et
- * les crédits in fine (types 4 et 5) ne sont pas traités ici.
+ * d'un dossier et la simulation donnent les mêmes chiffres. Le type 3 (7 crédits atypiques)
+ * n'est pas traité. Une seule règle n'a pas de plan réel pour la confirmer : l'échéance
+ * constante AVEC différé, où les intérêts du différé s'ajoutent à la première échéance.
  */
 public final class SimulateurCreditCalculateur {
 
@@ -63,10 +69,13 @@ public final class SimulateurCreditCalculateur {
         }
     }
 
-    /** Mode d'intérêt : le TIP_CUOTA du crédit dans SAF, pour les deux types à capital constant. */
+    /** Mode de remboursement : le TIP_CUOTA (type d'échéance) du crédit dans SAF. */
     public enum Mode {
         DEGRESSIF("Dégressif (sur le capital restant dû)", "1"),
-        LINEAIRE("Linéaire (sur le montant initial)", "7");
+        LINEAIRE("Linéaire (sur le montant initial)", "7"),
+        ANNUITE("Échéance constante", "2"),
+        INTERETS_PERIODIQUES("Intérêts à chaque échéance, capital à la fin", "5"),
+        IN_FINE("Une seule échéance à terme", "4");
 
         public final String libelle;
         public final String tipCuota;
@@ -83,8 +92,19 @@ public final class SimulateurCreditCalculateur {
             try {
                 return valueOf(code.trim().toUpperCase());
             } catch (IllegalArgumentException e) {
-                throw new ValidationException("Mode d'intérêt inconnu : " + code);
+                throw new ValidationException("Mode de remboursement inconnu : " + code);
             }
+        }
+
+        /** Le mode correspondant à un TIP_CUOTA de SAF ; le type 3, atypique, retombe sur le dégressif. */
+        public static Mode deTipCuota(String tipCuota) {
+            String code = tipCuota == null ? "" : tipCuota.trim();
+            for (Mode m : values()) {
+                if (m.tipCuota.equals(code)) {
+                    return m;
+                }
+            }
+            return DEGRESSIF;
         }
     }
 
@@ -130,8 +150,13 @@ public final class SimulateurCreditCalculateur {
                              Base base, Mode mode, boolean agricole) {
     }
 
-    /** Les dates et les jours d'intérêts de chaque période : tout ce qui ne dépend pas du montant. */
-    private record Calendrier(int nombreEcheances, List<LocalDate> dates, long[] jours, boolean regleAgricole) {
+    /**
+     * Les dates et les jours d'intérêts de chaque période : tout ce qui ne dépend pas du montant.
+     *
+     * @param joursDiffere part de la première période qui précède une période ordinaire (0 sans différé)
+     */
+    private record Calendrier(int nombreEcheances, List<LocalDate> dates, long[] jours, boolean regleAgricole,
+                              long joursDiffere) {
     }
 
     // =====================================================================================
@@ -144,6 +169,8 @@ public final class SimulateurCreditCalculateur {
         int n = cal.nombreEcheances();
         BigDecimal montant = p.montant().setScale(2, RoundingMode.HALF_UP);
         BigDecimal capitalParEcheance = montant.divide(BigDecimal.valueOf(n), 2, RoundingMode.HALF_UP);
+        int baseAnnuelle = baseAnnuelle(p);
+        BigDecimal annuite = p.mode() == Mode.ANNUITE ? annuite(montant, p.tauxAnnuelPct(), cal, baseAnnuelle) : null;
         BigDecimal capitalRestant = montant;
         BigDecimal totalInterets = BigDecimal.ZERO;
         BigDecimal echeanceMax = BigDecimal.ZERO;
@@ -152,12 +179,37 @@ public final class SimulateurCreditCalculateur {
 
         for (int k = 1; k <= n; k++) {
             long jours = cal.jours()[k - 1];
-            // Linéaire : l'intérêt porte sur le montant initial, en mois forfaitaires
-            BigDecimal assiette = p.mode() == Mode.LINEAIRE ? montant : capitalRestant;
-            int baseAnnuelle = p.mode() == Mode.LINEAIRE ? Base.FORFAIT_360.baseAnnuelle : p.base().baseAnnuelle;
-            BigDecimal interet = EcheancierCalculateur.interetProrata(assiette, p.tauxAnnuelPct(), jours, baseAnnuelle);
-            // La dernière échéance solde le capital (absorbe le reliquat d'arrondi)
-            BigDecimal capital = (k == n) ? capitalRestant : capitalParEcheance;
+            BigDecimal interet;
+            BigDecimal capital;
+            switch (p.mode()) {
+                case LINEAIRE -> {
+                    // L'intérêt porte sur le montant initial, en mois forfaitaires
+                    interet = EcheancierCalculateur.interetProrata(montant, p.tauxAnnuelPct(), jours, baseAnnuelle);
+                    capital = (k == n) ? capitalRestant : capitalParEcheance;
+                }
+                case ANNUITE -> {
+                    // L'échéance est constante : le capital est ce qu'elle laisse après les intérêts.
+                    // Les intérêts d'un différé s'y ajoutent sur la première, sans toucher au capital.
+                    long joursOrdinaires = (k == 1) ? jours - cal.joursDiffere() : jours;
+                    BigDecimal ordinaire = EcheancierCalculateur.interetProrata(capitalRestant, p.tauxAnnuelPct(), joursOrdinaires, baseAnnuelle);
+                    BigDecimal differe = (k == 1)
+                            ? EcheancierCalculateur.interetProrata(montant, p.tauxAnnuelPct(), cal.joursDiffere(), baseAnnuelle)
+                            : BigDecimal.ZERO;
+                    capital = (k == n) ? capitalRestant
+                            : annuite.subtract(ordinaire).max(BigDecimal.ZERO).min(capitalRestant);
+                    interet = ordinaire.add(differe);
+                }
+                case INTERETS_PERIODIQUES, IN_FINE -> {
+                    // Le capital reste entier jusqu'au terme : chaque période ne paie que ses intérêts
+                    interet = EcheancierCalculateur.interetProrata(capitalRestant, p.tauxAnnuelPct(), jours, baseAnnuelle);
+                    capital = (k == n) ? capitalRestant : BigDecimal.ZERO.setScale(2);
+                }
+                default -> {
+                    interet = EcheancierCalculateur.interetProrata(capitalRestant, p.tauxAnnuelPct(), jours, baseAnnuelle);
+                    // La dernière échéance solde le capital (absorbe le reliquat d'arrondi)
+                    capital = (k == n) ? capitalRestant : capitalParEcheance;
+                }
+            }
             BigDecimal echeance = capital.add(interet);
             BigDecimal apres = capitalRestant.subtract(capital);
 
@@ -183,6 +235,9 @@ public final class SimulateurCreditCalculateur {
         LocalDate premiere = cal.dates().get(0);
         LocalDate derniere = cal.dates().get(n - 1);
         Base baseAffichee = p.mode() == Mode.LINEAIRE ? Base.FORFAIT_360 : p.base();
+        // Une seule échéance à terme : SAF garde la durée en mois dans le nombre d'échéances
+        // (crédit 402/550703 : 5 « échéances » mensuelles, une seule ligne à 150 jours).
+        boolean aTerme = p.mode() == Mode.IN_FINE;
         long plazo = baseAffichee == Base.REEL_365
                 ? ChronoUnit.DAYS.between(p.miseEnPlace(), derniere)
                 : (long) p.dureeMois() * JOURS_PAR_MOIS;
@@ -193,10 +248,11 @@ public final class SimulateurCreditCalculateur {
                 .tauxMensuel(p.tauxAnnuelPct().divide(BigDecimal.valueOf(12), 4, RoundingMode.HALF_UP).stripTrailingZeros())
                 .dureeMois(p.dureeMois())
                 .differeMois(p.differeMois())
-                .periodicite(p.periodicite().name())
-                .periodiciteLibelle(p.periodicite().libelle)
-                .moisParPeriode(p.periodicite().mois)
+                .periodicite(aTerme ? Periodicite.ME.name() : p.periodicite().name())
+                .periodiciteLibelle(aTerme ? "À terme" : p.periodicite().libelle)
+                .moisParPeriode(aTerme ? p.dureeMois() : p.periodicite().mois)
                 .nombreEcheances(n)
+                .joursDiffere(cal.joursDiffere())
                 .miseEnPlace(p.miseEnPlace())
                 .base(baseAffichee.name())
                 .baseLibelle(baseAffichee.libelle)
@@ -215,8 +271,8 @@ public final class SimulateurCreditCalculateur {
                 .dateDerniereEcheance(derniere)
                 .reperesSaf(SimulationCreditDto.ReperesSaf.builder()
                         .plazoCreditoJours(plazo)
-                        .cantCuotas(n)
-                        .perCuota(p.periodicite().name())
+                        .cantCuotas(aTerme ? p.dureeMois() : n)
+                        .perCuota(aTerme ? Periodicite.ME.name() : p.periodicite().name())
                         .tasaInteresAnnuelle(p.tauxAnnuelPct())
                         .tipCalendario(baseAffichee.tipCalendario)
                         .tipCuota(p.mode().tipCuota)
@@ -240,13 +296,20 @@ public final class SimulateurCreditCalculateur {
         }
         Calendrier cal = calendrier(p);
         int n = cal.nombreEcheances();
-        // Poids d'une échéance pour 1 franc emprunté : 1/N + part d'assiette x T x J / (100 x B)
+        // Poids d'une échéance pour 1 franc emprunté : part de capital + part d'assiette x T x J / (100 x B)
         double poidsMax = 0;
         double taux = p.tauxAnnuelPct().doubleValue() / 100d;
+        int baseAnnuelle = baseAnnuelle(p);
+        double annuiteParFranc = p.mode() == Mode.ANNUITE
+                ? annuite(BigDecimal.ONE.movePointRight(9), p.tauxAnnuelPct(), cal, baseAnnuelle).doubleValue() / 1e9 : 0d;
         for (int k = 1; k <= n; k++) {
-            double assiette = p.mode() == Mode.LINEAIRE ? 1d : 1d - (k - 1) / (double) n;
-            int baseAnnuelle = p.mode() == Mode.LINEAIRE ? Base.FORFAIT_360.baseAnnuelle : p.base().baseAnnuelle;
-            double poids = 1d / n + assiette * taux * cal.jours()[k - 1] / baseAnnuelle;
+            double interets = taux * cal.jours()[k - 1] / baseAnnuelle;
+            double poids = switch (p.mode()) {
+                case LINEAIRE -> 1d / n + interets;
+                case ANNUITE -> annuiteParFranc + (k == 1 ? taux * cal.joursDiffere() / baseAnnuelle : 0d);
+                case INTERETS_PERIODIQUES, IN_FINE -> (k == n ? 1d : 0d) + interets;
+                default -> 1d / n + (1d - (k - 1) / (double) n) * interets;
+            };
             poidsMax = Math.max(poidsMax, poids);
         }
         BigDecimal pas = (palier == null || palier.signum() <= 0) ? BigDecimal.ONE : palier;
@@ -285,6 +348,25 @@ public final class SimulateurCreditCalculateur {
         if (p.miseEnPlace() == null) {
             throw new ValidationException("La date de mise en place est obligatoire");
         }
+        boolean forfait = p.mode() == Mode.LINEAIRE || p.base() == Base.FORFAIT_360;
+        if (p.premiereEcheance() != null && !p.premiereEcheance().isAfter(p.miseEnPlace())) {
+            throw new ValidationException("La première échéance doit être postérieure à la mise en place");
+        }
+        if (p.mode() == Mode.IN_FINE) {
+            // Une seule échéance, au terme : ni périodicité ni différé n'ont de sens
+            if (p.differeMois() > 0) {
+                throw new ValidationException("Un crédit remboursé en une seule échéance n'a pas de différé : "
+                        + "indiquez seulement la durée totale");
+            }
+            LocalDate terme = p.premiereEcheance() != null ? p.premiereEcheance() : p.miseEnPlace().plusMonths(p.dureeMois());
+            long jours = !forfait ? ChronoUnit.DAYS.between(p.miseEnPlace(), terme)
+                    : p.premiereEcheance() != null ? jours30360(p.miseEnPlace(), terme)
+                    : (long) p.dureeMois() * JOURS_PAR_MOIS;
+            if (jours <= 0) {
+                throw new ValidationException("L'échéance doit être postérieure à la mise en place");
+            }
+            return new Calendrier(1, List.of(terme), new long[]{jours}, false, 0);
+        }
         int pas = p.periodicite().mois;
         int moisRemboursement = p.dureeMois() - p.differeMois();
         if (moisRemboursement % pas != 0) {
@@ -299,15 +381,11 @@ public final class SimulateurCreditCalculateur {
         // Règle agricole du 18/09/2026 (CAS, CAS-R, mensuel, avec moratoire) : la première
         // échéance tombe à l'octroi + G mois et porte G + 1 mois d'intérêts. Elle ne joue que si
         // l'utilisateur n'a pas saisi lui-même la date, et qu'on calcule en 30/360.
-        boolean forfait = p.mode() == Mode.LINEAIRE || p.base() == Base.FORFAIT_360;
         boolean regleAgricole = p.agricole() && pas == 1 && p.differeMois() >= 1
                 && p.premiereEcheance() == null && forfait;
 
         LocalDate premiere;
         if (p.premiereEcheance() != null) {
-            if (!p.premiereEcheance().isAfter(p.miseEnPlace())) {
-                throw new ValidationException("La première échéance doit être postérieure à la mise en place");
-            }
             premiere = p.premiereEcheance();
         } else if (regleAgricole) {
             premiere = p.miseEnPlace().plusMonths(p.differeMois());
@@ -338,7 +416,45 @@ public final class SimulateurCreditCalculateur {
         if (jours[0] <= 0) {
             throw new ValidationException("La première échéance doit être postérieure à la mise en place");
         }
-        return new Calendrier(n, dates, jours, regleAgricole);
+        // Ce qui, dans la première période, précède une période ordinaire : le différé
+        long joursDiffere = 0;
+        if (forfait) {
+            joursDiffere = Math.max(0, jours[0] - (long) pas * JOURS_PAR_MOIS);
+        } else {
+            LocalDate debutOrdinaire = premiere.minusMonths(pas);
+            if (debutOrdinaire.isAfter(p.miseEnPlace())) {
+                joursDiffere = ChronoUnit.DAYS.between(p.miseEnPlace(), debutOrdinaire);
+            }
+        }
+        return new Calendrier(n, dates, jours, regleAgricole, joursDiffere);
+    }
+
+    /** En linéaire, l'intérêt se compte en mois forfaitaires quel que soit le calendrier du crédit. */
+    private static int baseAnnuelle(Parametres p) {
+        return p.mode() == Mode.LINEAIRE ? Base.FORFAIT_360.baseAnnuelle : p.base().baseAnnuelle;
+    }
+
+    /**
+     * L'échéance constante : le montant A qui ramène le capital à zéro à la dernière échéance,
+     * quand chaque période porte K x T x J / B d'intérêts. Avec f = 1 + T x J / (100 x B) :
+     * <pre>   K(k) = K(k-1) x f(k) - A   et   K(N) = 0   donnent   A = M x Π f(k) / Σ Π f(j > k)</pre>
+     * En 30/360 les périodes sont égales et l'on retrouve l'annuité classique ; en jours réels
+     * SAF résout sur les vraies dates (crédit 558/551746 : 1 375 059,58, pas 1 375 199,89).
+     * Un différé n'entre pas dans cette équation : ses intérêts sont payés à part.
+     */
+    private static BigDecimal annuite(BigDecimal montant, BigDecimal tauxAnnuelPct, Calendrier cal, int baseAnnuelle) {
+        MathContext mc = MathContext.DECIMAL128;
+        int n = cal.nombreEcheances();
+        BigDecimal produit = BigDecimal.ONE;
+        BigDecimal somme = BigDecimal.ZERO;
+        for (int k = n - 1; k >= 0; k--) {
+            long jours = cal.jours()[k] - (k == 0 ? cal.joursDiffere() : 0);
+            BigDecimal facteur = BigDecimal.ONE.add(tauxAnnuelPct.multiply(BigDecimal.valueOf(jours))
+                    .divide(BigDecimal.valueOf(100L * baseAnnuelle), mc));
+            somme = somme.add(produit);
+            produit = produit.multiply(facteur, mc);
+        }
+        return montant.multiply(produit, mc).divide(somme, 2, RoundingMode.HALF_UP);
     }
 
     /** Nombre de jours en convention 30/360 (relevé sur SAF : 28/08/2026 -> 20/03/2027 = 202 jours). */

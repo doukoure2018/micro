@@ -41,7 +41,7 @@ public class SimulateurCatalogue {
 
     private final EbankingClient ebankingClient;
 
-    @Value("${ecredit.simulateur.types-credit:3,33,2,10,6,8,58,28}")
+    @Value("${ecredit.simulateur.types-credit:3,33,2,10,6,8,58,28,5}")
     private String typesCredit;
 
     /** CAS et CAS-R : règle de dates du 18/09/2026. */
@@ -118,7 +118,7 @@ public class SimulateurCatalogue {
                 // Calendrier 1 = jours reels / 365 ; tout le reste (2 a 95 %) = 30/360
                 .base((calendrier != null && calendrier == 1L ? Base.REEL_365 : Base.FORFAIT_360).name())
                 // Type d'echeance 7 = interets lineaires ; sinon degressif, le cas general
-                .mode(("7".equals(cuota) ? Mode.LINEAIRE : Mode.DEGRESSIF).name())
+                .mode(Mode.deTipCuota(cuota).name())
                 .montantMin(positif(t.getMON_MIN()))
                 .montantMax(positif(t.getMON_MAX()))
                 .dureeMaxJours(t.getPLAZO_MAX() != null && t.getPLAZO_MAX() > 0 ? t.getPLAZO_MAX() : null)

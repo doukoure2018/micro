@@ -65,7 +65,7 @@ public final class SimulationCreditExcelUtils {
             r = paire(f, r, "Durée totale", s.getDureeMois() + " mois, dont " + s.getDiffereMois() + " de différé");
             r = paire(f, r, "Périodicité", s.getPeriodiciteLibelle() + " — " + s.getNombreEcheances() + " échéance(s)");
             r = paire(f, r, "Mise en place", jour(s.getMiseEnPlace()));
-            r = paire(f, r, "Mode d'intérêt", s.getModeLibelle());
+            r = paire(f, r, "Mode de remboursement", s.getModeLibelle());
             r = paire(f, r, "Base de calcul", s.getBaseLibelle());
             if (s.getEcheanceSupportable() != null) {
                 r = paireMontant(f, r, "Échéance supportable déclarée (GNF)", s.getEcheanceSupportable(), montant);

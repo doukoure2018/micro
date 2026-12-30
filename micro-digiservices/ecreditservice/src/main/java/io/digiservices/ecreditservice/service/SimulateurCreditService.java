@@ -181,11 +181,15 @@ public class SimulateurCreditService {
                     + " % l'an).");
         }
         if (!s.getMode().equals(produit.getMode())) {
-            alertes.add("Mode d'intérêt différent de l'usage du produit ("
+            alertes.add("Mode de remboursement différent de l'usage du produit ("
                     + Mode.valueOf(produit.getMode()).libelle.toLowerCase() + ").");
-        } else if (Mode.DEGRESSIF.name().equals(s.getMode()) && !s.getBase().equals(produit.getBase())) {
+        } else if (!Mode.LINEAIRE.name().equals(s.getMode()) && !s.getBase().equals(produit.getBase())) {
             alertes.add("Base de calcul différente de celle du produit ("
                     + Base.valueOf(produit.getBase()).libelle.toLowerCase() + ").");
+        }
+        if (Mode.ANNUITE.name().equals(s.getMode()) && s.getJoursDiffere() > 0) {
+            alertes.add("Échéance constante avec différé : les intérêts du différé sont ajoutés à la première échéance. "
+                    + "Cette règle n'a pas été vérifiée sur un plan réel de SAF.");
         }
         return s.toBuilder()
                 .typeCredit(produit.getCode())
