@@ -155,6 +155,6 @@ class MobileParcServiceTest {
 
     private static VersionVue version(String statut, int code) {
         return new VersionVue(9L, statut, "1.0." + code, code, "com.digiservices.digicrg", null, false,
-                "app.apk", 10, "abc", 0, "x", null, "x", null, null, null, null, null);
+                "app.apk", 10, "abc", 0, "x", null, "x", null, null, null, null, null, null);
     }
 }

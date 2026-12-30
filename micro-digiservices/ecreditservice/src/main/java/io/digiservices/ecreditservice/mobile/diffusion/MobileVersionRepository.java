@@ -19,7 +19,7 @@ public class MobileVersionRepository {
             SELECT id, statut, version_nom, version_code, paquet, notes, obligatoire, nom_fichier,
                    taille, sha256, telechargements, depose_par, depose_at,
                    mise_en_ligne_par, mise_en_ligne_at,
-                   annonce_at, annonce_par, annonce_notifications, annonce_sms
+                   annonce_at, annonce_par, annonce_notifications, annonce_sms, certificat_sha256
               FROM mobile_version
             """;
 
@@ -61,15 +61,21 @@ public class MobileVersionRepository {
                 .query(Long.class).list();
     }
 
-    public void clore(Long id, ManifesteApk manifeste, String sha256) {
+    public void noterCertificat(Long id, String certificatSha256) {
+        jdbcClient.sql("UPDATE mobile_version SET certificat_sha256 = :certificat WHERE id = :id")
+                .param("id", id).param("certificat", certificatSha256).update();
+    }
+
+    public void clore(Long id, ManifesteApk manifeste, String sha256, String certificatSha256) {
         jdbcClient.sql("""
                         UPDATE mobile_version
                            SET statut = 'DISPONIBLE', version_nom = :nom, version_code = :code,
-                               paquet = :paquet, sha256 = :sha256
+                               paquet = :paquet, sha256 = :sha256, certificat_sha256 = :certificat
                          WHERE id = :id AND statut = 'DEPOT'
                         """)
                 .param("id", id).param("nom", manifeste.versionNom()).param("code", manifeste.versionCode())
-                .param("paquet", manifeste.paquet()).param("sha256", sha256).update();
+                .param("paquet", manifeste.paquet()).param("sha256", sha256)
+                .param("certificat", certificatSha256).update();
     }
 
     /** Sort de la ligne la version servie, quelle qu'elle soit. */

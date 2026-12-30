@@ -46,7 +46,7 @@ class MobileVersionPublicResourceTest {
 
     private void enLigne() {
         when(service.enLigne()).thenReturn(Optional.of(new VersionVue(7L, "EN_LIGNE", "1.2.0", 12,
-                "com.digiservices.digicrg", null, false, "app.apk", 10, "abc", 0, "x", null, "x", null, null, null, null, null)));
+                "com.digiservices.digicrg", null, false, "app.apk", 10, "abc", 0, "x", null, "x", null, null, null, null, null, null)));
     }
 
     @Test

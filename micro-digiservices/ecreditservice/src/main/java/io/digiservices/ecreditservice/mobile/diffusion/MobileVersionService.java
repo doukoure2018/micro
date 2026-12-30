@@ -165,19 +165,22 @@ public class MobileVersionService {
                 throw new ApiException("Fichier incomplet : " + recu + " octets reçus sur " + version.taille());
             }
             ManifesteApk manifeste;
+            SignatureApk signature;
             try {
                 manifeste = ManifesteApk.lire(partiel);
                 if (!paquetAttendu.equals(manifeste.paquet())) {
                     throw new ApiException("Cet APK n'est pas l'application Digi-CRG (paquet « "
                             + manifeste.paquet() + " »)");
                 }
+                signature = SignatureApk.lire(partiel);
+                exigerUneCleDeDiffusion(signature);
             } catch (ApiException refus) {
                 jeter(id);
                 throw refus;
             }
             String sha256 = empreinte(partiel);
             Files.move(partiel, fichier(id), StandardCopyOption.REPLACE_EXISTING);
-            repository.clore(id, manifeste, sha256);
+            repository.clore(id, manifeste, sha256, signature.sha256());
             log.info("APK déposé : version {} (code {}), {} octets, sha256 {}",
                     manifeste.versionNom(), manifeste.versionCode(), recu, sha256);
             return repository.trouver(id).orElseThrow();
@@ -196,6 +199,10 @@ public class MobileVersionService {
                 .orElseThrow(() -> new ApiException("Version introuvable"));
         if ("DEPOT".equals(version.statut()) || !Files.isRegularFile(fichier(id))) {
             throw new ApiException("Le fichier de cette version n'est pas sur le serveur");
+        }
+        // Une version deposee avant la garde (V249) repasse par elle au moment d'etre servie.
+        if (SignatureApk.lire(fichier(id)).deDebogage()) {
+            throw new ApiException(REFUS_DEBOGAGE);
         }
         repository.horsLigne();
         repository.mettreEnLigne(id, par);
@@ -230,6 +237,48 @@ public class MobileVersionService {
             throw new ApiException("Cette version est en ligne : retirez-la ou mettez-en une autre en ligne d'abord");
         }
         jeter(id);
+    }
+
+    // ------------------------------------------------------------------ la clé de signature
+
+    static final String REFUS_DEBOGAGE = "Cet APK est signé avec la clé de débogage d'Android : il vient d'une "
+            + "construction locale. Cette clé est publique, et il ne pourra pas être remplacé par une version "
+            + "signée avec la clé du projet. Construisez l'APK par EAS (profil recette).";
+
+    /**
+     * Deux refus. La clé de débogage, toujours. Et une clé différente de celle de la version en
+     * ligne : les téléphones qui ont celle-ci ne pourraient pas installer celui-là par-dessus,
+     * il faudrait désinstaller et perdre les saisies non transmises. Si le changement de clé
+     * est voulu, on retire d'abord la version en ligne : sans version servie, plus de
+     * comparaison.
+     */
+    private void exigerUneCleDeDiffusion(SignatureApk signature) {
+        if (signature.deDebogage()) {
+            throw new ApiException(REFUS_DEBOGAGE);
+        }
+        String enLigne = repository.enLigne().map(this::certificatDe).orElse(null);
+        if (enLigne != null && !enLigne.equals(signature.sha256())) {
+            throw new ApiException("Cet APK n'est pas signé avec la même clé que la version en ligne : les agents "
+                    + "ne pourraient pas l'installer par-dessus. Construisez-le par EAS avec la clé du projet ; si le "
+                    + "changement de clé est voulu, retirez d'abord la version en ligne.");
+        }
+    }
+
+    /** L'empreinte gardée en base, ou lue dans le fichier pour une version d'avant la V249. */
+    private String certificatDe(VersionVue version) {
+        if (version.certificatSha256() != null) {
+            return version.certificatSha256();
+        }
+        if (!Files.isRegularFile(fichier(version.id()))) {
+            return null;
+        }
+        try {
+            String empreinte = SignatureApk.lire(fichier(version.id())).sha256();
+            repository.noterCertificat(version.id(), empreinte);
+            return empreinte;
+        } catch (ApiException illisible) {
+            return null;
+        }
     }
 
     // ------------------------------------------------------------------ l'intendance
