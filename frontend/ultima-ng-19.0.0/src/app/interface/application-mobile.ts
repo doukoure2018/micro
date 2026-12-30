@@ -19,6 +19,8 @@ export interface VersionMobile {
     annoncePar: string | null;
     annonceNotifications: number | null;
     annonceSms: number | null;
+    /** Empreinte du certificat de signature : deux versions ne se remplacent que si elle est identique. */
+    certificatSha256: string | null;
 }
 
 /** Un compte dans le parc des téléphones. */
