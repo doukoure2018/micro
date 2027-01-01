@@ -59,13 +59,21 @@ public class SimulationCreditDto {
     private LocalDate datePremiereEcheance;
     private LocalDate dateDerniereEcheance;
 
+    // ---- Frais retenus à l'ouverture (barème du type de crédit ; vide en saisie libre)
+    private List<Frais> frais;
+    private BigDecimal totalFrais;
+    /** Ce que le membre reçoit : le montant du crédit moins les frais retenus. */
+    private BigDecimal montantNet;
+    /** Intérêts + frais : ce que le crédit coûte au membre. */
+    private BigDecimal coutTotal;
+
     /** Calcul inverse : ce que le membre a déclaré pouvoir payer par échéance (null sinon). */
     private BigDecimal echeanceSupportable;
 
     /** Repères pour la saisie manuelle dans SAF. */
     private ReperesSaf reperesSaf;
 
-    /** Écarts avec le produit (plafond, durée, taux, base). Une alerte n'empêche pas de simuler. */
+    /** Écarts avec le produit (minimum, taux, mode, base). Une alerte n'empêche pas de simuler. */
     private List<String> alertes;
 
     @Getter
@@ -80,6 +88,17 @@ public class SimulationCreditDto {
         private BigDecimal interet;
         private BigDecimal montant;
         private BigDecimal capitalRestantApres;
+    }
+
+    @Getter
+    @Builder
+    public static class Frais {
+        /** GESTION ou SOLIDARITE. */
+        private String categorie;
+        private String libelle;
+        /** % du montant du crédit ; null pour un frais de montant fixe. */
+        private BigDecimal tauxPourcent;
+        private BigDecimal montant;
     }
 
     @Getter
