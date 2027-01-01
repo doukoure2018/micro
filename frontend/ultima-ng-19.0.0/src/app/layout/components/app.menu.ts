@@ -485,6 +485,13 @@ export class AppMenu {
                 { label: 'Comptes hors agence', icon: 'pi pi-fw pi-building', routerLink: ['/dashboards/comptes-hors-agence'] }
             );
         }
+        // Reconstitution du plan d'un credit (lot 1, 01/01/2027) : reservee a l'equipe operationnelle
+        // de la DSIG, comme le retablissement. C'est le rattachement du compte qui ouvre l'entree,
+        // pas la matrice ; le serveur reverifie a chaque appel.
+        const cles = this.habilitations.porteClesCourant;
+        if ((cles?.service || '').toUpperCase() === 'DSIG' && cles?.departementCode === 'OPERATIONNEL') {
+            controles.push({ label: 'Reconstitution du plan', icon: 'pi pi-fw pi-wrench', routerLink: ['/dashboards/reconstitution-plan'] });
+        }
         famille('Contrôles SAF', 'pi pi-fw pi-check-square', controles);
 
         return familles;
