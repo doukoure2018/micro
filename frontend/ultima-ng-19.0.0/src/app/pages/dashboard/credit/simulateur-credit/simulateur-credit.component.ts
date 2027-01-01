@@ -77,6 +77,11 @@ interface Simulation {
     coutPourcent: number;
     datePremiereEcheance: string;
     dateDerniereEcheance: string;
+    /** Frais retenus à l'ouverture : absents en saisie libre. */
+    frais?: { categorie: string; libelle: string; tauxPourcent?: number | null; montant: number }[] | null;
+    totalFrais?: number | null;
+    montantNet?: number | null;
+    coutTotal?: number | null;
     echeanceSupportable?: number | null;
     reperesSaf: {
         plazoCreditoJours: number;
@@ -111,7 +116,7 @@ type Usage = 'REMBOURSER' | 'EMPRUNTER';
                 <p-selectbutton [options]="usages" [(ngModel)]="usage" optionLabel="libelle" optionValue="code" [allowEmpty]="false" (onChange)="changerUsage()"></p-selectbutton>
             </div>
             <p class="text-sm text-gray-500 mb-4">
-                Simulation <strong>non contractuelle et hors frais</strong>. Les chiffres sont calculés avec les règles de SAF ; rien n'est enregistré, ni dans digi ni dans SAF.
+                Simulation <strong>non contractuelle</strong>. Les chiffres sont calculés avec les règles de SAF et les frais sont ceux du barème du produit ; rien n'est enregistré, ni dans digi ni dans SAF.
             </p>
 
             @if (depart(); as d) {
@@ -168,12 +173,6 @@ type Usage = 'REMBOURSER' | 'EMPRUNTER';
                                             {{ p.tauxAnnuel | number: '1.0-2' : 'fr-FR' }} % l'an
                                         } @else {
                                             taux libre
-                                        }
-                                        @if (p.montantMax) {
-                                            · jusqu'à {{ p.montantMax | number: '1.0-0' : 'fr-FR' }} GNF
-                                        }
-                                        @if (p.dureeMaxJours) {
-                                            · {{ p.dureeMaxJours }} jours au plus
                                         }
                                     </small>
                                 }
@@ -297,10 +296,36 @@ type Usage = 'REMBOURSER' | 'EMPRUNTER';
                                 <div class="text-2xl font-bold text-gray-800">{{ s.totalARembourser | number: '1.0-0' : 'fr-FR' }}</div>
                             </div>
                             <div class="px-4 py-3 rounded border bg-gray-50 border-gray-200">
-                                <div class="text-xs text-gray-600">Coût du crédit</div>
+                                <div class="text-xs text-gray-600">Intérêts rapportés au montant</div>
                                 <div class="text-2xl font-bold text-gray-800">{{ s.coutPourcent | number: '1.0-2' : 'fr-FR' }} <span class="text-sm font-normal">%</span></div>
                             </div>
                         </div>
+
+                        @if (s.frais?.length) {
+                            <div class="flex flex-wrap gap-3 mb-2" [class.opacity-60]="chargement()">
+                                <div class="px-4 py-3 rounded border bg-amber-50 border-amber-200">
+                                    <div class="text-xs text-amber-700">Frais retenus à l'ouverture</div>
+                                    <div class="text-2xl font-bold text-amber-800">{{ s.totalFrais | number: '1.0-0' : 'fr-FR' }}</div>
+                                </div>
+                                <div class="px-4 py-3 rounded border bg-green-50 border-green-200">
+                                    <div class="text-xs text-green-700">Montant reçu par le membre</div>
+                                    <div class="text-2xl font-bold text-green-800">{{ s.montantNet | number: '1.0-0' : 'fr-FR' }}</div>
+                                </div>
+                                <div class="px-4 py-3 rounded border bg-gray-50 border-gray-200">
+                                    <div class="text-xs text-gray-600">Coût du crédit (intérêts + frais)</div>
+                                    <div class="text-2xl font-bold text-gray-800">{{ s.coutTotal | number: '1.0-0' : 'fr-FR' }}</div>
+                                </div>
+                            </div>
+                            <p class="text-sm text-gray-500 mb-4">
+                                @for (f of s.frais; track f.libelle; let dernier = $last) {
+                                    {{ f.libelle }}
+                                    @if (f.tauxPourcent != null) {
+                                        ({{ f.tauxPourcent | number: '1.0-2' : 'fr-FR' }} %)
+                                    }
+                                    : {{ f.montant | number: '1.0-0' : 'fr-FR' }}{{ dernier ? '' : ' · ' }}
+                                }
+                            </p>
+                        }
 
                         <p-table [value]="s.lignes" styleClass="p-datatable-sm" [paginator]="s.lignes.length > 24" [rows]="24">
                             <ng-template pTemplate="caption">
@@ -680,6 +705,11 @@ export class SimulateurCreditComponent implements OnInit {
             )
             .join('');
         const alertes = s.alertes.length ? `<p class="alerte">${s.alertes.map(h).join('<br>')}</p>` : '';
+        const frais = s.frais?.length
+            ? `<tr><td>Frais retenus à l'ouverture</td><td><b>${n(s.totalFrais ?? 0)} GNF</b></td><td>Montant reçu par le membre</td><td><b>${n(s.montantNet ?? 0)} GNF</b></td></tr>
+                <tr><td>Détail des frais</td><td colspan="3">${s.frais.map((f) => h(f.libelle) + (f.tauxPourcent != null ? ' (' + n(f.tauxPourcent, 2) + ' %)' : '') + ' : ' + n(f.montant)).join(' · ')}</td></tr>
+                <tr><td>Coût du crédit</td><td colspan="3"><b>${n(s.coutTotal ?? 0)} GNF</b> (intérêts + frais)</td></tr>`
+            : '';
         const html = `<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Simulation de crédit</title><style>
             body{font-family:Arial,Helvetica,sans-serif;font-size:12px;color:#111;margin:24px}
             h1{font-size:18px;margin:0 0 4px} .sous{color:#555;margin:0 0 16px}
@@ -688,14 +718,15 @@ export class SimulateurCreditComponent implements OnInit {
             .pied{margin-top:16px;color:#555;font-size:11px}
         </style></head><body>
             <h1>Simulation de crédit</h1>
-            <p class="sous">Simulation non contractuelle, hors frais — établie le ${j(this.iso(new Date())!)}</p>
+            <p class="sous">Simulation non contractuelle — établie le ${j(this.iso(new Date())!)}</p>
             <table class="cles">
                 <tr><td>Type de crédit</td><td><b>${h(s.libelleProduit || 'Saisie libre')}</b></td><td>Montant</td><td><b>${n(s.montant)} GNF</b></td></tr>
                 <tr><td>Taux</td><td>${n(s.tauxAnnuel, 2)} % l'an (${n(s.tauxMensuel, 3)} % par mois)</td><td>Durée</td><td>${s.dureeMois} mois${s.differeMois > 0 ? ', dont ' + s.differeMois + ' de différé' : ''}</td></tr>
                 <tr><td>Périodicité</td><td>${h(s.periodiciteLibelle)} — ${s.nombreEcheances} échéance(s)</td><td>Mise en place</td><td>${j(s.miseEnPlace)}</td></tr>
                 <tr><td>Remboursement</td><td colspan="3">${h(s.modeLibelle)}${s.mode === 'LINEAIRE' ? '' : ' — ' + h(s.baseLibelle)}</td></tr>
                 <tr><td>Échéance la plus élevée</td><td><b>${n(s.echeanceMax)} GNF</b></td><td>Total des intérêts</td><td>${n(s.totalInterets)} GNF</td></tr>
-                <tr><td>Total à rembourser</td><td><b>${n(s.totalARembourser)} GNF</b></td><td>Coût du crédit</td><td>${n(s.coutPourcent, 2)} % du montant</td></tr>
+                <tr><td>Total à rembourser</td><td><b>${n(s.totalARembourser)} GNF</b></td><td>Intérêts rapportés au montant</td><td>${n(s.coutPourcent, 2)} %</td></tr>
+                ${frais}
             </table>
             ${alertes}
             <table><thead><tr><th>N°</th><th>Date</th><th class="d">Jours</th><th class="d">Capital</th><th class="d">Intérêts</th><th class="d">Échéance</th><th class="d">Reste dû</th></tr></thead>

@@ -91,6 +91,11 @@ export const appRoutes: Routes = [
         loadComponent: () => import('@/pages/public/application-mobile/application-mobile.component').then((c) => c.ApplicationMobileComponent)
     },
     {
+        // Page publique : le simulateur de crédit seul (il est aussi dans la page de garde)
+        path: 'simulateur',
+        loadComponent: () => import('@/pages/public/simulateur-credit/simulateur-credit-page.component').then((c) => c.SimulateurCreditPageComponent)
+    },
+    {
         path: 'landing',
         loadComponent: () => import('@/pages/landing/landing').then((c) => c.Landing)
     },
