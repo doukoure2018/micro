@@ -41,19 +41,17 @@ public class ReconstitutionPlanResource {
     public ResponseEntity<Response> apercu(@NotNull Authentication authentication,
                                            @RequestParam("agence") String agence,
                                            @RequestParam("credit") Long credit,
-                                           @RequestParam(name = "echeances", required = false) String echeances,
                                            HttpServletRequest request) {
         return ResponseEntity.ok(getResponse(request,
-                Map.of("apercu", service.apercu(authentication.getName(), agence, credit, echeances)),
+                Map.of("apercu", service.apercu(authentication.getName(), agence, credit)),
                 "Aperçu de la reconstitution, rien n'est écrit dans SAF", OK));
     }
 
     @GetMapping("/export")
     public ResponseEntity<byte[]> exporter(@NotNull Authentication authentication,
                                            @RequestParam("agence") String agence,
-                                           @RequestParam("credit") Long credit,
-                                           @RequestParam(name = "echeances", required = false) String echeances) {
-        byte[] contenu = service.exporter(authentication.getName(), agence, credit, echeances);
+                                           @RequestParam("credit") Long credit) {
+        byte[] contenu = service.exporter(authentication.getName(), agence, credit);
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.parseMediaType(
                 "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"));

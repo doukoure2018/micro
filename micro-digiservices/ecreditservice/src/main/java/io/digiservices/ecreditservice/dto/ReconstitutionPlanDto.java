@@ -23,9 +23,6 @@ public class ReconstitutionPlanDto {
     public static final String ATTENTION = "ATTENTION";
     public static final String OK = "OK";
 
-    /** D'ou vient le nombre d'echeances du plan reconstitue. */
-    public enum Source { CANT_CUOTAS, DUREE }
-
     @Getter
     @Builder
     public static class Credit {
@@ -102,10 +99,9 @@ public class ReconstitutionPlanDto {
     private Credit credit;
     private Remboursements remboursements;
 
-    private Source source;
-    /** Le nombre d'echeances retenu pour le plan reconstitue. */
+    /** Le nombre d'echeances du plan reconstitue : CANT_CUOTAS, seule reference (script V3.6). */
     private Integer echeancesRetenues;
-    /** Celui que la duree du contrat impose ; null si elle n'est pas un multiple de la periodicite. */
+    /** Pour information : celui que la duree du contrat imposerait ; null si elle n'est pas un multiple de la periodicite. */
     private Integer echeancesSelonDuree;
     private Integer differeMois;
     private BigDecimal capitalParEcheance;

@@ -3,7 +3,6 @@ package io.digiservices.ecreditservice.service;
 import io.digiservices.clients.EbankingPortefeuilleClient;
 import io.digiservices.clients.portefeuille.PlanCreditSafDto;
 import io.digiservices.ecreditservice.dto.ReconstitutionPlanDto;
-import io.digiservices.ecreditservice.dto.ReconstitutionPlanDto.Source;
 import io.digiservices.ecreditservice.exception.ApiException;
 import io.digiservices.ecreditservice.utils.ReconstitutionPlanCalculateur;
 import io.digiservices.ecreditservice.utils.ReconstitutionPlanExcelUtils;
@@ -42,12 +41,10 @@ public class ReconstitutionPlanService {
     }
 
     /**
-     * L'apercu d'un credit : les controles, le plan actuel et le plan reconstitue.
-     *
-     * @param source {@code DUREE} pour deduire le nombre d'echeances de la duree du contrat ;
-     *               toute autre valeur garde CANT_CUOTAS, comme le script de reference
+     * L'apercu d'un credit : les controles, le plan actuel et le plan reconstitue, selon les
+     * regles du script V3.6 de la DSIG (CANT_CUOTAS est la seule reference du nombre d'echeances).
      */
-    public ReconstitutionPlanDto apercu(String uuid, String agence, Long credit, String source) {
+    public ReconstitutionPlanDto apercu(String uuid, String agence, Long credit) {
         if (!habilitations.estOperationnelDsig(uuid)) {
             throw new ApiException("La reconstitution d'un plan est réservée à l'équipe opérationnelle de la DSIG");
         }
@@ -72,13 +69,12 @@ public class ReconstitutionPlanService {
             throw new ApiException("SAF porte " + saf.getNbCredits() + " crédits pour " + codAgencia + "/" + credit
                     + " : il en faut exactement un");
         }
-        Source s = "DUREE".equalsIgnoreCase(source == null ? "" : source.trim()) ? Source.DUREE : Source.CANT_CUOTAS;
-        return ReconstitutionPlanCalculateur.reconstituer(saf, s, LocalDate.now());
+        return ReconstitutionPlanCalculateur.reconstituer(saf, LocalDate.now());
     }
 
     /** Le meme apercu en classeur : controles, avant, apres, et les lignes aux colonnes de la table. */
-    public byte[] exporter(String uuid, String agence, Long credit, String source) {
-        ReconstitutionPlanDto apercu = apercu(uuid, agence, credit, source);
+    public byte[] exporter(String uuid, String agence, Long credit) {
+        ReconstitutionPlanDto apercu = apercu(uuid, agence, credit);
         try {
             return ReconstitutionPlanExcelUtils.classeur(apercu);
         } catch (IOException e) {
