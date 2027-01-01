@@ -226,6 +226,13 @@ export default [
         loadComponent: () => import('./credits-clotures-reste-du/credits-clotures-reste-du.component').then((c) => c.CreditsCloturesResteDuComponent)
     },
     {
+        // Reconstitution du plan d'un crédit de SAF (lot 1 : aperçu, aucune écriture). Pas de rubrique :
+        // le serveur réserve l'écran à l'équipe opérationnelle de la DSIG, et la page le dit aux autres.
+        path: 'reconstitution-plan',
+        data: { breadcrumb: 'Reconstitution du plan' },
+        loadComponent: () => import('./reconstitution-plan/reconstitution-plan.component').then((c) => c.ReconstitutionPlanComponent)
+    },
+    {
         path: 'comptes-hors-agence',
         canActivate: [HabilitationGuard],
         data: { breadcrumb: 'Comptes hors agence', rubriques: ['CREDITS_NEGATIFS', 'AUDIT_CAISSE'] },
