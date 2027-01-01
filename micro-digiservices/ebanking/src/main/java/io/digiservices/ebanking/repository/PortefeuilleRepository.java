@@ -2102,6 +2102,184 @@ public class PortefeuilleRepository {
         return v instanceof Number nombre ? nombre.longValue() : Long.valueOf(v.toString().trim());
     }
 
+    // ==================== Reconstitution du plan d'un credit : lecture (DSIG, 01/01/2027) ====================
+
+    static final String SQL_PLAN_CREDIT = """
+            SELECT cr.COD_EMPRESA, cr.COD_AGENCIA, ag.DES_AGENCIA, cr.NUM_CREDITO, cr.COD_CLIENTE,
+                   cl.NOM_CLIENTE, cr.TIP_CREDITO, tc.DES_TIP_CREDITO, cr.IND_ESTADO,
+                   cr.MON_CREDITO, cr.MON_SALDO, cr.TASA_INTERES, cr.CANT_CUOTAS, cr.PER_CUOTA,
+                   cr.TIP_CUOTA, cr.TIP_CALENDARIO, cr.PLAZO_CREDITO, cr.FEC_APERTURA, cr.FEC_VENCIMIENTO
+            FROM PR.PR_CREDITOS cr
+            LEFT JOIN CL.CL_CLIENTES cl
+                   ON cl.COD_EMPRESA = cr.COD_EMPRESA AND cl.COD_CLIENTE = cr.COD_CLIENTE
+            LEFT JOIN CF.CF_AGENCIAS ag
+                   ON ag.COD_EMPRESA = cr.COD_EMPRESA AND ag.COD_AGENCIA = cr.COD_AGENCIA
+            LEFT JOIN PR.PR_TIPO_CREDITO tc
+                   ON tc.COD_EMPRESA = cr.COD_EMPRESA AND tc.TIP_CREDITO = cr.TIP_CREDITO
+            WHERE cr.COD_AGENCIA = :codAgencia AND cr.NUM_CREDITO = :numCredito
+            """;
+
+    /** Le plan entier, toutes colonnes : la reconstitution rend des lignes completes. */
+    static final String SQL_PLAN_LIGNES = """
+            SELECT pp.*
+            FROM PR.PR_PLAN_PAGOS pp
+            WHERE pp.COD_EMPRESA = :codEmpresa AND pp.COD_AGENCIA = :codAgencia
+              AND pp.NUM_CREDITO = :numCredito
+            ORDER BY pp.NUM_CUOTA
+            """;
+
+    /** Les remboursements, lus PAR AGENCE : un autre credit peut porter le meme numero ailleurs. */
+    static final String SQL_PLAN_MOUVEMENTS = """
+            SELECT mv.NUM_MOVIMIENTO, mv.FEC_MOVIMIENTO, mv.TIP_TRANSACCION, mv.MON_PRINCIPAL, mv.MON_INT
+            FROM PR.PR_MOVIMIENTOS mv
+            WHERE mv.COD_EMPRESA = :codEmpresa AND mv.COD_AGENCIA = :codAgencia
+              AND mv.NUM_CREDITO = :numCredito
+              AND mv.TIP_TRANSACCION IN (4, 40, 5, 7, 81)
+            ORDER BY mv.FEC_MOVIMIENTO, mv.NUM_MOVIMIENTO
+            """;
+
+    static final String SQL_PLAN_CATALOGUE = """
+            SELECT (SELECT COUNT(*) FROM sys.triggers t
+                     WHERE t.parent_id = OBJECT_ID('PR.PR_PLAN_PAGOS') AND t.is_disabled = 0) AS NB_DECLENCHEURS,
+                   (SELECT COUNT(*) FROM sys.columns c
+                      JOIN sys.types ty ON ty.user_type_id = c.user_type_id
+                     WHERE c.object_id = OBJECT_ID('PR.PR_PLAN_PAGOS')
+                       AND (c.is_identity = 1 OR c.is_computed = 1
+                            OR ty.name IN ('timestamp', 'rowversion'))) AS NB_COLONNES_AUTO
+            """;
+
+    /**
+     * Un credit, son plan de paiement entier et ses remboursements, pour la reconstitution du plan.
+     * Lecture seule de la PRODUCTION : le plan se reconstitue sur ce que SAF porte a l'instant.
+     * Le credit est rendu quel que soit son etat ; {@code nbCredits} vaut 0 s'il est introuvable.
+     */
+    public io.digiservices.clients.portefeuille.PlanCreditSafDto findPlanCredit(String codAgencia, Long numCredito) {
+        io.digiservices.ebanking.config.SafRoutage.Cible avant =
+                io.digiservices.ebanking.config.SafRoutage.courante();
+        io.digiservices.ebanking.config.SafRoutage.forcer(
+                io.digiservices.ebanking.config.SafRoutage.Cible.PRODUCTION);
+        try {
+            return execute("portefeuille.planCredit", () -> {
+                var credits = primary.query(SQL_PLAN_CREDIT,
+                        new MapSqlParameterSource().addValue("codAgencia", codAgencia)
+                                .addValue("numCredito", numCredito),
+                        (rs, n) -> io.digiservices.clients.portefeuille.PlanCreditSafDto.builder()
+                                .codEmpresa(str(rs, "COD_EMPRESA"))
+                                .codAgencia(str(rs, "COD_AGENCIA")).desAgencia(str(rs, "DES_AGENCIA"))
+                                .numCredito(rs.getLong("NUM_CREDITO"))
+                                .codCliente(str(rs, "COD_CLIENTE")).nomCliente(str(rs, "NOM_CLIENTE"))
+                                .tipCredito(str(rs, "TIP_CREDITO")).desTipCredito(str(rs, "DES_TIP_CREDITO"))
+                                .indEstado(str(rs, "IND_ESTADO"))
+                                .monCredito(rs.getBigDecimal("MON_CREDITO"))
+                                .monSaldo(rs.getBigDecimal("MON_SALDO"))
+                                .tasaInteres(rs.getBigDecimal("TASA_INTERES"))
+                                .cantCuotas(entier(rs, "CANT_CUOTAS"))
+                                .perCuota(str(rs, "PER_CUOTA")).tipCuota(str(rs, "TIP_CUOTA"))
+                                .tipCalendario(str(rs, "TIP_CALENDARIO"))
+                                .plazoCredito(entier(rs, "PLAZO_CREDITO"))
+                                .fecApertura(dt(rs, "FEC_APERTURA"))
+                                .fecVencimiento(dt(rs, "FEC_VENCIMIENTO"))
+                                .build());
+                if (credits.size() != 1) {
+                    return io.digiservices.clients.portefeuille.PlanCreditSafDto.builder()
+                            .nbCredits(credits.size()).codAgencia(codAgencia).numCredito(numCredito)
+                            .luLe(java.time.LocalDateTime.now()).build();
+                }
+                var plan = credits.get(0);
+                plan.setNbCredits(1);
+                MapSqlParameterSource cle = new MapSqlParameterSource()
+                        .addValue("codEmpresa", plan.getCodEmpresa())
+                        .addValue("codAgencia", codAgencia).addValue("numCredito", numCredito);
+
+                List<String> colonnes = new ArrayList<>();
+                java.util.Map<String, String> types = new java.util.LinkedHashMap<>();
+                plan.setLignes(primary.query(SQL_PLAN_LIGNES, cle, (rs, n) -> {
+                    java.sql.ResultSetMetaData md = rs.getMetaData();
+                    java.util.Map<String, String> ligne = new java.util.LinkedHashMap<>();
+                    for (int i = 1; i <= md.getColumnCount(); i++) {
+                        String nom = md.getColumnLabel(i).toUpperCase();
+                        String type = typeColonne(md.getColumnType(i));
+                        if (n == 0) {
+                            colonnes.add(nom);
+                            types.put(nom, type);
+                        }
+                        ligne.put(nom, valeurColonne(rs, i, type));
+                    }
+                    return ligne;
+                }));
+                if (colonnes.isEmpty()) {
+                    // Aucune ligne au plan : les colonnes se lisent quand meme, sur une requete vide
+                    primary.query("SELECT pp.* FROM PR.PR_PLAN_PAGOS pp WHERE 1 = 0", new MapSqlParameterSource(),
+                            (java.sql.ResultSet rs) -> {
+                                java.sql.ResultSetMetaData md = rs.getMetaData();
+                                for (int i = 1; i <= md.getColumnCount(); i++) {
+                                    String nom = md.getColumnLabel(i).toUpperCase();
+                                    colonnes.add(nom);
+                                    types.put(nom, typeColonne(md.getColumnType(i)));
+                                }
+                                return null;
+                            });
+                }
+                plan.setColonnes(colonnes);
+                plan.setTypesColonnes(types);
+
+                plan.setMouvements(primary.query(SQL_PLAN_MOUVEMENTS, cle,
+                        (rs, n) -> io.digiservices.clients.portefeuille.PlanCreditSafDto.Mouvement.builder()
+                                .numMovimiento(entierLong(rs, "NUM_MOVIMIENTO"))
+                                .fecMovimiento(ts(rs, "FEC_MOVIMIENTO"))
+                                .tipTransaccion(entier(rs, "TIP_TRANSACCION"))
+                                .monPrincipal(rs.getBigDecimal("MON_PRINCIPAL"))
+                                .monInt(rs.getBigDecimal("MON_INT"))
+                                .build()));
+                try {
+                    primary.query(SQL_PLAN_CATALOGUE, new MapSqlParameterSource(), (java.sql.ResultSet rs) -> {
+                        if (rs.next()) {
+                            plan.setNbDeclencheurs(entier(rs, "NB_DECLENCHEURS"));
+                            plan.setNbColonnesAuto(entier(rs, "NB_COLONNES_AUTO"));
+                        }
+                        return null;
+                    });
+                } catch (DataAccessException e) {
+                    // Le catalogue ne decide de rien a l'apercu : son absence se dit, elle ne bloque pas
+                    log.warn("[RECONSTITUTION] Catalogue de PR.PR_PLAN_PAGOS illisible : {}", e.getMessage());
+                }
+                plan.setLuLe(java.time.LocalDateTime.now());
+                return plan;
+            });
+        } finally {
+            if (avant == null) {
+                io.digiservices.ebanking.config.SafRoutage.effacer();
+            } else {
+                io.digiservices.ebanking.config.SafRoutage.forcer(avant);
+            }
+        }
+    }
+
+    /** N nombre, D date, T texte : ce que la reconstitution doit savoir d'une colonne qu'elle recopie. */
+    static String typeColonne(int typeSql) {
+        return switch (typeSql) {
+            case java.sql.Types.TINYINT, java.sql.Types.SMALLINT, java.sql.Types.INTEGER, java.sql.Types.BIGINT,
+                 java.sql.Types.DECIMAL, java.sql.Types.NUMERIC, java.sql.Types.FLOAT, java.sql.Types.REAL,
+                 java.sql.Types.DOUBLE -> io.digiservices.clients.portefeuille.PlanCreditSafDto.TYPE_NOMBRE;
+            case java.sql.Types.DATE, java.sql.Types.TIMESTAMP, java.sql.Types.TIMESTAMP_WITH_TIMEZONE ->
+                    io.digiservices.clients.portefeuille.PlanCreditSafDto.TYPE_DATE;
+            default -> io.digiservices.clients.portefeuille.PlanCreditSafDto.TYPE_TEXTE;
+        };
+    }
+
+    private static String valeurColonne(ResultSet rs, int i, String type) throws SQLException {
+        if (io.digiservices.clients.portefeuille.PlanCreditSafDto.TYPE_NOMBRE.equals(type)) {
+            BigDecimal v = rs.getBigDecimal(i);
+            return v == null ? null : v.toPlainString();
+        }
+        if (io.digiservices.clients.portefeuille.PlanCreditSafDto.TYPE_DATE.equals(type)) {
+            java.sql.Timestamp t = rs.getTimestamp(i);
+            return t == null ? null : t.toLocalDateTime().toString();
+        }
+        // Un texte est rendu tel quel : SAF met un espace, et non une chaine vide, dans NUM_RECIBO
+        return rs.getString(i);
+    }
+
     // ==================== Comptes ouverts hors de l'agence du client (DSIG, 17/11/2026) ====================
 
     /**
