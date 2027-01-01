@@ -2,7 +2,6 @@ package io.digiservices.ecreditservice.utils;
 
 import io.digiservices.clients.portefeuille.PlanCreditSafDto;
 import io.digiservices.ecreditservice.dto.ReconstitutionPlanDto;
-import io.digiservices.ecreditservice.dto.ReconstitutionPlanDto.Source;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -123,7 +122,7 @@ class ReconstitutionPlanCalculateurTest {
     @Test
     @DisplayName("un plan reduit a sa premiere ligne est complete, sans toucher au solde")
     void planIncompletComplete() {
-        ReconstitutionPlanDto r = ReconstitutionPlanCalculateur.reconstituer(creditJeune(), Source.CANT_CUOTAS, AUJOURDHUI);
+        ReconstitutionPlanDto r = ReconstitutionPlanCalculateur.reconstituer(creditJeune(), AUJOURDHUI);
 
         assertThat(bloquants(r)).isEmpty();
         assertThat(r.isCalculable()).isTrue();
@@ -165,7 +164,7 @@ class ReconstitutionPlanCalculateurTest {
         mouvement(c, 1, LocalDate.of(2026, 2, 16), "1000000", "360000");
         mouvement(c, 2, LocalDate.of(2026, 3, 17), "1000000", "330000");
 
-        ReconstitutionPlanDto r = ReconstitutionPlanCalculateur.reconstituer(c, Source.CANT_CUOTAS, AUJOURDHUI);
+        ReconstitutionPlanDto r = ReconstitutionPlanCalculateur.reconstituer(c, AUJOURDHUI);
 
         assertThat(bloquants(r)).isEmpty();
         assertThat(r.getPlanReconstitue()).hasSize(13);
@@ -185,8 +184,8 @@ class ReconstitutionPlanCalculateurTest {
     }
 
     @Test
-    @DisplayName("CANT_CUOTAS reecrit par SAF : bloquant avec CANT_CUOTAS, reconstitue avec la duree du contrat")
-    void cantCuotasReecrit() {
+    @DisplayName("CANT_CUOTAS fait foi : reecrit a 5 pour 12 mois il bloque, remis a 12 le plan se reconstitue")
+    void cantCuotasFaitFoi() {
         // Replique de 419/487456 : 45 M sur 12 mois, CANT_CUOTAS ramene a 5 apres un remboursement anticipe
         PlanCreditSafDto c = credit("1", "2", "ME", "45000000", "29500000", "36", 5,
                 LocalDate.of(2025, 1, 16), LocalDate.of(2026, 1, 16));
@@ -201,26 +200,36 @@ class ReconstitutionPlanCalculateurTest {
         mouvement(c, 3, LocalDate.of(2025, 4, 8), "4000000", "0");
         mouvement(c, 4, LocalDate.of(2025, 4, 30), "4000000", "0");
 
-        ReconstitutionPlanDto selonSaf = ReconstitutionPlanCalculateur.reconstituer(c, Source.CANT_CUOTAS, AUJOURDHUI);
-        assertThat(selonSaf.getEcheancesRetenues()).isEqualTo(5);
-        assertThat(selonSaf.getEcheancesSelonDuree()).isEqualTo(12);
-        assertThat(bloquants(selonSaf)).contains("Échéances dans la durée du crédit");
-        assertThat(selonSaf.getControles()).anyMatch(x -> "CANT_CUOTAS et durée du contrat".equals(x.getControle()));
+        ReconstitutionPlanDto reecrit = ReconstitutionPlanCalculateur.reconstituer(c, AUJOURDHUI);
+        assertThat(reecrit.getEcheancesRetenues()).isEqualTo(5);
+        assertThat(reecrit.getEcheancesSelonDuree()).isEqualTo(12);
+        assertThat(bloquants(reecrit)).contains("Échéances dans la durée du crédit");
 
-        ReconstitutionPlanDto selonDuree = ReconstitutionPlanCalculateur.reconstituer(c, Source.DUREE, AUJOURDHUI);
-        assertThat(selonDuree.getSource()).isEqualTo(Source.DUREE);
-        assertThat(selonDuree.getEcheancesRetenues()).isEqualTo(12);
-        assertThat(bloquants(selonDuree)).doesNotContain("Échéances dans la durée du crédit", "Même solde");
-        assertThat(selonDuree.getPlanReconstitue()).hasSize(13);
-        assertThat(somme(selonDuree.getPlanReconstitue(), ReconstitutionPlanDto.Ligne::getSalPrincipal))
+        // Une fois CANT_CUOTAS corrige dans SAF, le meme credit se reconstitue
+        c.setCantCuotas(12);
+        ReconstitutionPlanDto corrige = ReconstitutionPlanCalculateur.reconstituer(c, AUJOURDHUI);
+        assertThat(corrige.getEcheancesRetenues()).isEqualTo(12);
+        assertThat(bloquants(corrige)).isEmpty();
+        assertThat(corrige.getPlanReconstitue()).hasSize(13);
+        assertThat(somme(corrige.getPlanReconstitue(), ReconstitutionPlanDto.Ligne::getSalPrincipal))
                 .isEqualByComparingTo("29500000");
         // 15,5 M de capital rembourses couvrent 4 echeances de 3,75 M et 500 000 de la cinquieme
-        assertThat(selonDuree.getPlanReconstitue().get(5).getSalPrincipal()).isEqualByComparingTo("3250000");
+        assertThat(corrige.getPlanReconstitue().get(5).getSalPrincipal()).isEqualByComparingTo("3250000");
         // Les echeances 3 et 4 gardent leurs interets : le capital paye d'avance ne les solde pas
-        assertThat(selonDuree.getPlanReconstitue().get(3).getIndEstado()).isEqualTo("A");
-        assertThat(selonDuree.getPlanReconstitue().get(3).getSalPrincipal()).isEqualByComparingTo("0");
-        assertThat(selonDuree.getPlanReconstitue().get(3).getSalInt()).isEqualByComparingTo("1125000");
-        assertThat(selonDuree.getPlanReconstitue().get(3).getFecCancelacion()).isNull();
+        assertThat(corrige.getPlanReconstitue().get(3).getIndEstado()).isEqualTo("A");
+        assertThat(corrige.getPlanReconstitue().get(3).getSalPrincipal()).isEqualByComparingTo("0");
+        assertThat(corrige.getPlanReconstitue().get(3).getSalInt()).isEqualByComparingTo("1125000");
+        assertThat(corrige.getPlanReconstitue().get(3).getFecCancelacion()).isNull();
+    }
+
+    @Test
+    @DisplayName("un produit autre que celui du script (type 7) est bloquant, comme dans la V3.6")
+    void produitNonParametre() {
+        PlanCreditSafDto c = creditJeune();
+        c.setTipCredito("3");
+        ReconstitutionPlanDto r = ReconstitutionPlanCalculateur.reconstituer(c, AUJOURDHUI);
+        assertThat(bloquants(r)).containsExactly("Catalogue GOODUS");
+        assertThat(r.isCalculable()).isFalse();
     }
 
     @Test
@@ -229,7 +238,7 @@ class ReconstitutionPlanCalculateurTest {
         PlanCreditSafDto c = creditJeune();
         mouvement(c, 1, LocalDate.of(2026, 12, 20), "500000", "0");
 
-        ReconstitutionPlanDto r = ReconstitutionPlanCalculateur.reconstituer(c, Source.CANT_CUOTAS, AUJOURDHUI);
+        ReconstitutionPlanDto r = ReconstitutionPlanCalculateur.reconstituer(c, AUJOURDHUI);
 
         assertThat(bloquants(r)).contains("Remboursements nets");
         assertThat(r.isCalculable()).isFalse();
@@ -245,7 +254,7 @@ class ReconstitutionPlanCalculateurTest {
         ligne(c, 1, LocalDate.of(2026, 2, 16), "1000000", "0", "11000000", null, null);
         mouvement(c, 1, LocalDate.of(2026, 2, 16), "1000000", "0");
 
-        ReconstitutionPlanDto r = ReconstitutionPlanCalculateur.reconstituer(c, Source.CANT_CUOTAS, AUJOURDHUI);
+        ReconstitutionPlanDto r = ReconstitutionPlanCalculateur.reconstituer(c, AUJOURDHUI);
 
         assertThat(bloquants(r)).containsExactly("Dates de clôture");
         assertThat(r.getPlanReconstitue().get(1).getIndEstado()).isEqualTo("C");
@@ -258,7 +267,7 @@ class ReconstitutionPlanCalculateurTest {
         PlanCreditSafDto c = credit("7", "2", "ME", "3000000", "3000000", "24", 3,
                 LocalDate.of(2027, 1, 31), LocalDate.of(2027, 4, 30));
 
-        ReconstitutionPlanDto r = ReconstitutionPlanCalculateur.reconstituer(c, Source.CANT_CUOTAS, LocalDate.of(2027, 2, 1));
+        ReconstitutionPlanDto r = ReconstitutionPlanCalculateur.reconstituer(c, LocalDate.of(2027, 2, 1));
 
         assertThat(bloquants(r)).isEmpty();
         assertThat(r.getPlanReconstitue()).extracting(ReconstitutionPlanDto.Ligne::getFecCuota)
@@ -275,7 +284,7 @@ class ReconstitutionPlanCalculateurTest {
         PlanCreditSafDto c = credit("2", "1", "ME", "15000000", "15000000", "18", 12,
                 LocalDate.of(2026, 12, 11), LocalDate.of(2027, 12, 11));
 
-        ReconstitutionPlanDto r = ReconstitutionPlanCalculateur.reconstituer(c, Source.CANT_CUOTAS, AUJOURDHUI);
+        ReconstitutionPlanDto r = ReconstitutionPlanCalculateur.reconstituer(c, AUJOURDHUI);
 
         assertThat(bloquants(r)).isEmpty();
         ReconstitutionPlanDto.Ligne une = r.getPlanReconstitue().get(1);
@@ -290,17 +299,17 @@ class ReconstitutionPlanCalculateurTest {
     void casNonTraites() {
         PlanCreditSafDto clos = creditJeune();
         clos.setIndEstado("C");
-        assertThat(bloquants(ReconstitutionPlanCalculateur.reconstituer(clos, Source.CANT_CUOTAS, AUJOURDHUI)))
+        assertThat(bloquants(ReconstitutionPlanCalculateur.reconstituer(clos, AUJOURDHUI)))
                 .contains("État du crédit");
 
         PlanCreditSafDto type3 = creditJeune();
         type3.setTipCuota("3");
-        assertThat(bloquants(ReconstitutionPlanCalculateur.reconstituer(type3, Source.CANT_CUOTAS, AUJOURDHUI)))
+        assertThat(bloquants(ReconstitutionPlanCalculateur.reconstituer(type3, AUJOURDHUI)))
                 .contains("Type d'échéance");
 
         PlanCreditSafDto enJours = creditJeune();
         enJours.setPerCuota("QU");
-        ReconstitutionPlanDto r = ReconstitutionPlanCalculateur.reconstituer(enJours, Source.CANT_CUOTAS, AUJOURDHUI);
+        ReconstitutionPlanDto r = ReconstitutionPlanCalculateur.reconstituer(enJours, AUJOURDHUI);
         assertThat(bloquants(r)).contains("Périodicité");
         assertThat(r.isCalculable()).isFalse();
     }
@@ -311,7 +320,7 @@ class ReconstitutionPlanCalculateurTest {
         PlanCreditSafDto c = creditJeune();
         c.setTipCalendario("2.00");
         c.setTipCuota(" 1 ");
-        ReconstitutionPlanDto r = ReconstitutionPlanCalculateur.reconstituer(c, Source.CANT_CUOTAS, AUJOURDHUI);
+        ReconstitutionPlanDto r = ReconstitutionPlanCalculateur.reconstituer(c, AUJOURDHUI);
         assertThat(bloquants(r)).isEmpty();
         assertThat(r.getCredit().getTipCalendario()).isEqualTo("2");
     }
@@ -319,7 +328,7 @@ class ReconstitutionPlanCalculateurTest {
     @Test
     @DisplayName("le classeur de l'apercu se produit, avec ses quatre feuilles")
     void classeur() throws Exception {
-        ReconstitutionPlanDto r = ReconstitutionPlanCalculateur.reconstituer(creditJeune(), Source.CANT_CUOTAS, AUJOURDHUI);
+        ReconstitutionPlanDto r = ReconstitutionPlanCalculateur.reconstituer(creditJeune(), AUJOURDHUI);
         byte[] contenu = ReconstitutionPlanExcelUtils.classeur(r);
         try (var wb = new org.apache.poi.xssf.usermodel.XSSFWorkbook(new java.io.ByteArrayInputStream(contenu))) {
             assertThat(wb.getNumberOfSheets()).isEqualTo(4);

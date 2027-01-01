@@ -3,7 +3,6 @@ package io.digiservices.ecreditservice.utils;
 import io.digiservices.clients.portefeuille.PlanCreditSafDto;
 import io.digiservices.ecreditservice.dto.ReconstitutionPlanDto;
 import io.digiservices.ecreditservice.dto.ReconstitutionPlanDto.Controle;
-import io.digiservices.ecreditservice.dto.ReconstitutionPlanDto.Source;
 import io.digiservices.ecreditservice.dto.SimulationCreditDto;
 import io.digiservices.ecreditservice.utils.SimulateurCreditCalculateur.Mode;
 import io.digiservices.ecreditservice.utils.SimulateurCreditCalculateur.Periode;
@@ -55,7 +54,7 @@ public final class ReconstitutionPlanCalculateur {
     /** En dessous, un ecart est un arrondi. */
     static final BigDecimal SEUIL = new BigDecimal("1000");
     /** Le seul produit essaye avec le script, celui dont le compte de capital est connu. */
-    static final String PRODUIT_ESSAYE = "7";
+    static final String PRODUIT_PARAMETRE = "7";
     private static final DateTimeFormatter JOUR = DateTimeFormatter.ofPattern("dd/MM/yyyy");
     private static final BigDecimal ZERO = BigDecimal.ZERO.setScale(2);
 
@@ -76,7 +75,7 @@ public final class ReconstitutionPlanCalculateur {
         boolean existe;
     }
 
-    public static ReconstitutionPlanDto reconstituer(PlanCreditSafDto saf, Source source, LocalDate aujourdhui) {
+    public static ReconstitutionPlanDto reconstituer(PlanCreditSafDto saf, LocalDate aujourdhui) {
         List<Controle> controles = new ArrayList<>();
         Map<String, String> types = saf.getTypesColonnes() == null ? Map.of() : saf.getTypesColonnes();
         List<String> colonnes = saf.getColonnes() == null ? List.of() : saf.getColonnes();
@@ -197,7 +196,8 @@ public final class ReconstitutionPlanCalculateur {
         } else if (moisTotal != null && pas != null && moisTotal - differe > 0 && (moisTotal - differe) % pas == 0) {
             nDuree = (moisTotal - differe) / pas;
         }
-        Integer n = source == Source.DUREE && nDuree != null ? nDuree : cantCuotas;
+        // CANT_CUOTAS est la seule reference du nombre d'echeances, comme dans le script V3.6.
+        Integer n = cantCuotas;
 
         // ------------------------------------------------------------------ 6. controles avant calcul
         controles.add(c("D".equals(etatCredit) ? OK : BLOQUANT, "État du crédit",
@@ -227,19 +227,7 @@ public final class ReconstitutionPlanCalculateur {
 
         boolean nombreBon = n != null && n >= 1 && n <= 1200;
         controles.add(c(nombreBon ? OK : BLOQUANT, "Nombre d'échéances",
-                source == Source.DUREE && nDuree != null
-                        ? n + " échéance(s), d'après la durée du contrat (CANT_CUOTAS = " + ouVide(cantCuotas) + ")."
-                        : "CANT_CUOTAS = " + ouVide(cantCuotas) + "."));
-
-        if (!"4".equals(tipCuota) && cantCuotas != null && !Objects.equals(nDuree, cantCuotas)) {
-            controles.add(c(ATTENTION, "CANT_CUOTAS et durée du contrat",
-                    nDuree == null
-                            ? "La durée du contrat (" + (moisTotal == null ? "?" : moisTotal) + " mois, différé " + differe
-                            + ") n'est pas un nombre entier de périodes : le nombre d'échéances ne peut pas en être déduit."
-                            : "CANT_CUOTAS = " + cantCuotas + " alors que la durée du contrat impose " + nDuree
-                            + " échéance(s). SAF réécrit CANT_CUOTAS lors d'un remboursement anticipé partiel : "
-                            + "comparez l'aperçu avec l'autre source du nombre d'échéances."));
-        }
+                "CANT_CUOTAS = " + ouVide(cantCuotas) + ", seule référence du nombre d'échéances."));
 
         controles.add(c(nbLignes == nbDistinctes ? OK : BLOQUANT, "Doublons dans le plan",
                 nbLignes + " ligne(s) pour " + nbDistinctes + " numéro(s) d'échéance distinct(s)."));
@@ -296,13 +284,18 @@ public final class ReconstitutionPlanCalculateur {
             controles.add(c(BLOQUANT, "Colonnes automatiques",
                     "PR.PR_PLAN_PAGOS porte " + saf.getNbColonnesAuto() + " colonne(s) automatique(s) : les lignes ne se recopient pas entières."));
         }
-        if (!PRODUIT_ESSAYE.equals(code(saf.getTipCredito()))) {
-            controles.add(c(ATTENTION, "Produit",
-                    "TIP_CREDITO = " + ouVide(code(saf.getTipCredito())) + " : le script de référence n'a été essayé que sur le type "
-                            + PRODUIT_ESSAYE + ". L'aperçu est calculé de la même façon, à vérifier sur ce produit."));
+        // Comme le script : un seul produit est parametre (son compte de capital), tout autre bloque.
+        if (!PRODUIT_PARAMETRE.equals(code(saf.getTipCredito()))) {
+            controles.add(c(BLOQUANT, "Catalogue GOODUS",
+                    "TIP_CREDITO = " + ouVide(code(saf.getTipCredito())) + " : produit différent du produit paramétré ("
+                            + PRODUIT_PARAMETRE + "). Vérifier le compte de capital avant d'étendre la reconstitution à ce produit."));
         }
-        controles.add(c(ATTENTION, "Rapprochement comptable",
-                "Non fait par l'aperçu : les remboursements retenus sont ceux de PR.PR_MOVIMIENTOS (transactions 4, 40, 5, 7 et 81)."));
+        // Seul ecart avec le script : il rapproche les mouvements de la comptabilite par une recherche
+        // en texte libre dans CG.CG_ASTO_DETALLE (cinquante millions de lignes), retiree de digi le
+        // 22/11/2026. Ici les remboursements sont ceux de PR.PR_MOVIMIENTOS, et l'ecran le dit.
+        controles.add(c(ATTENTION, "Comptes CG",
+                "Rapprochement comptable non fait dans digi : les remboursements retenus sont ceux de PR.PR_MOVIMIENTOS "
+                        + "(transactions 4, 40, 5, 7 et 81). Si la comptabilité porte davantage, le script de la DSIG retient le plus élevé des deux."));
 
         boolean calculable = controles.stream().noneMatch(x -> BLOQUANT.equals(x.getNiveau()));
 
@@ -608,7 +601,6 @@ public final class ReconstitutionPlanCalculateur {
                         .capitalDesMouvements(capitalRecus).interetsDesMouvements(interetsRecus)
                         .capitalAttendu(monCredito == null || monSaldo == null ? null : monCredito.subtract(monSaldo))
                         .build())
-                .source(source == Source.DUREE && nDuree != null ? Source.DUREE : Source.CANT_CUOTAS)
                 .echeancesRetenues(n).echeancesSelonDuree(nDuree).differeMois(differe)
                 .capitalParEcheance(capitalParEcheance)
                 .controles(tries).nbBloquants(nbBloquants).nbAttentions(nbAttentions).calculable(calculable)

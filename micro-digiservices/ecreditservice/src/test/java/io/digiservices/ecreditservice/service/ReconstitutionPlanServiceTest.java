@@ -55,9 +55,9 @@ class ReconstitutionPlanServiceTest {
     @Test
     @DisplayName("hors de l'equipe operationnelle de la DSIG : refus, et SAF n'est pas lu")
     void reserveALOperationnel() {
-        assertThatThrownBy(() -> service.apercu(AUTRE, "612", 900020L, null))
+        assertThatThrownBy(() -> service.apercu(AUTRE, "612", 900020L))
                 .isInstanceOf(ApiException.class).hasMessageContaining("réservée");
-        assertThatThrownBy(() -> service.exporter(AUTRE, "612", 900020L, null)).isInstanceOf(ApiException.class);
+        assertThatThrownBy(() -> service.exporter(AUTRE, "612", 900020L)).isInstanceOf(ApiException.class);
         verify(client, never()).getPlanCredit(anyString(), anyLong());
         assertThat(service.droits(AUTRE)).containsEntry("peutVoir", false).containsEntry("ecriture", false);
         assertThat(service.droits(OPERATIONNEL)).containsEntry("peutVoir", true).containsEntry("ecriture", false);
@@ -66,10 +66,10 @@ class ReconstitutionPlanServiceTest {
     @Test
     @DisplayName("une saisie qui n'est pas un numero est refusee avant toute lecture de SAF")
     void saisieControlee() {
-        assertThatThrownBy(() -> service.apercu(OPERATIONNEL, "61 2", 900020L, null)).isInstanceOf(ApiException.class);
-        assertThatThrownBy(() -> service.apercu(OPERATIONNEL, "", 900020L, null)).isInstanceOf(ApiException.class);
-        assertThatThrownBy(() -> service.apercu(OPERATIONNEL, "612", 0L, null)).isInstanceOf(ApiException.class);
-        assertThatThrownBy(() -> service.apercu(OPERATIONNEL, "612", null, null)).isInstanceOf(ApiException.class);
+        assertThatThrownBy(() -> service.apercu(OPERATIONNEL, "61 2", 900020L)).isInstanceOf(ApiException.class);
+        assertThatThrownBy(() -> service.apercu(OPERATIONNEL, "", 900020L)).isInstanceOf(ApiException.class);
+        assertThatThrownBy(() -> service.apercu(OPERATIONNEL, "612", 0L)).isInstanceOf(ApiException.class);
+        assertThatThrownBy(() -> service.apercu(OPERATIONNEL, "612", null)).isInstanceOf(ApiException.class);
         verify(client, never()).getPlanCredit(any(), any());
     }
 
@@ -77,29 +77,25 @@ class ReconstitutionPlanServiceTest {
     @DisplayName("credit introuvable, en double, ou SAF muet : un message clair, jamais un plan")
     void safNeRepondPasCommeAttendu() {
         when(client.getPlanCredit("612", 1L)).thenReturn(PlanCreditSafDto.builder().nbCredits(0).build());
-        assertThatThrownBy(() -> service.apercu(OPERATIONNEL, "612", 1L, null)).hasMessageContaining("introuvable");
+        assertThatThrownBy(() -> service.apercu(OPERATIONNEL, "612", 1L)).hasMessageContaining("introuvable");
 
         when(client.getPlanCredit("612", 2L)).thenReturn(PlanCreditSafDto.builder().nbCredits(2).build());
-        assertThatThrownBy(() -> service.apercu(OPERATIONNEL, "612", 2L, null)).hasMessageContaining("exactement un");
+        assertThatThrownBy(() -> service.apercu(OPERATIONNEL, "612", 2L)).hasMessageContaining("exactement un");
 
         when(client.getPlanCredit("612", 3L)).thenThrow(new IllegalStateException("VPN"));
-        assertThatThrownBy(() -> service.apercu(OPERATIONNEL, "612", 3L, null))
+        assertThatThrownBy(() -> service.apercu(OPERATIONNEL, "612", 3L))
                 .isInstanceOf(ApiException.class).hasMessageContaining("SAF n'a pas répondu");
     }
 
     @Test
-    @DisplayName("l'apercu suit CANT_CUOTAS par defaut, la duree du contrat sur demande, et s'exporte")
+    @DisplayName("l'apercu suit CANT_CUOTAS, seule reference, et s'exporte")
     void apercuEtExport() {
         when(client.getPlanCredit("612", 900020L)).thenReturn(credit());
 
-        ReconstitutionPlanDto parDefaut = service.apercu(OPERATIONNEL, " 612 ", 900020L, null);
-        assertThat(parDefaut.getSource()).isEqualTo(ReconstitutionPlanDto.Source.CANT_CUOTAS);
-        assertThat(parDefaut.getPlanReconstitue()).hasSize(13);
+        ReconstitutionPlanDto apercu = service.apercu(OPERATIONNEL, " 612 ", 900020L);
+        assertThat(apercu.getEcheancesRetenues()).isEqualTo(12);
+        assertThat(apercu.getPlanReconstitue()).hasSize(13);
 
-        assertThat(service.apercu(OPERATIONNEL, "612", 900020L, "duree").getSource()).isEqualTo(ReconstitutionPlanDto.Source.DUREE);
-        assertThat(service.apercu(OPERATIONNEL, "612", 900020L, "n'importe quoi").getSource())
-                .isEqualTo(ReconstitutionPlanDto.Source.CANT_CUOTAS);
-
-        assertThat(service.exporter(OPERATIONNEL, "612", 900020L, null)).hasSizeGreaterThan(2000);
+        assertThat(service.exporter(OPERATIONNEL, "612", 900020L)).hasSizeGreaterThan(2000);
     }
 }

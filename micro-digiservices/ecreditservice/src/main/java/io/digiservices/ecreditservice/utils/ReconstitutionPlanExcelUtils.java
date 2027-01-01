@@ -76,10 +76,10 @@ public final class ReconstitutionPlanExcelUtils {
             r = paire(f, r, "Ouverture (FEC_APERTURA)", jour(c.getFecApertura()));
             r = paire(f, r, "Terme (FEC_VENCIMIENTO)", jour(c.getFecVencimiento()));
             r = paire(f, r, "CANT_CUOTAS", c.getCantCuotas() == null ? "" : String.valueOf(c.getCantCuotas()));
-            r = paire(f, r, "Échéances selon la durée du contrat",
+            r = paire(f, r, "Pour information : selon la durée du contrat",
                     a.getEcheancesSelonDuree() == null ? "non déductible" : String.valueOf(a.getEcheancesSelonDuree()));
-            r = paire(f, r, "Échéances retenues", (a.getEcheancesRetenues() == null ? "" : a.getEcheancesRetenues())
-                    + (a.getSource() == ReconstitutionPlanDto.Source.DUREE ? " (durée du contrat)" : " (CANT_CUOTAS)"));
+            r = paire(f, r, "Échéances retenues (CANT_CUOTAS)",
+                    a.getEcheancesRetenues() == null ? "" : String.valueOf(a.getEcheancesRetenues()));
             r = paire(f, r, "Différé", a.getDiffereMois() + " mois");
             ReconstitutionPlanDto.Remboursements rb = a.getRemboursements();
             r++;
