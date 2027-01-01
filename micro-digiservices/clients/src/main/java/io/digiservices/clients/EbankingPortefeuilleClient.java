@@ -121,6 +121,12 @@ public interface EbankingPortefeuilleClient {
             @RequestParam("ouvertureDebut") String ouvertureDebut,
             @RequestParam("seuil") java.math.BigDecimal seuil);
 
+    /** Reconstitution du plan : le credit, son plan entier et ses remboursements (lecture seule). */
+    @GetMapping("/ebanking/portefeuille/credits/{codAgencia}/{numCredito}/plan-reconstitution")
+    io.digiservices.clients.portefeuille.PlanCreditSafDto getPlanCredit(
+            @org.springframework.web.bind.annotation.PathVariable("codAgencia") String codAgencia,
+            @org.springframework.web.bind.annotation.PathVariable("numCredito") Long numCredito);
+
     /** Le dossier SAF d'un credit cloture avec reste du ; 404 si le credit n'existe pas. */
     @GetMapping("/ebanking/portefeuille/credits/{codAgencia}/{numCredito}/dossier-cloture")
     io.digiservices.clients.portefeuille.DossierCreditClotureSafDto getDossierCreditCloture(

@@ -594,6 +594,17 @@ public class PortefeuilleController {
         return ResponseEntity.ok(repository.indicateursReseauParProduit());
     }
 
+    /**
+     * Reconstitution du plan : le credit, son plan entier et ses remboursements. Lecture seule de
+     * la PRODUCTION ; l'habilitation est portee par ecreditservice.
+     */
+    @GetMapping("/credits/{codAgencia}/{numCredito}/plan-reconstitution")
+    public ResponseEntity<io.digiservices.clients.portefeuille.PlanCreditSafDto> getPlanCredit(
+            @PathVariable("codAgencia") String codAgencia,
+            @PathVariable("numCredito") Long numCredito) {
+        return ResponseEntity.ok(repository.findPlanCredit(codAgencia, numCredito));
+    }
+
     @GetMapping("/credits/{codAgencia}/{numCredito}/echeancier")
     public ResponseEntity<List<PortefeuilleEcheanceDto>> getEcheancier(
             @PathVariable("codAgencia") String codAgencia,
