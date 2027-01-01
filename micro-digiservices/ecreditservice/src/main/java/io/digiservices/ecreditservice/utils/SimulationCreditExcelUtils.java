@@ -51,7 +51,7 @@ public final class SimulationCreditExcelUtils {
             montantGras.setFont(fGras);
 
             int r = 0;
-            texte(f.createRow(r++), 0, "Simulation de crédit — non contractuelle, hors frais", titre);
+            texte(f.createRow(r++), 0, "Simulation de crédit — non contractuelle", titre);
             texte(f.createRow(r++), 0, "Établie le " + LocalDateTime.now().format(FMT_HEURE)
                     + (auteur == null || auteur.isBlank() ? "" : " par " + auteur)
                     + ". Les montants définitifs sont ceux du contrat mis en place dans SAF.", null);
@@ -76,8 +76,20 @@ public final class SimulationCreditExcelUtils {
             r = paireMontant(f, r, "Échéance la plus élevée (GNF)", s.getEcheanceMax(), montantGras);
             r = paireMontant(f, r, "Total des intérêts (GNF)", s.getTotalInterets(), montant);
             r = paireMontant(f, r, "Total à rembourser (GNF)", s.getTotalARembourser(), montant);
-            r = paire(f, r, "Coût du crédit", nombre(s.getCoutPourcent()) + " % du montant");
+            r = paire(f, r, "Intérêts rapportés au montant", nombre(s.getCoutPourcent()) + " %");
             r++;
+
+            if (s.getFrais() != null && !s.getFrais().isEmpty()) {
+                texte(f.createRow(r++), 0, "Frais retenus à l'ouverture", rubrique);
+                for (SimulationCreditDto.Frais fr : s.getFrais()) {
+                    r = paireMontant(f, r, fr.getLibelle() + (fr.getTauxPourcent() == null ? ""
+                            : " — " + nombre(fr.getTauxPourcent()) + " %") + " (GNF)", fr.getMontant(), montant);
+                }
+                r = paireMontant(f, r, "Total des frais (GNF)", s.getTotalFrais(), montantGras);
+                r = paireMontant(f, r, "Montant reçu par le membre (GNF)", s.getMontantNet(), montantGras);
+                r = paireMontant(f, r, "Coût du crédit : intérêts + frais (GNF)", s.getCoutTotal(), montantGras);
+                r++;
+            }
 
             if (s.getAlertes() != null && !s.getAlertes().isEmpty()) {
                 texte(f.createRow(r++), 0, "Points d'attention", rubrique);

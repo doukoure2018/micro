@@ -3,6 +3,7 @@ package io.digiservices.ecreditservice.service;
 import io.digiservices.clients.EbankingClient;
 import io.digiservices.clients.domain.TypeCreditDto;
 import io.digiservices.ecreditservice.dto.ProduitSimulateurDto;
+import io.digiservices.ecreditservice.utils.SimulateurBareme;
 import io.digiservices.ecreditservice.utils.SimulateurCreditCalculateur.Base;
 import io.digiservices.ecreditservice.utils.SimulateurCreditCalculateur.Mode;
 import lombok.RequiredArgsConstructor;
@@ -117,8 +118,9 @@ public class SimulateurCatalogue {
                 .tauxAnnuel(positif(t.getTASA_INTERES()))
                 // Calendrier 1 = jours reels / 365 ; tout le reste (2 a 95 %) = 30/360
                 .base((calendrier != null && calendrier == 1L ? Base.REEL_365 : Base.FORFAIT_360).name())
-                // Type d'echeance 7 = interets lineaires ; sinon degressif, le cas general
-                .mode(Mode.deTipCuota(cuota).name())
+                // Le type d'echeance du catalogue, sauf quand l'Operationnel l'a declare faux (58)
+                .mode((SimulateurBareme.modeImpose(code) != null ? SimulateurBareme.modeImpose(code)
+                        : Mode.deTipCuota(cuota)).name())
                 .montantMin(positif(t.getMON_MIN()))
                 .montantMax(positif(t.getMON_MAX()))
                 .dureeMaxJours(t.getPLAZO_MAX() != null && t.getPLAZO_MAX() > 0 ? t.getPLAZO_MAX() : null)
