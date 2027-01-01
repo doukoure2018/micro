@@ -19,10 +19,11 @@ import { MessageModule } from 'primeng/message';
 import { ToastModule } from 'primeng/toast';
 import { catchError, delay, EMPTY, switchMap, take, tap, throwError } from 'rxjs';
 import { environment } from 'src/environments/environment';
+import { SimulateurCreditPublicComponent } from '@/pages/public/simulateur-credit/simulateur-credit-public.component';
 
 @Component({
     selector: 'app-home',
-    imports: [ProgressSpinnerModule, RouterModule, InputTextModule, ButtonModule, DialogModule, FormsModule, InputGroupModule, InputGroupAddonModule, MessageModule, ToastModule],
+    imports: [SimulateurCreditPublicComponent, ProgressSpinnerModule, RouterModule, InputTextModule, ButtonModule, DialogModule, FormsModule, InputGroupModule, InputGroupAddonModule, MessageModule, ToastModule],
     templateUrl: './home.component.html',
     styles: `
         /* ---- Typographie de la page de garde ---- */
