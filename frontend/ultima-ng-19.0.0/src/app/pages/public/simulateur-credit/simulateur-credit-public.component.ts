@@ -43,6 +43,8 @@ interface Vue {
     phrase: string;
     lignes: LigneVue[];
     duree: string;
+    /** « 12 échéances, du 01/02/2027 au 01/01/2028 ». */
+    planResume: string;
 }
 
 const RYTHMES: Record<number, string> = { 1: 'chaque mois', 2: 'tous les 2 mois', 3: 'tous les 3 mois', 6: 'tous les 6 mois' };
@@ -111,7 +113,8 @@ const MODES: Record<string, string> = {
         }
     `,
     template: `
-        <div class="flex flex-wrap items-start gap-6">
+        <div class="flex flex-col gap-6">
+        <div class="flex flex-wrap items-stretch gap-6">
             <!-- ============ LA SAISIE ============ -->
             <form class="flex-[1_1_340px] min-w-0 bg-white border border-[#E2E7E1] rounded-[14px] p-6 flex flex-col gap-[18px] m-0" (submit)="$event.preventDefault(); calculer()" novalidate>
                 <div class="flex flex-col gap-1.5">
@@ -169,6 +172,7 @@ const MODES: Record<string, string> = {
                     </div>
                 }
 
+                <div class="mt-auto flex flex-col gap-[18px]">
                 <button type="submit" class="min-h-[52px] px-6 text-[17px] font-semibold text-white bg-[#176B3A] hover:bg-[#0F4F2A] border-0 rounded-lg cursor-pointer disabled:opacity-60 disabled:cursor-default" [disabled]="calcul() || produits().length === 0">
                     {{ calcul() ? 'Calcul en cours…' : 'Calculer ma simulation' }}
                 </button>
@@ -179,17 +183,18 @@ const MODES: Record<string, string> = {
                 @if (erreur(); as e) {
                     <p role="alert" class="m-0 text-[15px] leading-normal text-[#8F2416] bg-[#FDF0EC] border border-[#F1C4BA] rounded-lg px-3 py-2.5">{{ e }}</p>
                 }
+                </div>
             </form>
 
             <!-- ============ LE RESULTAT ============ -->
-            <section aria-live="polite" class="flex-[1.5_1_420px] min-w-0 bg-white border border-[#E2E7E1] rounded-[14px] overflow-hidden">
+            <section aria-live="polite" class="flex-[1.5_1_420px] min-w-0 bg-white border border-[#E2E7E1] rounded-[14px] overflow-hidden flex flex-col">
                 @if (vue(); as v) {
                     <div class="bg-[#0C2E1E] px-7 py-[26px] flex flex-col gap-1.5" [class.opacity-60]="perime() || calcul()">
                         <p class="m-0 text-[13px] font-semibold tracking-[0.06em] uppercase text-[#F3C969]">Votre échéance</p>
                         <p class="titre m-0 text-[26px] sm:text-[34px] font-bold leading-[1.15] tracking-[-0.01em] text-white">{{ v.echeance }}</p>
                         <p class="m-0 text-base text-[#D5E4DA]">{{ v.echeanceSous }}</p>
                     </div>
-                    <div class="px-5 sm:px-7 pt-6 pb-7 flex flex-col gap-5" [class.opacity-60]="perime() || calcul()">
+                    <div class="flex-1 px-5 sm:px-7 pt-6 pb-7 flex flex-col gap-5" [class.opacity-60]="perime() || calcul()">
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-5 gap-y-[18px]">
                             <div class="border-t-[3px] border-[#F3C969] pt-2.5">
                                 <p class="m-0 text-[13px] text-[#51625A]">Montant emprunté</p>
@@ -218,71 +223,7 @@ const MODES: Record<string, string> = {
                             </div>
                         </div>
 
-                        <p class="m-0 text-[15px] leading-[1.55]">{{ v.phrase }}</p>
-
-                        <button type="button" class="self-start min-h-[44px] px-4 text-[15px] font-semibold text-[#176B3A] bg-white border border-[#176B3A] rounded-lg cursor-pointer" (click)="plan.set(!plan())" [attr.aria-expanded]="plan()">
-                            {{ plan() ? "Masquer l'échéancier" : "Voir l'échéancier détaillé" }}
-                        </button>
-
-                        @if (plan()) {
-                            <div class="overflow-x-auto border border-[#E2E7E1] rounded-[10px]">
-                                <table class="w-full min-w-[520px] text-sm">
-                                    <thead>
-                                        <tr class="text-[#51625A] bg-[#F6F8F4]">
-                                            <th scope="col" class="text-left px-3 py-2.5 font-semibold border-b border-[#E2E7E1]">N°</th>
-                                            <th scope="col" class="text-left px-3 py-2.5 font-semibold border-b border-[#E2E7E1]">Date</th>
-                                            <th scope="col" class="text-right px-3 py-2.5 font-semibold border-b border-[#E2E7E1]">Capital</th>
-                                            <th scope="col" class="text-right px-3 py-2.5 font-semibold border-b border-[#E2E7E1]">Intérêts</th>
-                                            <th scope="col" class="text-right px-3 py-2.5 font-semibold border-b border-[#E2E7E1]">À payer</th>
-                                            <th scope="col" class="text-right px-3 py-2.5 font-semibold border-b border-[#E2E7E1]">Reste dû</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        @for (l of v.lignes; track l.numero) {
-                                            <tr>
-                                                <th scope="row" class="text-left px-3 py-[9px] font-medium border-b border-[#EEF1EC]">{{ l.numero }}</th>
-                                                <td class="px-3 py-[9px] border-b border-[#EEF1EC]">{{ l.date }}</td>
-                                                <td class="text-right px-3 py-[9px] border-b border-[#EEF1EC]">{{ l.capital }}</td>
-                                                <td class="text-right px-3 py-[9px] border-b border-[#EEF1EC]">{{ l.interet }}</td>
-                                                <td class="text-right px-3 py-[9px] font-semibold border-b border-[#EEF1EC]">{{ l.montant }}</td>
-                                                <td class="text-right px-3 py-[9px] text-[#51625A] border-b border-[#EEF1EC]">{{ l.reste }}</td>
-                                            </tr>
-                                        }
-                                    </tbody>
-                                    <tfoot>
-                                        <tr class="bg-[#F6F8F4] font-bold">
-                                            <th scope="row" class="text-left px-3 py-2.5 border-t border-[#E2E7E1]">Total</th>
-                                            <td class="px-3 py-2.5 border-t border-[#E2E7E1]"></td>
-                                            <td class="text-right px-3 py-2.5 border-t border-[#E2E7E1]">{{ v.montant }}</td>
-                                            <td class="text-right px-3 py-2.5 border-t border-[#E2E7E1]">{{ v.interets }}</td>
-                                            <td class="text-right px-3 py-2.5 border-t border-[#E2E7E1]">{{ v.total }}</td>
-                                            <td class="px-3 py-2.5 border-t border-[#E2E7E1]"></td>
-                                        </tr>
-                                    </tfoot>
-                                </table>
-                            </div>
-                        }
-
-                        <p class="m-0 text-[13px] leading-[1.55] text-[#51625A] border-t border-[#E2E7E1] pt-4">
-                            Simulation indicative, sans valeur d'engagement. Le montant, la durée et le taux définitifs sont fixés par votre agence après étude du dossier.
-                        </p>
-
-                        <div class="flex flex-wrap gap-3">
-                            <a [routerLink]="['/digi-map']" class="min-h-[48px] px-5 inline-flex items-center gap-2 text-base font-semibold text-[#3D2609] bg-[#F3C969] hover:bg-[#EDBB4A] rounded-lg no-underline">
-                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                    <path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"></path>
-                                    <circle cx="12" cy="10" r="2.5"></circle>
-                                </svg>
-                                Trouver un point de service
-                            </a>
-                            <button type="button" class="min-h-[48px] px-5 inline-flex items-center gap-2 text-base font-semibold text-[#11211A] bg-white border border-[#A9B6AE] rounded-lg cursor-pointer" (click)="imprimer()">
-                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                    <path d="M7 8V3h10v5M7 17H4v-7h16v7h-3"></path>
-                                    <rect x="7" y="14" width="10" height="7"></rect>
-                                </svg>
-                                Imprimer
-                            </button>
-                        </div>
+                        <p class="m-0 mt-auto text-[15px] leading-[1.55] border-t border-[#E2E7E1] pt-4">{{ v.phrase }}</p>
                     </div>
                 } @else {
                     <div class="px-7 py-10 flex flex-col gap-2">
@@ -302,6 +243,81 @@ const MODES: Record<string, string> = {
                     </div>
                 }
             </section>
+        </div>
+
+        <!-- ============ L'ECHEANCIER, SUR TOUTE LA LARGEUR ============ -->
+        @if (vue(); as v) {
+            <section class="bg-white border border-[#E2E7E1] rounded-[14px] px-5 sm:px-7 py-6 flex flex-col gap-5" [class.opacity-60]="perime() || calcul()">
+                <div class="flex flex-wrap items-center justify-between gap-x-6 gap-y-4">
+                    <div class="flex flex-col gap-1 min-w-0">
+                        <h3 class="titre m-0 text-xl font-bold">Échéancier détaillé</h3>
+                        <p class="m-0 text-[15px] text-[#51625A]">{{ v.planResume }}</p>
+                    </div>
+                    <div class="flex flex-wrap gap-3">
+                        <button type="button" class="min-h-[48px] px-5 text-base font-semibold text-[#176B3A] bg-white border border-[#176B3A] hover:bg-[#E8F2EB] rounded-lg cursor-pointer" (click)="plan.set(!plan())" [attr.aria-expanded]="plan()">
+                            {{ plan() ? "Masquer l'échéancier" : "Voir l'échéancier" }}
+                        </button>
+                        <button type="button" class="min-h-[48px] px-5 inline-flex items-center gap-2 text-base font-semibold text-[#11211A] bg-white border border-[#A9B6AE] rounded-lg cursor-pointer" (click)="imprimer()">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M7 8V3h10v5M7 17H4v-7h16v7h-3"></path>
+                                <rect x="7" y="14" width="10" height="7"></rect>
+                            </svg>
+                            Imprimer
+                        </button>
+                        <a [routerLink]="['/digi-map']" class="min-h-[48px] px-5 inline-flex items-center gap-2 text-base font-semibold text-[#3D2609] bg-[#F3C969] hover:bg-[#EDBB4A] rounded-lg no-underline">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"></path>
+                                <circle cx="12" cy="10" r="2.5"></circle>
+                            </svg>
+                            Trouver un point de service
+                        </a>
+                    </div>
+                </div>
+
+                @if (plan()) {
+                    <div class="overflow-x-auto border border-[#E2E7E1] rounded-[10px]">
+                        <table class="w-full min-w-[520px] text-[15px]">
+                            <thead>
+                                <tr class="text-[#51625A] bg-[#F6F8F4]">
+                                    <th scope="col" class="text-left px-4 py-2.5 font-semibold border-b border-[#E2E7E1]">N°</th>
+                                    <th scope="col" class="text-left px-4 py-2.5 font-semibold border-b border-[#E2E7E1]">Date</th>
+                                    <th scope="col" class="text-right px-4 py-2.5 font-semibold border-b border-[#E2E7E1]">Capital</th>
+                                    <th scope="col" class="text-right px-4 py-2.5 font-semibold border-b border-[#E2E7E1]">Intérêts</th>
+                                    <th scope="col" class="text-right px-4 py-2.5 font-semibold border-b border-[#E2E7E1]">À payer</th>
+                                    <th scope="col" class="text-right px-4 py-2.5 font-semibold border-b border-[#E2E7E1]">Reste dû</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @for (l of v.lignes; track l.numero) {
+                                    <tr>
+                                        <th scope="row" class="text-left px-4 py-[9px] font-medium border-b border-[#EEF1EC]">{{ l.numero }}</th>
+                                        <td class="px-4 py-[9px] border-b border-[#EEF1EC]">{{ l.date }}</td>
+                                        <td class="text-right px-4 py-[9px] border-b border-[#EEF1EC]">{{ l.capital }}</td>
+                                        <td class="text-right px-4 py-[9px] border-b border-[#EEF1EC]">{{ l.interet }}</td>
+                                        <td class="text-right px-4 py-[9px] font-semibold border-b border-[#EEF1EC]">{{ l.montant }}</td>
+                                        <td class="text-right px-4 py-[9px] text-[#51625A] border-b border-[#EEF1EC]">{{ l.reste }}</td>
+                                    </tr>
+                                }
+                            </tbody>
+                            <tfoot>
+                                <tr class="bg-[#F6F8F4] font-bold">
+                                    <th scope="row" class="text-left px-4 py-2.5 border-t border-[#E2E7E1]">Total</th>
+                                    <td class="px-4 py-2.5 border-t border-[#E2E7E1]"></td>
+                                    <td class="text-right px-4 py-2.5 border-t border-[#E2E7E1]">{{ v.montant }}</td>
+                                    <td class="text-right px-4 py-2.5 border-t border-[#E2E7E1]">{{ v.interets }}</td>
+                                    <td class="text-right px-4 py-2.5 border-t border-[#E2E7E1]">{{ v.total }}</td>
+                                    <td class="px-4 py-2.5 border-t border-[#E2E7E1]"></td>
+                                </tr>
+                            </tfoot>
+                        </table>
+                    </div>
+                }
+
+                <p class="m-0 text-[13px] leading-[1.55] text-[#51625A]">
+                    Simulation indicative, sans valeur d'engagement. Le montant, la durée et le taux définitifs sont fixés par votre agence après étude du dossier.
+                </p>
+            </section>
+        }
         </div>
     `
 })
@@ -520,6 +536,7 @@ export class SimulateurCreditPublicComponent implements OnInit {
             cout: this.nombre(s.coutTotal ?? s.totalInterets),
             phrase: `${MODES[s.mode] ?? ''} Taux appliqué : ${this.decimal(s.tauxMensuel)} % par mois. ${dates}`.trim(),
             duree: `${s.dureeMois} mois${s.differeMois > 0 ? `, dont ${s.differeMois} de différé` : ''}`,
+            planResume: n === 1 ? `Une seule échéance, le ${this.jour(lignes[0].dateEcheance)}` : `${n} échéances, du ${this.jour(s.datePremiereEcheance)} au ${this.jour(s.dateDerniereEcheance)}`,
             lignes: lignes.map((l) => ({
                 numero: l.numero,
                 date: this.jour(l.dateEcheance),
