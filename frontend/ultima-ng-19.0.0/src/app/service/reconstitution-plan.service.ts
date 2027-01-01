@@ -3,7 +3,6 @@ import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
 import { environment } from 'src/environments/environment';
 import { IResponse } from '@/interface/response';
-import { SourceEcheances } from '@/interface/reconstitution-plan';
 
 /**
  * Reconstitution du plan de paiement d'un crédit de SAF, lot 1 : l'aperçu. Trois lectures,
@@ -18,11 +17,11 @@ export class ReconstitutionPlanService {
         return this.http.get<IResponse>(`${this.base}/droits`);
     }
 
-    apercu(agence: string, credit: string, echeances: SourceEcheances): Observable<IResponse> {
-        return this.http.get<IResponse>(`${this.base}/apercu`, { params: { agence, credit, echeances } });
+    apercu(agence: string, credit: string): Observable<IResponse> {
+        return this.http.get<IResponse>(`${this.base}/apercu`, { params: { agence, credit } });
     }
 
-    exporter(agence: string, credit: string, echeances: SourceEcheances): Observable<HttpResponse<Blob>> {
-        return this.http.get(`${this.base}/export`, { params: { agence, credit, echeances }, responseType: 'blob', observe: 'response' });
+    exporter(agence: string, credit: string): Observable<HttpResponse<Blob>> {
+        return this.http.get(`${this.base}/export`, { params: { agence, credit }, responseType: 'blob', observe: 'response' });
     }
 }

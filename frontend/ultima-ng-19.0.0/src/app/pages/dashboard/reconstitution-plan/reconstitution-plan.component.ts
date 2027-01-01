@@ -1,4 +1,4 @@
-import { ApercuReconstitution, DroitsReconstitution, SourceEcheances } from '@/interface/reconstitution-plan';
+import { ApercuReconstitution, DroitsReconstitution } from '@/interface/reconstitution-plan';
 import { IResponse } from '@/interface/response';
 import { ReconstitutionPlanService } from '@/service/reconstitution-plan.service';
 import { CommonModule } from '@angular/common';
@@ -9,7 +9,6 @@ import { FormsModule } from '@angular/forms';
 import { MessageService } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
 import { InputTextModule } from 'primeng/inputtext';
-import { SelectModule } from 'primeng/select';
 import { TableModule } from 'primeng/table';
 import { TabsModule } from 'primeng/tabs';
 import { TagModule } from 'primeng/tag';
@@ -22,13 +21,13 @@ import { ToastModule } from 'primeng/toast';
  * contrôles, le plan tel qu'il est et le plan tel qu'il serait reconstitué, selon les règles du
  * script de la DSIG. Rien n'est écrit dans SAF : l'écriture est l'objet du lot 2.
  *
- * Le nombre d'échéances vient de CANT_CUOTAS, comme dans le script ; on peut demander à la place
- * celui que donne la durée du contrat, pour les crédits dont SAF a réécrit CANT_CUOTAS.
+ * Le nombre d'échéances est CANT_CUOTAS, seule référence, comme dans le script V3.6 : si SAF l'a réécrit,
+ * le contrôle « Échéances dans la durée du crédit » bloque et la valeur se corrige d'abord dans SAF.
  */
 @Component({
     selector: 'app-reconstitution-plan',
     standalone: true,
-    imports: [CommonModule, FormsModule, ButtonModule, InputTextModule, SelectModule, TableModule, TabsModule, TagModule, ToastModule],
+    imports: [CommonModule, FormsModule, ButtonModule, InputTextModule, TableModule, TabsModule, TagModule, ToastModule],
     providers: [MessageService],
     template: `
         <p-toast></p-toast>
@@ -53,10 +52,6 @@ import { ToastModule } from 'primeng/toast';
                         <div class="flex flex-col gap-1">
                             <label for="credit" class="text-sm font-medium">Numéro du crédit</label>
                             <input pInputText id="credit" name="credit" [(ngModel)]="credit" inputmode="numeric" maxlength="12" placeholder="487456" style="width: 11rem" />
-                        </div>
-                        <div class="flex flex-col gap-1">
-                            <label for="source" class="text-sm font-medium">Nombre d'échéances</label>
-                            <p-select inputId="source" name="source" [options]="sources" optionLabel="label" optionValue="value" [(ngModel)]="source" [style]="{ width: '19rem' }"></p-select>
                         </div>
                         <button pButton type="submit" icon="pi pi-calculator" label="Calculer l'aperçu" [loading]="loading()" [disabled]="!agence.trim() || !credit.trim()"></button>
                         <button pButton type="button" icon="pi pi-file-excel" label="Exporter" class="p-button-success p-button-outlined" [loading]="exportEnCours()" [disabled]="!a()" (click)="exporter()"></button>
@@ -121,8 +116,8 @@ import { ToastModule } from 'primeng/toast';
                             </div>
                             <div>
                                 <div class="text-gray-500">Nombre d'échéances</div>
-                                <div class="font-semibold">{{ x.echeancesRetenues ?? '—' }} retenue{{ (x.echeancesRetenues || 0) > 1 ? 's' : '' }} ({{ x.source === 'DUREE' ? 'durée du contrat' : 'CANT_CUOTAS' }})</div>
-                                <div [class]="ecartEcheances() ? 'text-orange-600 font-medium' : 'text-gray-500'">CANT_CUOTAS {{ x.credit.cantCuotas ?? '—' }} · selon la durée {{ x.echeancesSelonDuree ?? 'non déductible' }}</div>
+                                <div class="font-semibold">{{ x.echeancesRetenues ?? '—' }} (CANT_CUOTAS)</div>
+                                <div [class]="ecartEcheances() ? 'text-orange-600 font-medium' : 'text-gray-500'">La durée du contrat en imposerait {{ x.echeancesSelonDuree ?? '(non déductible)' }}</div>
                             </div>
                         </div>
 
@@ -295,15 +290,8 @@ export class ReconstitutionPlanComponent implements OnInit {
     private readonly messageService = inject(MessageService);
     private readonly destroyRef = inject(DestroyRef);
 
-    /** Tableau fixe : jamais construit dans le gabarit. */
-    readonly sources: { label: string; value: SourceEcheances }[] = [
-        { label: 'CANT_CUOTAS (script de la DSIG)', value: 'CANT_CUOTAS' },
-        { label: 'Durée du contrat', value: 'DUREE' }
-    ];
-
     agence = '';
     credit = '';
-    source: SourceEcheances = 'CANT_CUOTAS';
 
     readonly droits = signal<DroitsReconstitution | null>(null);
     readonly a = signal<ApercuReconstitution | null>(null);
@@ -314,7 +302,7 @@ export class ReconstitutionPlanComponent implements OnInit {
     readonly ecartEcheances = signal(false);
 
     /** Ce qui a été calculé en dernier : l'export porte sur cet aperçu, pas sur une saisie en cours. */
-    private calcule: { agence: string; credit: string; source: SourceEcheances } | null = null;
+    private calcule: { agence: string; credit: string } | null = null;
 
     ngOnInit(): void {
         this.service
@@ -336,18 +324,17 @@ export class ReconstitutionPlanComponent implements OnInit {
             this.erreur.set("L'agence et le numéro du crédit s'écrivent en chiffres.");
             return;
         }
-        const source = this.source;
         this.loading.set(true);
         this.erreur.set(null);
         this.service
-            .apercu(agence, credit, source)
+            .apercu(agence, credit)
             .pipe(takeUntilDestroyed(this.destroyRef))
             .subscribe({
                 next: (r: IResponse) => {
                     this.loading.set(false);
                     const apercu = ((r.data as any)?.apercu as ApercuReconstitution) || null;
                     this.a.set(apercu);
-                    this.calcule = apercu ? { agence, credit, source } : null;
+                    this.calcule = apercu ? { agence, credit } : null;
                     this.ecartEcheances.set(!!apercu && apercu.echeancesSelonDuree != null && apercu.credit.cantCuotas != null && apercu.echeancesSelonDuree !== apercu.credit.cantCuotas);
                 },
                 error: (e: HttpErrorResponse) => {
@@ -366,7 +353,7 @@ export class ReconstitutionPlanComponent implements OnInit {
         }
         this.exportEnCours.set(true);
         this.service
-            .exporter(c.agence, c.credit, c.source)
+            .exporter(c.agence, c.credit)
             .pipe(takeUntilDestroyed(this.destroyRef))
             .subscribe({
                 next: (reponse: HttpResponse<Blob>) => {

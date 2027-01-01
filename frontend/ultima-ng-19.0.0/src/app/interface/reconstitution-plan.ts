@@ -1,7 +1,5 @@
 /** Aperçu de la reconstitution du plan de paiement d'un crédit de SAF (lot 1 : aucune écriture). */
 
-export type SourceEcheances = 'CANT_CUOTAS' | 'DUREE';
-
 export interface DroitsReconstitution {
     /** Vrai pour l'équipe opérationnelle de la DSIG, seule à voir l'écran. */
     peutVoir: boolean;
@@ -83,8 +81,9 @@ export interface MouvementCredit {
 export interface ApercuReconstitution {
     credit: CreditReconstitution;
     remboursements: RemboursementsReconstitution;
-    source: SourceEcheances;
+    /** CANT_CUOTAS, seule référence du nombre d'échéances (script V3.6). */
     echeancesRetenues: number | null;
+    /** Pour information : ce que la durée du contrat imposerait. */
     echeancesSelonDuree: number | null;
     differeMois: number | null;
     capitalParEcheance: number | null;
