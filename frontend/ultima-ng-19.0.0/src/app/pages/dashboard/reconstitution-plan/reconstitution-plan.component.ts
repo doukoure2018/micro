@@ -1,4 +1,4 @@
-import { ApercuReconstitution, DroitsReconstitution } from '@/interface/reconstitution-plan';
+import { ApercuReconstitution, CapacitesReconstitution, DemandeReconstitution, DroitsReconstitution } from '@/interface/reconstitution-plan';
 import { IResponse } from '@/interface/response';
 import { ReconstitutionPlanService } from '@/service/reconstitution-plan.service';
 import { CommonModule } from '@angular/common';
@@ -8,36 +8,61 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { MessageService } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
+import { DialogModule } from 'primeng/dialog';
 import { InputTextModule } from 'primeng/inputtext';
 import { TableModule } from 'primeng/table';
 import { TabsModule } from 'primeng/tabs';
 import { TagModule } from 'primeng/tag';
+import { TextareaModule } from 'primeng/textarea';
 import { ToastModule } from 'primeng/toast';
 
 /**
- * Page « Reconstitution du plan » (lot 1, 01/01/2027) : l'aperçu.
+ * Page « Reconstitution du plan » : l'aperçu (lot 1, 01/01/2027) et l'écriture (lot 2, 02/01/2027).
  *
  * On saisit l'agence et le numéro d'un crédit ; le serveur lit SAF à l'instant et rend les
  * contrôles, le plan tel qu'il est et le plan tel qu'il serait reconstitué, selon les règles du
- * script de la DSIG. Rien n'est écrit dans SAF : l'écriture est l'objet du lot 2.
+ * script de la DSIG. L'aperçu n'écrit rien.
+ *
+ * L'écriture passe par deux personnes de l'équipe : l'une pose la demande avec un motif, l'autre
+ * la valide en retapant le numéro du crédit. Une reconstitution effectuée peut être remise à son
+ * état initial tant que le crédit n'a pas bougé. Tant que le serveur n'a pas sa clé, les boutons
+ * d'écriture n'apparaissent pas.
  *
  * Le nombre d'échéances est CANT_CUOTAS, seule référence, comme dans le script V3.6 : si SAF l'a réécrit,
  * le contrôle « Échéances dans la durée du crédit » bloque et la valeur se corrige d'abord dans SAF.
  */
+type ModeAction = 'DEMANDER' | 'VALIDER' | 'REFUSER' | 'ANNULER';
+
+/** Ce que le dialogue de confirmation porte : le crédit visé et de quoi le décrire. */
+interface ActionReconstitution {
+    mode: ModeAction;
+    id: number | null;
+    agence: string;
+    credit: number;
+    lignesAjoutees: number;
+    lignesModifiees: number;
+    lignesAvant: number;
+    demandeParNom: string | null;
+}
+
 @Component({
     selector: 'app-reconstitution-plan',
     standalone: true,
-    imports: [CommonModule, FormsModule, ButtonModule, InputTextModule, TableModule, TabsModule, TagModule, ToastModule],
+    imports: [CommonModule, FormsModule, ButtonModule, DialogModule, InputTextModule, TableModule, TabsModule, TagModule, TextareaModule, ToastModule],
     providers: [MessageService],
     template: `
         <p-toast></p-toast>
         <div class="card">
             <div class="flex flex-wrap justify-between items-center gap-3 mb-2">
                 <h2 class="text-xl font-bold m-0">Reconstitution du plan d'un crédit</h2>
-                <p-tag severity="info" value="Aperçu : rien n'est écrit dans SAF"></p-tag>
+                @if (droits()?.ecriture) {
+                    <p-tag severity="warn" value="Écriture dans SAF activée : demande puis validation par une seconde personne"></p-tag>
+                } @else {
+                    <p-tag severity="info" value="Aperçu : rien n'est écrit dans SAF"></p-tag>
+                }
             </div>
             <p class="text-sm text-gray-500 mb-4">
-                Digi lit le crédit, son plan de paiement et ses remboursements dans la base de production de SAF, à l'instant, puis calcule le plan complet selon les règles du script de la DSIG. L'écran montre ce qui serait écrit, sans rien écrire.
+                Digi lit le crédit, son plan de paiement et ses remboursements dans la base de production de SAF, à l'instant, puis calcule le plan complet selon les règles du script de la DSIG. L'aperçu montre ce qui serait écrit, sans rien écrire.
             </p>
 
             @if (droits(); as dr) {
@@ -74,6 +99,16 @@ import { ToastModule } from 'primeng/toast';
                                 }
                             }
                             <span class="text-gray-500"> SAF lu le {{ x.luLe | date: 'dd/MM/yyyy à HH:mm:ss' }}.</span>
+                            @if (x.nbBloquants === 0 && x.lignesAjoutees + x.lignesModifiees > 0) {
+                                <div class="mt-3 flex flex-wrap items-center gap-3">
+                                    @if (dr.ecriture) {
+                                        <button pButton type="button" icon="pi pi-send" label="Demander la reconstitution" class="p-button-sm" (click)="ouvrir('DEMANDER', null)"></button>
+                                        <span class="text-gray-600">La demande n'écrit rien : une seconde personne de l'équipe devra la valider.</span>
+                                    } @else {
+                                        <span class="text-gray-600"><i class="pi pi-lock mr-1"></i>L'écriture dans SAF n'est pas activée sur ce serveur : l'aperçu et son export sont seuls disponibles.</span>
+                                    }
+                                </div>
+                            }
                         </div>
 
                         <div class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4 text-sm">
@@ -283,6 +318,171 @@ import { ToastModule } from 'primeng/toast';
                 <p class="text-sm text-gray-500"><i class="pi pi-spin pi-spinner mr-2"></i>Vérification de vos droits…</p>
             }
         </div>
+
+        @if (droits(); as dr) {
+            @if (dr.peutVoir) {
+                <div class="card">
+                    <div class="flex flex-wrap justify-between items-center gap-3 mb-2">
+                        <h3 class="text-lg font-bold m-0">Demandes et journal</h3>
+                        <div class="flex items-center gap-3 text-sm text-gray-600">
+                            @if (dr.ecriture) {
+                                <span
+                                    >Écritures du jour : <b>{{ dr.ecrituresDuJour ?? 0 }}</b> sur {{ dr.plafondJour }}</span
+                                >
+                            }
+                            <button pButton type="button" icon="pi pi-refresh" class="p-button-text p-button-sm" label="Actualiser" [loading]="journalEnCours()" (click)="recharger()"></button>
+                        </div>
+                    </div>
+
+                    @if (capacites(); as cap) {
+                        <p class="text-sm text-gray-600 mb-3">
+                            Compte SAF de digi sur PR.PR_PLAN_PAGOS (production) :
+                            @if (cap.modification === undefined) {
+                                <span class="text-orange-600">SAF n'a pas répondu, droits inconnus.</span>
+                            } @else {
+                                modification <b [class.text-red-600]="!cap.modification">{{ cap.modification ? 'oui' : 'non' }}</b> · ajout <b [class.text-red-600]="!cap.ajout">{{ cap.ajout ? 'oui' : 'non' }}</b> · suppression (retour à l'état
+                                initial) <b [class.text-red-600]="!cap.suppression">{{ cap.suppression ? 'oui' : 'non' }}</b> · définition de la table lisible
+                                <b [class.text-red-600]="!cap.catalogueLisible">{{ cap.catalogueLisible ? 'oui' : 'non' }}</b> · déclencheurs actifs <b [class.text-red-600]="(cap.declencheurs || 0) > 0">{{ cap.declencheurs ?? '?' }}</b> · cascades
+                                <b [class.text-red-600]="(cap.cascades || 0) > 0">{{ cap.cascades ?? '?' }}</b> · tables qui la référencent <b>{{ cap.references ?? '?' }}</b
+                                >.
+                            }
+                            Interrupteur côté SAF : <b>{{ cap.actif ? 'allumé' : 'éteint' }}</b
+                            >.
+                        </p>
+                    }
+
+                    @if (erreurJournal(); as e) {
+                        <div class="p-3 mb-3 border-round text-sm text-red-700" style="background: var(--p-red-50, #fef2f2)">{{ e }}</div>
+                    }
+
+                    <p-table [value]="journal()" styleClass="p-datatable-sm" [paginator]="journal().length > 15" [rows]="15">
+                        <ng-template pTemplate="header">
+                            <tr>
+                                <th>Demandée le</th>
+                                <th>Crédit</th>
+                                <th>Membre</th>
+                                <th class="text-right">Plan</th>
+                                <th>Statut</th>
+                                <th>Demande</th>
+                                <th>Suite</th>
+                                <th style="width: 22rem"></th>
+                            </tr>
+                        </ng-template>
+                        <ng-template pTemplate="body" let-d>
+                            <tr>
+                                <td class="whitespace-nowrap">{{ d.createdAt | date: 'dd/MM/yyyy HH:mm' }}</td>
+                                <td class="font-semibold whitespace-nowrap">{{ d.codAgencia }}/{{ d.numCredito }}</td>
+                                <td>
+                                    {{ d.nomCliente || '—' }}
+                                    <div class="text-xs text-gray-500">{{ d.codCliente }}</div>
+                                </td>
+                                <td class="text-right whitespace-nowrap">
+                                    {{ d.lignesAvant }} → {{ d.lignesApres }}
+                                    <div class="text-xs text-gray-500">+{{ d.lignesAjoutees }} · {{ d.lignesModifiees }} modifiée{{ d.lignesModifiees > 1 ? 's' : '' }}</div>
+                                </td>
+                                <td><p-tag [severity]="severite(d.statut)" [value]="libelle(d.statut)"></p-tag></td>
+                                <td>
+                                    {{ d.demandeParNom }}
+                                    <div class="text-xs text-gray-500">{{ d.motif }}</div>
+                                </td>
+                                <td class="text-sm">
+                                    @if (d.valideAt) {
+                                        <div>Validée par {{ d.valideParNom }} le {{ d.valideAt | date: 'dd/MM HH:mm' }}</div>
+                                    }
+                                    @if (d.refuseAt) {
+                                        <div>{{ d.statut === 'PERIMEE' ? 'Périmée' : 'Écartée par ' + d.refuseParNom }} le {{ d.refuseAt | date: 'dd/MM HH:mm' }}</div>
+                                        <div class="text-xs text-gray-500">{{ d.refusMotif }}</div>
+                                    }
+                                    @if (d.erreur) {
+                                        <div class="text-xs text-red-700">{{ d.erreur }}</div>
+                                    }
+                                    @if (d.annuleAt) {
+                                        <div>Remise à l'état initial par {{ d.annuleParNom }} le {{ d.annuleAt | date: 'dd/MM HH:mm' }}</div>
+                                        <div class="text-xs text-gray-500">{{ d.annuleMotif }}</div>
+                                    }
+                                </td>
+                                <td class="text-right whitespace-nowrap">
+                                    <button pButton type="button" icon="pi pi-eye" label="Aperçu" class="p-button-text p-button-sm" (click)="voir(d)"></button>
+                                    @if (d.statut === 'DEMANDEE') {
+                                        @if (dr.ecriture && d.demandeParUserId !== dr.userId) {
+                                            <button pButton type="button" icon="pi pi-check" label="Valider" class="p-button-sm mr-1" (click)="ouvrir('VALIDER', d)"></button>
+                                        }
+                                        <button
+                                            pButton
+                                            type="button"
+                                            icon="pi pi-times"
+                                            [label]="d.demandeParUserId === dr.userId ? 'Retirer' : 'Refuser'"
+                                            class="p-button-secondary p-button-outlined p-button-sm"
+                                            (click)="ouvrir('REFUSER', d)"
+                                        ></button>
+                                    }
+                                    @if (d.statut === 'RECONSTITUE' && dr.ecriture) {
+                                        <button pButton type="button" icon="pi pi-undo" label="Remettre à l'état initial" class="p-button-warning p-button-outlined p-button-sm" (click)="ouvrir('ANNULER', d)"></button>
+                                    }
+                                </td>
+                            </tr>
+                        </ng-template>
+                        <ng-template pTemplate="emptymessage">
+                            <tr>
+                                <td colspan="8" class="text-sm text-gray-500">Aucune demande de reconstitution.</td>
+                            </tr>
+                        </ng-template>
+                    </p-table>
+                </div>
+            }
+        }
+
+        <p-dialog [header]="titreAction()" [(visible)]="dialogueVisible" [modal]="true" [style]="{ width: '560px' }">
+            @if (action(); as ac) {
+                <div class="mb-3 p-3 border-round surface-100 text-sm">
+                    <div class="font-semibold">Crédit {{ ac.agence }}/{{ ac.credit }}</div>
+                    @if (ac.mode === 'DEMANDER') {
+                        <div>
+                            {{ ac.lignesAjoutees }} ligne{{ ac.lignesAjoutees > 1 ? 's' : '' }} à ajouter, {{ ac.lignesModifiees }} à modifier. La demande n'écrit rien dans SAF : digi garde le plan actuel et le plan à écrire, puis attend la
+                            validation d'une seconde personne.
+                        </div>
+                    }
+                    @if (ac.mode === 'VALIDER') {
+                        <div>
+                            Demande de {{ ac.demandeParNom }} : {{ ac.lignesAjoutees }} ligne{{ ac.lignesAjoutees > 1 ? 's' : '' }} à ajouter, {{ ac.lignesModifiees }} à modifier. La validation <b>écrit dans la base de production de SAF</b>. SAF est
+                            relu avant : si le crédit a changé depuis la demande, rien n'est écrit.
+                        </div>
+                    }
+                    @if (ac.mode === 'REFUSER') {
+                        <div>La demande est écartée. Rien n'est écrit dans SAF.</div>
+                    }
+                    @if (ac.mode === 'ANNULER') {
+                        <div>
+                            Le plan revient à ses {{ ac.lignesAvant }} ligne{{ ac.lignesAvant > 1 ? 's' : '' }} d'avant : les lignes ajoutées sont retirées, les lignes modifiées retrouvent leurs valeurs. Refusé si le solde, le plan ou les
+                            remboursements ont changé depuis la reconstitution.
+                        </div>
+                    }
+                </div>
+                @if (ac.mode !== 'VALIDER') {
+                    <label for="motifAction" class="block text-sm font-semibold mb-2">Motif <span class="text-red-500">*</span></label>
+                    <textarea pTextarea id="motifAction" [(ngModel)]="motif" rows="3" class="w-full" [autoResize]="true" maxlength="500"></textarea>
+                    <small class="text-gray-500">10 caractères au moins.</small>
+                }
+                @if (ac.mode === 'VALIDER' || ac.mode === 'ANNULER') {
+                    <label for="numeroAction" class="block text-sm font-semibold mt-3 mb-2">Retapez le numéro du crédit <span class="text-red-500">*</span></label>
+                    <input pInputText id="numeroAction" [(ngModel)]="numero" inputmode="numeric" maxlength="12" autocomplete="off" style="width: 12rem" />
+                }
+            }
+            <ng-template #footer>
+                <div class="flex justify-end gap-3">
+                    <button pButton type="button" label="Retour" class="p-button-secondary p-button-outlined" [disabled]="actionEnCours()" (click)="dialogueVisible = false"></button>
+                    <button
+                        pButton
+                        type="button"
+                        [label]="boutonAction()"
+                        [class]="action()?.mode === 'DEMANDER' || action()?.mode === 'REFUSER' ? '' : 'p-button-warning'"
+                        [loading]="actionEnCours()"
+                        [disabled]="!actionPrete()"
+                        (click)="confirmer()"
+                    ></button>
+                </div>
+            </ng-template>
+        </p-dialog>
     `
 })
 export class ReconstitutionPlanComponent implements OnInit {
@@ -304,14 +504,227 @@ export class ReconstitutionPlanComponent implements OnInit {
     /** Ce qui a été calculé en dernier : l'export porte sur cet aperçu, pas sur une saisie en cours. */
     private calcule: { agence: string; credit: string } | null = null;
 
+    // ---- lot 2 : demandes, validation, retour
+    readonly journal = signal<DemandeReconstitution[]>([]);
+    readonly journalEnCours = signal(false);
+    readonly erreurJournal = signal<string | null>(null);
+    readonly capacites = signal<CapacitesReconstitution | null>(null);
+    readonly action = signal<ActionReconstitution | null>(null);
+    readonly actionEnCours = signal(false);
+    dialogueVisible = false;
+    motif = '';
+    numero = '';
+
     ngOnInit(): void {
+        this.chargerDroits(true);
+    }
+
+    private chargerDroits(premiere: boolean): void {
         this.service
             .droits()
             .pipe(takeUntilDestroyed(this.destroyRef))
             .subscribe({
-                next: (r: IResponse) => this.droits.set(((r.data as any)?.droits as DroitsReconstitution) || { peutVoir: false, ecriture: false }),
-                error: () => this.droits.set({ peutVoir: false, ecriture: false })
+                next: (r: IResponse) => {
+                    const droits = ((r.data as any)?.droits as DroitsReconstitution) || { peutVoir: false, ecriture: false };
+                    this.droits.set(droits);
+                    if (premiere && droits.peutVoir) {
+                        this.chargerJournal();
+                        this.chargerCapacites();
+                    }
+                },
+                error: () => {
+                    if (premiere) {
+                        this.droits.set({ peutVoir: false, ecriture: false });
+                    }
+                }
             });
+    }
+
+    private chargerJournal(): void {
+        this.journalEnCours.set(true);
+        this.service
+            .journal()
+            .pipe(takeUntilDestroyed(this.destroyRef))
+            .subscribe({
+                next: (r: IResponse) => {
+                    this.journalEnCours.set(false);
+                    this.journal.set(((r.data as any)?.journal as DemandeReconstitution[]) || []);
+                },
+                error: (e: HttpErrorResponse) => {
+                    this.journalEnCours.set(false);
+                    this.erreurJournal.set(e?.error?.message || "Le journal n'a pas pu être lu.");
+                }
+            });
+    }
+
+    private chargerCapacites(): void {
+        this.service
+            .capacites()
+            .pipe(takeUntilDestroyed(this.destroyRef))
+            .subscribe({
+                next: (r: IResponse) => this.capacites.set(((r.data as any)?.capacites as CapacitesReconstitution) || {}),
+                error: () => this.capacites.set({})
+            });
+    }
+
+    /** Relit le journal, les droits (compteur du jour) et les capacités du compte SAF. */
+    recharger(): void {
+        this.erreurJournal.set(null);
+        this.chargerDroits(false);
+        this.chargerJournal();
+        this.chargerCapacites();
+    }
+
+    libelle(statut: string): string {
+        switch (statut) {
+            case 'DEMANDEE':
+                return 'En attente de validation';
+            case 'REFUSEE':
+                return 'Écartée';
+            case 'PERIMEE':
+                return 'Périmée';
+            case 'EN_COURS':
+                return 'Écriture en cours';
+            case 'RECONSTITUE':
+                return 'Reconstitué';
+            case 'ECHEC':
+                return 'Échec, rien écrit';
+            case 'A_VERIFIER':
+                return 'À vérifier dans SAF';
+            case 'ANNULE':
+                return "Remis à l'état initial";
+            default:
+                return statut;
+        }
+    }
+
+    severite(statut: string): 'success' | 'info' | 'warn' | 'danger' | 'secondary' {
+        switch (statut) {
+            case 'RECONSTITUE':
+                return 'success';
+            case 'DEMANDEE':
+            case 'EN_COURS':
+                return 'info';
+            case 'A_VERIFIER':
+            case 'ECHEC':
+                return 'danger';
+            case 'PERIMEE':
+                return 'warn';
+            default:
+                return 'secondary';
+        }
+    }
+
+    /** Charge l'aperçu du crédit d'une demande : c'est lui que la seconde personne relit avant de valider. */
+    voir(d: DemandeReconstitution): void {
+        this.agence = String(d.codAgencia).trim();
+        this.credit = String(d.numCredito);
+        this.calculer();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    ouvrir(mode: ModeAction, d: DemandeReconstitution | null): void {
+        const x = this.a();
+        if (mode === 'DEMANDER') {
+            if (!x || !this.calcule) {
+                return;
+            }
+            this.action.set({ mode, id: null, agence: x.credit.codAgencia, credit: x.credit.numCredito, lignesAjoutees: x.lignesAjoutees, lignesModifiees: x.lignesModifiees, lignesAvant: x.planActuel.length, demandeParNom: null });
+        } else if (d) {
+            this.action.set({ mode, id: d.id, agence: d.codAgencia, credit: d.numCredito, lignesAjoutees: d.lignesAjoutees, lignesModifiees: d.lignesModifiees, lignesAvant: d.lignesAvant, demandeParNom: d.demandeParNom });
+        } else {
+            return;
+        }
+        this.motif = '';
+        this.numero = '';
+        this.dialogueVisible = true;
+    }
+
+    titreAction(): string {
+        switch (this.action()?.mode) {
+            case 'DEMANDER':
+                return 'Demander la reconstitution';
+            case 'VALIDER':
+                return 'Valider et écrire dans SAF';
+            case 'REFUSER':
+                return 'Écarter la demande';
+            case 'ANNULER':
+                return 'Remettre le plan à son état initial';
+            default:
+                return '';
+        }
+    }
+
+    boutonAction(): string {
+        switch (this.action()?.mode) {
+            case 'DEMANDER':
+                return 'Enregistrer la demande';
+            case 'VALIDER':
+                return 'Valider et écrire dans SAF';
+            case 'REFUSER':
+                return 'Écarter la demande';
+            case 'ANNULER':
+                return "Remettre à l'état initial";
+            default:
+                return '';
+        }
+    }
+
+    /** Le motif (10 caractères) et, pour écrire, le numéro retapé à l'identique. */
+    actionPrete(): boolean {
+        const ac = this.action();
+        if (!ac || this.actionEnCours()) {
+            return false;
+        }
+        const motifOk = ac.mode === 'VALIDER' || this.motif.trim().length >= 10;
+        const numeroOk = (ac.mode !== 'VALIDER' && ac.mode !== 'ANNULER') || this.numero.trim() === String(ac.credit);
+        return motifOk && numeroOk;
+    }
+
+    confirmer(): void {
+        const ac = this.action();
+        if (!ac || !this.actionPrete()) {
+            return;
+        }
+        const motif = this.motif.trim();
+        const numero = Number(this.numero.trim());
+        const appel =
+            ac.mode === 'DEMANDER'
+                ? this.service.demander(String(ac.agence).trim(), ac.credit, motif)
+                : ac.mode === 'VALIDER'
+                  ? this.service.valider(ac.id as number, numero)
+                  : ac.mode === 'REFUSER'
+                    ? this.service.refuser(ac.id as number, motif)
+                    : this.service.annuler(ac.id as number, motif, numero);
+        this.actionEnCours.set(true);
+        this.erreurJournal.set(null);
+        appel.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+            next: (r: IResponse) => {
+                this.actionEnCours.set(false);
+                this.dialogueVisible = false;
+                this.messageService.add({ severity: 'success', summary: `Crédit ${ac.agence}/${ac.credit}`, detail: r.message || 'Fait', life: 8000 });
+                this.apresAction(ac);
+            },
+            error: (e: HttpErrorResponse) => {
+                this.actionEnCours.set(false);
+                this.dialogueVisible = false;
+                // Le message du serveur dit ce qui a été fait ou non dans SAF : il reste affiché, pas seulement en notification
+                this.erreurJournal.set(`Crédit ${ac.agence}/${ac.credit} : ` + (e?.error?.message || "l'opération n'a pas abouti. Vérifiez le journal avant de recommencer."));
+                this.apresAction(ac);
+            }
+        });
+    }
+
+    /** Après une action, réussie ou non : le journal fait foi, et l'aperçu du crédit affiché est relu. */
+    private apresAction(ac: ActionReconstitution): void {
+        this.chargerDroits(false);
+        this.chargerJournal();
+        const c = this.calcule;
+        if ((ac.mode === 'VALIDER' || ac.mode === 'ANNULER') && c && c.agence === String(ac.agence).trim() && c.credit === String(ac.credit)) {
+            this.agence = c.agence;
+            this.credit = c.credit;
+            this.calculer();
+        }
     }
 
     calculer(): void {
