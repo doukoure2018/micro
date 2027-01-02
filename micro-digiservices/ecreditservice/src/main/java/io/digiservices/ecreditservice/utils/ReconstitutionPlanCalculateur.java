@@ -29,8 +29,8 @@ import static io.digiservices.ecreditservice.dto.ReconstitutionPlanDto.OK;
 /**
  * Reconstitution du plan de paiement d'un credit de SAF : l'apercu, sans ecriture.
  *
- * <p>C'est la regle du script {@code V3_6_Reconstitution_Insertion_Directe.sql} de la DSIG
- * (01/01/2027), portee ici section par section pour que digi et le script rendent le meme plan
+ * <p>C'est la regle du script {@code V3_7_Reconstitution_Capital_Automatique.sql} de la DSIG
+ * (02/01/2027), portee ici section par section pour que digi et le script rendent le meme plan
  * au centime :</p>
  * <ul>
  *   <li>le plan est reconstitue EN ENTIER, de l'echeance 1 a la derniere ;</li>
@@ -53,8 +53,6 @@ public final class ReconstitutionPlanCalculateur {
     static final String ETAT_OUVERT = "A";
     /** En dessous, un ecart est un arrondi. */
     static final BigDecimal SEUIL = new BigDecimal("1000");
-    /** Le seul produit essaye avec le script, celui dont le compte de capital est connu. */
-    static final String PRODUIT_PARAMETRE = "7";
     private static final DateTimeFormatter JOUR = DateTimeFormatter.ofPattern("dd/MM/yyyy");
     private static final BigDecimal ZERO = BigDecimal.ZERO.setScale(2);
 
@@ -196,7 +194,7 @@ public final class ReconstitutionPlanCalculateur {
         } else if (moisTotal != null && pas != null && moisTotal - differe > 0 && (moisTotal - differe) % pas == 0) {
             nDuree = (moisTotal - differe) / pas;
         }
-        // CANT_CUOTAS est la seule reference du nombre d'echeances, comme dans le script V3.6.
+        // CANT_CUOTAS est la seule reference du nombre d'echeances, comme dans le script V3.7.
         Integer n = cantCuotas;
 
         // ------------------------------------------------------------------ 6. controles avant calcul
@@ -284,12 +282,9 @@ public final class ReconstitutionPlanCalculateur {
             controles.add(c(BLOQUANT, "Colonnes automatiques",
                     "PR.PR_PLAN_PAGOS porte " + saf.getNbColonnesAuto() + " colonne(s) automatique(s) : les lignes ne se recopient pas entières."));
         }
-        // Comme le script : un seul produit est parametre (son compte de capital), tout autre bloque.
-        if (!PRODUIT_PARAMETRE.equals(code(saf.getTipCredito()))) {
-            controles.add(c(BLOQUANT, "Catalogue GOODUS",
-                    "TIP_CREDITO = " + ouVide(code(saf.getTipCredito())) + " : produit différent du produit paramétré ("
-                            + PRODUIT_PARAMETRE + "). Vérifier le compte de capital avant d'étendre la reconstitution à ce produit."));
-        }
+        // Depuis la V3.7 le script n'impose plus de produit : il n'y avait de produit parametre que
+        // pour le compte de capital de la comptabilite, que digi ne lit pas. Tout produit se calcule,
+        // et c'est le controle « Remboursements nets » qui refuse un capital qui ne concorde pas.
         // Seul ecart avec le script : il rapproche les mouvements de la comptabilite par une recherche
         // en texte libre dans CG.CG_ASTO_DETALLE (cinquante millions de lignes), retiree de digi le
         // 22/11/2026. Ici les remboursements sont ceux de PR.PR_MOVIMIENTOS, et l'ecran le dit.

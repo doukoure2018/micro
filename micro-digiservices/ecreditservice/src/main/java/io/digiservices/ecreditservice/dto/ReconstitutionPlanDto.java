@@ -99,7 +99,7 @@ public class ReconstitutionPlanDto {
     private Credit credit;
     private Remboursements remboursements;
 
-    /** Le nombre d'echeances du plan reconstitue : CANT_CUOTAS, seule reference (script V3.6). */
+    /** Le nombre d'echeances du plan reconstitue : CANT_CUOTAS, seule reference (script V3.7). */
     private Integer echeancesRetenues;
     /** Pour information : celui que la duree du contrat imposerait ; null si elle n'est pas un multiple de la periodicite. */
     private Integer echeancesSelonDuree;

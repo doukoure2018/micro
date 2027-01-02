@@ -34,7 +34,7 @@ import java.util.Map;
  *
  * <p>Deux personnes de l'equipe operationnelle de la DSIG, toujours dans cet ordre :</p>
  * <ol>
- *   <li>la premiere DEMANDE : SAF est lu, les controles du script V3.6 sont rejoues, et digi garde
+ *   <li>la premiere DEMANDE : SAF est lu, les controles du script V3.7 sont rejoues, et digi garde
  *       le plan tel que SAF le porte et le plan a ecrire. Rien n'est ecrit dans SAF ;</li>
  *   <li>la seconde VALIDE en retapant le numero du credit : SAF est relu, et si le credit n'est
  *       plus celui de la demande (une ligne, le solde, un remboursement), la demande est perimee.

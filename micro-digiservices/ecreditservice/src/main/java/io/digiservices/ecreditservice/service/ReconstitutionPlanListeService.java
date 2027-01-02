@@ -148,7 +148,7 @@ public class ReconstitutionPlanListeService {
                 .sorted(Comparator.comparingLong(Compteur::nombre).reversed()).toList();
     }
 
-    /** La liste par produit : ce que l'ouverture du script a un autre produit apporterait. */
+    /** La liste par produit : aucun n'est impose depuis la V3.7 du script, tous se controlent. */
     static List<ParProduit> parProduit(List<LigneListe> lignes) {
         Map<String, long[]> m = new TreeMap<>();
         for (LigneListe l : lignes) {
