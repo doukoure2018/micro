@@ -130,6 +130,10 @@ saf:
   # ecreditservice. Vide = fonction eteinte, tout appel est refuse.
   retablissement:
     cle: ${SAF_RETABLISSEMENT_CLE:}
+  # Reconstitution du plan d'un credit (ecriture dans PR.PR_PLAN_PAGOS) : sa propre cle, pour
+  # qu'elle s'allume sans le retablissement. Vide = fonction eteinte, tout appel est refuse.
+  reconstitution:
+    cle: ${SAF_RECONSTITUTION_CLE:}
   sauvegarde:
     active: ${SAF_SAUVEGARDE_ACTIVE:false}
     chemins-production:

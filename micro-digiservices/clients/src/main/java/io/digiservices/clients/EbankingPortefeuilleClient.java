@@ -121,6 +121,21 @@ public interface EbankingPortefeuilleClient {
             @RequestParam("ouvertureDebut") String ouvertureDebut,
             @RequestParam("seuil") java.math.BigDecimal seuil);
 
+    /**
+     * Reconstitution du plan, lot 2 : ecrit le plan dans PR.PR_PLAN_PAGOS (PRODUCTION), ou le remet
+     * a son etat initial. Eteint sans la cle. Un refus ({@code ecrit = false}) n'a rien modifie.
+     */
+    @org.springframework.web.bind.annotation.PostMapping("/ebanking/portefeuille/credits/{codAgencia}/{numCredito}/reconstituer-plan")
+    io.digiservices.clients.portefeuille.PlanCreditEcritureResultat ecrirePlanCredit(
+            @org.springframework.web.bind.annotation.PathVariable("codAgencia") String codAgencia,
+            @org.springframework.web.bind.annotation.PathVariable("numCredito") Long numCredito,
+            @org.springframework.web.bind.annotation.RequestBody io.digiservices.clients.portefeuille.PlanCreditEcritureDto ecriture,
+            @org.springframework.web.bind.annotation.RequestHeader("X-Reconstitution-Cle") String cle);
+
+    /** Le compte SAF de digi peut-il modifier, ajouter et supprimer dans PR.PR_PLAN_PAGOS ? */
+    @GetMapping("/ebanking/portefeuille/capacites/reconstitution-plan")
+    java.util.Map<String, Object> getCapaciteReconstitutionPlan();
+
     /** Reconstitution du plan : le credit, son plan entier et ses remboursements (lecture seule). */
     @GetMapping("/ebanking/portefeuille/credits/{codAgencia}/{numCredito}/plan-reconstitution")
     io.digiservices.clients.portefeuille.PlanCreditSafDto getPlanCredit(
