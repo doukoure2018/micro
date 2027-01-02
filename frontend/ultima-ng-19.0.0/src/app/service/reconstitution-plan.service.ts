@@ -49,6 +49,24 @@ export class ReconstitutionPlanService {
         return this.http.post<IResponse>(`${this.base}/demandes/${id}/refuser`, { motif });
     }
 
+    /** La liste de travail : les crédits vivants sans échéancier, leur contrôle et leur dernière demande. */
+    liste(): Observable<IResponse> {
+        return this.http.get<IResponse>(`${this.base}/liste`);
+    }
+
+    /** Relance le contrôle de toute la liste, en tâche de fond (lecture de SAF seulement). */
+    controlerListe(): Observable<IResponse> {
+        return this.http.post<IResponse>(`${this.base}/liste/controler`, {});
+    }
+
+    ecarter(agence: string, credit: number, motif: string): Observable<IResponse> {
+        return this.http.post<IResponse>(`${this.base}/liste/ecarter`, { agence, credit, motif });
+    }
+
+    remettre(agence: string, credit: number): Observable<IResponse> {
+        return this.http.post<IResponse>(`${this.base}/liste/remettre`, { agence, credit });
+    }
+
     /** Remet le plan à son état initial. */
     annuler(id: number, motif: string, numeroConfirme: number): Observable<IResponse> {
         return this.http.post<IResponse>(`${this.base}/demandes/${id}/annuler`, { motif, numeroConfirme });
