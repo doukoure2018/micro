@@ -155,3 +155,68 @@ export interface ApercuReconstitution {
     mouvements: MouvementCredit[];
     luLe: string | null;
 }
+
+/** Un crédit de la liste de travail : un crédit vivant sans échéancier, son contrôle et sa dernière demande. */
+export interface CreditListeTravail {
+    anomalieId: number;
+    codAgencia: string;
+    desAgencia: string | null;
+    numCredito: number;
+    codCliente: string | null;
+    nomCliente: string | null;
+    tipCredito: number | null;
+    famille: string;
+    monCredito: number | null;
+    monSaldo: number | null;
+    nbLignesPlan: number | null;
+    nbEcheancesPrevues: number | null;
+    derniereEcheance: string | null;
+    detecteAt: string | null;
+    verdict: 'RECONSTITUABLE' | 'BLOQUE' | 'RIEN_A_ECRIRE' | null;
+    nbBloquants: number | null;
+    nbAttentions: number | null;
+    bloquant: string | null;
+    constat: string | null;
+    lignesAjoutees: number | null;
+    lignesModifiees: number | null;
+    echeancesSelonDuree: number | null;
+    controleAt: string | null;
+    ecarteAt: string | null;
+    ecarteParNom: string | null;
+    ecarteMotif: string | null;
+    demandeId: number | null;
+    demandeStatut: StatutReconstitution | null;
+    demandeAt: string | null;
+}
+
+export type EtatListeTravail = 'RECONSTITUABLE' | 'EN_DEMANDE' | 'RECONSTITUE' | 'A_VERIFIER' | 'BLOQUE' | 'RIEN_A_ECRIRE' | 'NON_CONTROLE' | 'ECARTE';
+
+export interface LigneListeTravail {
+    credit: CreditListeTravail;
+    etat: EtatListeTravail;
+}
+
+export interface CompteurListe {
+    cle: string;
+    nombre: number;
+}
+
+/** Où en est le contrôle de la liste : en cours (faits sur total) ou terminé (fin, message). */
+export interface ControleListe {
+    enCours: boolean;
+    total: number;
+    faits: number;
+    sansReponse: number;
+    debut: string | null;
+    fin: string | null;
+    lancePar: string | null;
+    message: string | null;
+}
+
+export interface ListeTravail {
+    lignes: LigneListeTravail[];
+    parEtat: CompteurListe[];
+    bloquants: CompteurListe[];
+    parProduit: { produit: string; total: number; reconstituables: number; bloques: number }[];
+    controle: ControleListe;
+}
