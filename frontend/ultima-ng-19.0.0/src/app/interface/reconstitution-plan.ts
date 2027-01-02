@@ -134,7 +134,7 @@ export interface MouvementCredit {
 export interface ApercuReconstitution {
     credit: CreditReconstitution;
     remboursements: RemboursementsReconstitution;
-    /** CANT_CUOTAS, seule référence du nombre d'échéances (script V3.6). */
+    /** CANT_CUOTAS, seule référence du nombre d'échéances (script V3.7). */
     echeancesRetenues: number | null;
     /** Pour information : ce que la durée du contrat imposerait. */
     echeancesSelonDuree: number | null;

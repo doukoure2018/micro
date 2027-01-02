@@ -33,7 +33,7 @@ import { ToastModule } from 'primeng/toast';
  * chaque heure, avec le verdict du contrôle de la reconstitution pour chacun : reconstituable, ou
  * bloqué et par quel contrôle. L'équipe part de cette liste au lieu de crédits signalés un par un.
  *
- * Le nombre d'échéances est CANT_CUOTAS, seule référence, comme dans le script V3.6 : si SAF l'a réécrit,
+ * Le nombre d'échéances est CANT_CUOTAS, seule référence, comme dans le script V3.7 : si SAF l'a réécrit,
  * le contrôle « Échéances dans la durée du crédit » bloque et la valeur se corrige d'abord dans SAF.
  */
 type ModeAction = 'DEMANDER' | 'VALIDER' | 'REFUSER' | 'ANNULER' | 'ECARTER';
@@ -395,7 +395,6 @@ interface ActionReconstitution {
                                         >produit {{ pr.produit }} : <b>{{ pr.total }}</b> crédit{{ pr.total > 1 ? 's' : '' }}, {{ pr.reconstituables }} reconstituable{{ pr.reconstituables > 1 ? 's' : '' }}{{ dernier ? '.' : ' · ' }}</span
                                     >
                                 }
-                                Le script de la DSIG n'est réglé que pour le produit 7 : les autres produits sont bloqués par le contrôle « Catalogue GOODUS ».
                             </p>
                         }
 
