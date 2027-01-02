@@ -45,6 +45,14 @@ public class ReconstitutionPlanService {
      * regles du script V3.6 de la DSIG (CANT_CUOTAS est la seule reference du nombre d'echeances).
      */
     public ReconstitutionPlanDto apercu(String uuid, String agence, Long credit) {
+        return ReconstitutionPlanCalculateur.reconstituer(lire(uuid, agence, credit), LocalDate.now());
+    }
+
+    /**
+     * Le credit tel que SAF le porte a l'instant : le credit, son plan entier, ses remboursements.
+     * Meme habilitation et memes refus que l'apercu ; le lot 2 (l'ecriture) lit SAF par ici.
+     */
+    public PlanCreditSafDto lire(String uuid, String agence, Long credit) {
         if (!habilitations.estOperationnelDsig(uuid)) {
             throw new ApiException("La reconstitution d'un plan est réservée à l'équipe opérationnelle de la DSIG");
         }
@@ -69,7 +77,7 @@ public class ReconstitutionPlanService {
             throw new ApiException("SAF porte " + saf.getNbCredits() + " crédits pour " + codAgencia + "/" + credit
                     + " : il en faut exactement un");
         }
-        return ReconstitutionPlanCalculateur.reconstituer(saf, LocalDate.now());
+        return saf;
     }
 
     /** Le meme apercu en classeur : controles, avant, apres, et les lignes aux colonnes de la table. */

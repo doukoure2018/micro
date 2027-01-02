@@ -455,6 +455,36 @@ public class AuditJournauxRepository {
                        'credit_cloture_retablissement'
                   FROM credit_cloture_retablissement x WHERE x.annule_at IS NOT NULL
                 UNION ALL
+                SELECT r.created_at, 'RECONSTITUTION_PLAN', COALESCE(r.demande_par_nom, ''),
+                       'Credit ' || r.cod_agencia || '/' || r.num_credito,
+                       'demande de reconstitution du plan : ' || r.lignes_ajoutees || ' ligne(s) a ajouter, '
+                           || r.lignes_modifiees || ' a modifier · ' || r.motif,
+                       'reconstitution_plan'
+                  FROM reconstitution_plan r
+                UNION ALL
+                SELECT r.valide_at, 'RECONSTITUTION_PLAN', COALESCE(r.valide_par_nom, ''),
+                       'Credit ' || r.cod_agencia || '/' || r.num_credito,
+                       'validation, ecriture SAF '
+                           || CASE WHEN r.statut = 'ANNULE' THEN 'RECONSTITUE' ELSE r.statut END
+                           || ' : plan de ' || r.lignes_avant || ' → ' || r.lignes_apres || ' ligne(s), demande de '
+                           || COALESCE(r.demande_par_nom, '') || COALESCE(' · ' || r.erreur, ''),
+                       'reconstitution_plan'
+                  FROM reconstitution_plan r WHERE r.valide_at IS NOT NULL
+                UNION ALL
+                SELECT r.refuse_at, 'RECONSTITUTION_PLAN', COALESCE(r.refuse_par_nom, ''),
+                       'Credit ' || r.cod_agencia || '/' || r.num_credito,
+                       'demande ' || CASE WHEN r.statut = 'PERIMEE' THEN 'perimee' ELSE 'refusee' END
+                           || ', rien n''a ete ecrit' || COALESCE(' · ' || r.refus_motif, ''),
+                       'reconstitution_plan'
+                  FROM reconstitution_plan r WHERE r.refuse_at IS NOT NULL
+                UNION ALL
+                SELECT r.annule_at, 'RECONSTITUTION_PLAN', COALESCE(r.annule_par_nom, ''),
+                       'Credit ' || r.cod_agencia || '/' || r.num_credito,
+                       'retour a l''etat initial dans SAF : plan de ' || r.lignes_apres || ' → ' || r.lignes_avant
+                           || ' ligne(s)' || COALESCE(' · ' || r.annule_motif, ''),
+                       'reconstitution_plan'
+                  FROM reconstitution_plan r WHERE r.annule_at IS NOT NULL
+                UNION ALL
                 SELECT n.traite_at, 'CREDIT_NEGATIF',
                        COALESCE((SELECT TRIM(COALESCE(u.first_name,'') || ' ' || COALESCE(u.last_name,''))
                                    FROM users u WHERE u.user_id = n.traite_par_user_id), ''),

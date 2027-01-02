@@ -2267,7 +2267,7 @@ public class PortefeuilleRepository {
         };
     }
 
-    private static String valeurColonne(ResultSet rs, int i, String type) throws SQLException {
+    static String valeurColonne(ResultSet rs, int i, String type) throws SQLException {
         if (io.digiservices.clients.portefeuille.PlanCreditSafDto.TYPE_NOMBRE.equals(type)) {
             BigDecimal v = rs.getBigDecimal(i);
             return v == null ? null : v.toPlainString();
