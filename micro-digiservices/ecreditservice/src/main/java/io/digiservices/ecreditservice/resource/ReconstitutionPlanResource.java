@@ -2,6 +2,7 @@ package io.digiservices.ecreditservice.resource;
 
 import io.digiservices.ecreditservice.domain.Response;
 import io.digiservices.ecreditservice.service.ReconstitutionPlanEcritureService;
+import io.digiservices.ecreditservice.service.ReconstitutionPlanListeService;
 import io.digiservices.ecreditservice.service.ReconstitutionPlanService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.constraints.NotNull;
@@ -25,10 +26,10 @@ import static io.digiservices.ecreditservice.utils.RequestUtils.getResponse;
 import static org.springframework.http.HttpStatus.OK;
 
 /**
- * Reconstitution du plan de paiement d'un credit de SAF : l'apercu (lot 1, sans ecriture), puis la
+ * Reconstitution du plan de paiement d'un credit de SAF : l'apercu (lot 1, sans ecriture), la
  * demande, la validation par une seconde personne et le retour a l'etat initial (lot 2, ecriture
- * dans SAF, eteinte sans la cle). L'habilitation (equipe operationnelle de la DSIG) est verifiee
- * par le service a chaque appel.
+ * dans SAF, eteinte sans la cle), et la liste de travail (lot 3). L'habilitation (equipe
+ * operationnelle de la DSIG) est verifiee par le service a chaque appel.
  */
 @RestController
 @RequestMapping("/ecredit/reconstitution-plan")
@@ -37,6 +38,7 @@ public class ReconstitutionPlanResource {
 
     private final ReconstitutionPlanService service;
     private final ReconstitutionPlanEcritureService ecriture;
+    private final ReconstitutionPlanListeService listeDeTravail;
 
     /** Le corps des demandes d'ecriture : chaque adresse n'en lit que ses champs. */
     public record Saisie(String agence, Long credit, String motif, Long numeroConfirme) {
@@ -59,6 +61,36 @@ public class ReconstitutionPlanResource {
     public ResponseEntity<Response> journal(@NotNull Authentication authentication, HttpServletRequest request) {
         return ResponseEntity.ok(getResponse(request, Map.of("journal", ecriture.journal(authentication.getName())),
                 "Journal des reconstitutions", OK));
+    }
+
+    // ---- lot 3 : la liste de travail
+
+    /** Les credits vivants sans echeancier, avec le verdict du controle et la derniere demande. */
+    @GetMapping("/liste")
+    public ResponseEntity<Response> liste(@NotNull Authentication authentication, HttpServletRequest request) {
+        return ResponseEntity.ok(getResponse(request, Map.of("liste", listeDeTravail.liste(authentication.getName())),
+                "Liste de travail de la reconstitution", OK));
+    }
+
+    /** Relance le controle de toute la liste, en tache de fond. Lecture de SAF seulement. */
+    @PostMapping("/liste/controler")
+    public ResponseEntity<Response> controler(@NotNull Authentication authentication, HttpServletRequest request) {
+        return ResponseEntity.ok(getResponse(request, Map.of("controle", listeDeTravail.lancer(authentication.getName())),
+                "Contrôle de la liste lancé", OK));
+    }
+
+    @PostMapping("/liste/ecarter")
+    public ResponseEntity<Response> ecarter(@NotNull Authentication authentication, @RequestBody Saisie saisie,
+                                            HttpServletRequest request) {
+        listeDeTravail.ecarter(authentication.getName(), saisie.agence(), saisie.credit(), saisie.motif());
+        return ResponseEntity.ok(getResponse(request, Map.of(), "Crédit écarté de la liste de travail", OK));
+    }
+
+    @PostMapping("/liste/remettre")
+    public ResponseEntity<Response> remettre(@NotNull Authentication authentication, @RequestBody Saisie saisie,
+                                             HttpServletRequest request) {
+        listeDeTravail.remettre(authentication.getName(), saisie.agence(), saisie.credit());
+        return ResponseEntity.ok(getResponse(request, Map.of(), "Crédit remis dans la liste de travail", OK));
     }
 
     /** La demande : rien n'est ecrit dans SAF. */

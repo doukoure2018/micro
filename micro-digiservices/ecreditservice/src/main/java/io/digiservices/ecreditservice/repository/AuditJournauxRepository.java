@@ -485,6 +485,12 @@ public class AuditJournauxRepository {
                        'reconstitution_plan'
                   FROM reconstitution_plan r WHERE r.annule_at IS NOT NULL
                 UNION ALL
+                SELECT s.ecarte_at, 'RECONSTITUTION_PLAN', COALESCE(s.ecarte_par_nom, ''),
+                       'Credit ' || s.cod_agencia || '/' || s.num_credito,
+                       'ecarte de la liste de travail' || COALESCE(' · ' || s.ecarte_motif, ''),
+                       'reconstitution_plan_suivi'
+                  FROM reconstitution_plan_suivi s WHERE s.ecarte_at IS NOT NULL
+                UNION ALL
                 SELECT n.traite_at, 'CREDIT_NEGATIF',
                        COALESCE((SELECT TRIM(COALESCE(u.first_name,'') || ' ' || COALESCE(u.last_name,''))
                                    FROM users u WHERE u.user_id = n.traite_par_user_id), ''),

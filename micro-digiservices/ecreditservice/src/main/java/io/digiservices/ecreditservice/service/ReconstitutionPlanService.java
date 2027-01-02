@@ -26,6 +26,9 @@ import java.util.Map;
 @Slf4j
 public class ReconstitutionPlanService {
 
+    /** Le message d'une lecture que SAF n'a pas servie, a distinguer d'un credit introuvable. */
+    static final String SAF_MUET = "SAF n'a pas répondu pour ce crédit : réessayez dans un instant";
+
     private final EbankingPortefeuilleClient portefeuilleClient;
     private final HabilitationService habilitations;
 
@@ -56,6 +59,14 @@ public class ReconstitutionPlanService {
         if (!habilitations.estOperationnelDsig(uuid)) {
             throw new ApiException("La reconstitution d'un plan est réservée à l'équipe opérationnelle de la DSIG");
         }
+        return lireSansPersonne(agence, credit);
+    }
+
+    /**
+     * La meme lecture pour les traitements de digi qui ne sont lances par personne (le controle
+     * de la liste de travail). Jamais appelee depuis une adresse REST : l'habilitation y est due.
+     */
+    PlanCreditSafDto lireSansPersonne(String agence, Long credit) {
         String codAgencia = agence == null ? "" : agence.trim();
         if (!codAgencia.matches("\\d{1,6}")) {
             throw new ApiException("Indiquez le code de l'agence du crédit (en chiffres)");
@@ -68,7 +79,7 @@ public class ReconstitutionPlanService {
             saf = portefeuilleClient.getPlanCredit(codAgencia, credit);
         } catch (Exception e) {
             log.warn("[RECONSTITUTION] Lecture SAF du crédit {}/{} impossible : {}", codAgencia, credit, e.getMessage());
-            throw new ApiException("SAF n'a pas répondu pour ce crédit : réessayez dans un instant");
+            throw new ApiException(SAF_MUET);
         }
         if (saf == null || saf.getNbCredits() == 0) {
             throw new ApiException("Le crédit " + codAgencia + "/" + credit + " est introuvable dans SAF");
