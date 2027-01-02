@@ -111,7 +111,7 @@ class ReconstitutionPlanListeServiceTest {
         OffsetDateTime maintenant = OffsetDateTime.now();
         assertThat(ReconstitutionPlanListeService.etat(ligne(null, null, null, null, null, null, 7))).isEqualTo("NON_CONTROLE");
         assertThat(ReconstitutionPlanListeService.etat(ligne("RECONSTITUABLE", null, hier, null, null, null, 7))).isEqualTo("RECONSTITUABLE");
-        assertThat(ReconstitutionPlanListeService.etat(ligne("BLOQUE", "Catalogue GOODUS", hier, null, null, null, 3))).isEqualTo("BLOQUE");
+        assertThat(ReconstitutionPlanListeService.etat(ligne("BLOQUE", "Échéance unique", hier, null, null, null, 3))).isEqualTo("BLOQUE");
         assertThat(ReconstitutionPlanListeService.etat(ligne("RECONSTITUABLE", null, hier, null, "DEMANDEE", maintenant, 7))).isEqualTo("EN_DEMANDE");
         assertThat(ReconstitutionPlanListeService.etat(ligne("RECONSTITUABLE", null, hier, null, "EN_COURS", maintenant, 7))).isEqualTo("EN_DEMANDE");
         assertThat(ReconstitutionPlanListeService.etat(ligne("RECONSTITUABLE", null, hier, null, "A_VERIFIER", maintenant, 7))).isEqualTo("A_VERIFIER");
@@ -132,8 +132,8 @@ class ReconstitutionPlanListeServiceTest {
         List<LigneListe> lignes = new ArrayList<>();
         for (Ligne l : List.of(ligne("RECONSTITUABLE", null, hier, null, null, null, 7),
                 ligne("RECONSTITUABLE", null, hier, null, null, null, 7),
-                ligne("BLOQUE", "Catalogue GOODUS", hier, null, null, null, 3),
-                ligne("BLOQUE", "Catalogue GOODUS", hier, null, null, null, 3),
+                ligne("BLOQUE", "Échéance unique", hier, null, null, null, 3),
+                ligne("BLOQUE", "Échéance unique", hier, null, null, null, 3),
                 ligne("BLOQUE", "Remboursements nets", hier, null, null, null, 7),
                 ligne(null, null, null, null, null, null, null))) {
             lignes.add(new LigneListe(l, ReconstitutionPlanListeService.etat(l)));
@@ -144,7 +144,7 @@ class ReconstitutionPlanListeServiceTest {
                         org.assertj.core.groups.Tuple.tuple("NON_CONTROLE", 1L),
                         org.assertj.core.groups.Tuple.tuple("ECARTE", 0L));
         assertThat(ReconstitutionPlanListeService.bloquants(lignes)).extracting("cle", "nombre")
-                .containsExactly(org.assertj.core.groups.Tuple.tuple("Catalogue GOODUS", 2L),
+                .containsExactly(org.assertj.core.groups.Tuple.tuple("Échéance unique", 2L),
                         org.assertj.core.groups.Tuple.tuple("Remboursements nets", 1L));
         assertThat(ReconstitutionPlanListeService.parProduit(lignes)).extracting("produit", "total", "reconstituables", "bloques")
                 .containsExactly(org.assertj.core.groups.Tuple.tuple("7", 3L, 2L, 1L),
@@ -161,10 +161,17 @@ class ReconstitutionPlanListeServiceTest {
         assertThat(ok.bloquant()).isNull();
         assertThat(ok.codAgencia()).isEqualTo("612");
 
+        // aucun produit n'est impose (script V3.7)
         Controle autreProduit = ReconstitutionPlanListeService.conclure(ReconstitutionPlanCalculateur.reconstituer(credit("3"), LocalDate.now()));
-        assertThat(autreProduit.verdict()).isEqualTo("BLOQUE");
-        assertThat(autreProduit.bloquant()).isEqualTo("Catalogue GOODUS");
+        assertThat(autreProduit.verdict()).isEqualTo("RECONSTITUABLE");
         assertThat(autreProduit.tipCredito()).isEqualTo("3");
+
+        // un solde que les mouvements n'expliquent pas bloque
+        PlanCreditSafDto incoherent = credit("7");
+        incoherent.setMonSaldo(new BigDecimal("11000000"));
+        Controle bloque = ReconstitutionPlanListeService.conclure(ReconstitutionPlanCalculateur.reconstituer(incoherent, LocalDate.now()));
+        assertThat(bloque.verdict()).isEqualTo("BLOQUE");
+        assertThat(bloque.bloquant()).isEqualTo("Remboursements nets");
 
         PlanCreditSafDto complet = credit("7");
         complet.setLignes(ReconstitutionPlanCalculateur.reconstituer(credit("7"), LocalDate.now()).getLignesCompletes());

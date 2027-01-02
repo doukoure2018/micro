@@ -45,7 +45,7 @@ public class ReconstitutionPlanService {
 
     /**
      * L'apercu d'un credit : les controles, le plan actuel et le plan reconstitue, selon les
-     * regles du script V3.6 de la DSIG (CANT_CUOTAS est la seule reference du nombre d'echeances).
+     * regles du script V3.7 de la DSIG (CANT_CUOTAS est la seule reference du nombre d'echeances).
      */
     public ReconstitutionPlanDto apercu(String uuid, String agence, Long credit) {
         return ReconstitutionPlanCalculateur.reconstituer(lire(uuid, agence, credit), LocalDate.now());

@@ -17,7 +17,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * La reconstitution d'un plan, sur des credits construits a la main. La concordance avec le
- * script V3.6 de la DSIG, elle, se verifie sur une base SQL Server (voir la fiche du chantier).
+ * script V3.7 de la DSIG, elle, se verifie sur une base SQL Server (voir la fiche du chantier).
  */
 class ReconstitutionPlanCalculateurTest {
 
@@ -223,13 +223,15 @@ class ReconstitutionPlanCalculateurTest {
     }
 
     @Test
-    @DisplayName("un produit autre que celui du script (type 7) est bloquant, comme dans la V3.6")
-    void produitNonParametre() {
+    @DisplayName("aucun produit n'est impose, comme dans la V3.7 : un autre produit rend le meme plan que le type 7")
+    void toutProduit() {
         PlanCreditSafDto c = creditJeune();
         c.setTipCredito("3");
-        ReconstitutionPlanDto r = ReconstitutionPlanCalculateur.reconstituer(c, AUJOURDHUI);
-        assertThat(bloquants(r)).containsExactly("Catalogue GOODUS");
-        assertThat(r.isCalculable()).isFalse();
+        ReconstitutionPlanDto autre = ReconstitutionPlanCalculateur.reconstituer(c, AUJOURDHUI);
+        ReconstitutionPlanDto type7 = ReconstitutionPlanCalculateur.reconstituer(creditJeune(), AUJOURDHUI);
+        assertThat(bloquants(autre)).isEmpty();
+        assertThat(autre.isCalculable()).isTrue();
+        assertThat(autre.getLignesCompletes()).isEqualTo(type7.getLignesCompletes());
     }
 
     @Test

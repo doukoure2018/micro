@@ -81,6 +81,10 @@ public class ReconstitutionPlanSuiviRepository {
     /**
      * Les credits de la liste dont le controle manque, date d'avant {@code avant}, ou a ete fait
      * sur un autre solde. Les credits ecartes ne sont pas recontroles.
+     *
+     * <p>Un verdict rendu par un controle qui n'existe plus est rejoue sans attendre : jusqu'au
+     * 02/01/2027 tout produit autre que le type 7 etait bloque par « Catalogue GOODUS », regle que
+     * la V3.7 du script a retiree.</p>
      */
     public List<Cle> aControler(OffsetDateTime avant, int max) {
         return jdbcClient.sql("""
@@ -90,7 +94,8 @@ public class ReconstitutionPlanSuiviRepository {
                          ON s.cod_agencia = TRIM(a.cod_agencia) AND s.num_credito = a.num_credito
                  WHERE a.volet = 'SANS_ECHEANCIER' AND a.corrige_at IS NULL AND s.ecarte_at IS NULL
                    AND (s.controle_at IS NULL OR s.controle_at < :avant
-                        OR s.mon_saldo IS DISTINCT FROM a.mon_saldo)
+                        OR s.mon_saldo IS DISTINCT FROM a.mon_saldo
+                        OR s.bloquant = 'Catalogue GOODUS')
                  ORDER BY s.controle_at NULLS FIRST, a.num_credito
                  LIMIT :max
                 """).param("avant", avant).param("max", max)
