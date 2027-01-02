@@ -5,8 +5,9 @@ import { environment } from 'src/environments/environment';
 import { IResponse } from '@/interface/response';
 
 /**
- * Reconstitution du plan de paiement d'un crédit de SAF, lot 1 : l'aperçu. Trois lectures,
- * aucune écriture ; le calcul est fait par le serveur, qui vérifie aussi l'habilitation.
+ * Reconstitution du plan de paiement d'un crédit de SAF. L'aperçu (lot 1) ne fait que lire ;
+ * la demande, la validation par une seconde personne et le retour à l'état initial (lot 2)
+ * écrivent dans SAF. Le calcul, l'habilitation et tous les contrôles sont portés par le serveur.
  */
 @Injectable({ providedIn: 'root' })
 export class ReconstitutionPlanService {
@@ -23,5 +24,33 @@ export class ReconstitutionPlanService {
 
     exporter(agence: string, credit: string): Observable<HttpResponse<Blob>> {
         return this.http.get(`${this.base}/export`, { params: { agence, credit }, responseType: 'blob', observe: 'response' });
+    }
+
+    /** Ce que le compte SAF de digi peut faire sur PR.PR_PLAN_PAGOS (lecture du catalogue). */
+    capacites(): Observable<IResponse> {
+        return this.http.get<IResponse>(`${this.base}/capacites`);
+    }
+
+    journal(): Observable<IResponse> {
+        return this.http.get<IResponse>(`${this.base}/journal`);
+    }
+
+    /** Pose la demande : rien n'est écrit dans SAF. */
+    demander(agence: string, credit: number, motif: string): Observable<IResponse> {
+        return this.http.post<IResponse>(`${this.base}/demandes`, { agence, credit, motif });
+    }
+
+    /** La seconde personne valide en retapant le numéro : c'est ce qui déclenche l'écriture. */
+    valider(id: number, numeroConfirme: number): Observable<IResponse> {
+        return this.http.post<IResponse>(`${this.base}/demandes/${id}/valider`, { numeroConfirme });
+    }
+
+    refuser(id: number, motif: string): Observable<IResponse> {
+        return this.http.post<IResponse>(`${this.base}/demandes/${id}/refuser`, { motif });
+    }
+
+    /** Remet le plan à son état initial. */
+    annuler(id: number, motif: string, numeroConfirme: number): Observable<IResponse> {
+        return this.http.post<IResponse>(`${this.base}/demandes/${id}/annuler`, { motif, numeroConfirme });
     }
 }
